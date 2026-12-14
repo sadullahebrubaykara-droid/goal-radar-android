@@ -1,3 +1,4 @@
+
 package com.goalradar.app
 
 import android.os.Bundle
@@ -20,39 +21,81 @@ import java.net.URL
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         setContent {
             var matches by remember { mutableStateOf(listOf<String>()) }
-            var message by remember { mutableStateOf("Canlı maçlar yükleniyor...") }
+            var message by remember { mutableStateOf("Maçlar yükleniyor...") }
 
             LaunchedEffect(Unit) {
                 try {
                     val response = withContext(Dispatchers.IO) {
                         URL("https://goal-radar-backend.onrender.com/api/matches/today").readText()
                     }
-                    val data = JSONObject(response).getJSONArray("data")
-                    matches = (0 until data.length()).map { i ->
-                        val m = data.getJSONObject(i)
-                        "${m.optString("home_name")} - ${m.optString("away_name")} | ${m.optString("home_score")}:${m.optString("away_score")}"
+
+                    val json = JSONObject(response)
+
+                    val data = when {
+                        json.has("data") -> json.getJSONArray("data")
+                        json.has("veri") -> json.getJSONArray("veri")
+                        else -> throw Exception("Maç listesi bulunamadı")
                     }
+
+                    matches = (0 until data.length()).mapNotNull { i ->
+                        val m = data.getJSONObject(i)
+
+                        val home = m.optString("home_team")
+                            .ifBlank { m.optString("home_name") }
+                            .ifBlank { m.optString("ev_takımı") }
+
+                        val away = m.optString("away_team")
+                            .ifBlank { m.optString("away_name") }
+                            .ifBlank { m.optString("deplasman_takımı") }
+
+                        if (home.isBlank() || away.isBlank()) {
+                            null
+                        } else {
+                            val homeScore = m.optString("home_score")
+                                .ifBlank { m.optString("ev_skoru") }
+                            val awayScore = m.optString("away_score")
+                                .ifBlank { m.optString("deplasman_skoru") }
+
+                            "$home - $away | $homeScore:$awayScore"
+                        }
+                    }
+
                     message = "${matches.size} maç bulundu"
+
                 } catch (e: Exception) {
-                    message = "Bağlantı kurulamadı: ${e.message}"
+                    message = "Bağlantı hatası: ${e.message}"
                 }
             }
 
             MaterialTheme {
                 Column(
-                    Modifier.fillMaxSize()
+                    Modifier
+                        .fillMaxSize()
                         .background(Color(0xFF101820))
                         .padding(16.dp)
                 ) {
-                    Text("GOAL RADAR", color = Color(0xFF16C784), style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        "GOAL RADAR",
+                        color = Color(0xFF16C784),
+                        style = MaterialTheme.typography.headlineMedium
+                    )
+
                     Spacer(Modifier.height(12.dp))
+
                     Text(message, color = Color.White)
+
                     Spacer(Modifier.height(12.dp))
+
                     LazyColumn {
                         items(matches) { match ->
-                            Text(match, color = Color.White, modifier = Modifier.padding(12.dp))
+                            Text(
+                                match,
+                                color = Color.White,
+                                modifier = Modifier.padding(12.dp)
+                            )
                             HorizontalDivider(color = Color.DarkGray)
                         }
                     }
