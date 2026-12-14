@@ -14,59 +14,134 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.net.HttpURLConnection
 import java.net.URL
+
+data class LiveMatch(
+    val id: String,
+    val home: String,
+    val away: String,
+    val score: String,
+    val minute: String,
+    val status: String
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContent {
-            var matches by remember { mutableStateOf(listOf<String>()) }
-            var message by remember { mutableStateOf("Maçlar yükleniyor...") }
+            var matches by remember { mutableStateOf(listOf<LiveMatch>()) }
+            var message by remember { mutableStateOf("Canlı maçlar kontrol ediliyor...") }
+            var loading by remember { mutableStateOf(false) }
 
-            LaunchedEffect(Unit) {
+            suspend fun loadMatches() {
+                loading = true
                 try {
                     val response = withContext(Dispatchers.IO) {
-                        URL("https://goal-radar-backend.onrender.com/api/matches/today").readText()
-                    }
+                        val connection = URL(
+                            "https://goal-radar-backend.onrender.com/api/matches/today"
+                        ).openConnection() as HttpURLConnection
 
-                    val json = JSONObject(response)
+                        connection.connectTimeout = 20000
+                        connection.readTimeout = 20000
+                        connection.requestMethod = "GET"
 
-                    val data = when {
-                        json.has("data") -> json.getJSONArray("data")
-                        json.has("veri") -> json.getJSONArray("veri")
-                        else -> throw Exception("Maç listesi bulunamadı")
-                    }
-
-                    matches = (0 until data.length()).mapNotNull { i ->
-                        val m = data.getJSONObject(i)
-
-                        val home = m.optString("home_team")
-                            .ifBlank { m.optString("home_name") }
-                            .ifBlank { m.optString("ev_takımı") }
-
-                        val away = m.optString("away_team")
-                            .ifBlank { m.optString("away_name") }
-                            .ifBlank { m.optString("deplasman_takımı") }
-
-                        if (home.isBlank() || away.isBlank()) {
-                            null
-                        } else {
-                            val homeScore = m.optString("home_score")
-                                .ifBlank { m.optString("ev_skoru") }
-                            val awayScore = m.optString("away_score")
-                                .ifBlank { m.optString("deplasman_skoru") }
-
-                            "$home - $away | $homeScore:$awayScore"
+                        try {
+                            connection.inputStream.bufferedReader().use { it.readText() }
+                        } finally {
+                            connection.disconnect()
                         }
                     }
 
-                    message = "${matches.size} maç bulundu"
+                    val json = JSONObject(response)
+                    val data = json.optJSONArray("data")
+                        ?: json.optJSONArray("veri")
+                        ?: throw Exception("Maç verisi bulunamadı")
+
+                    fun JSONObject.firstValue(vararg keys: String): String {
+                        for (key in keys) {
+                            val value = opt(key)
+                            if (value != null && value != JSONObject.NULL) {
+                                val result = value.toString().trim()
+                                if (result.isNotEmpty() && result != "null") {
+                                    return result
+                                }
+                            }
+                        }
+                        return ""
+                    }
+
+                    val liveStatuses = setOf(
+                        "live", "1h", "2h", "ht", "et",
+                        "p", "inplay", "in_play", "live"
+                    )
+
+                    val result = (0 until data.length()).mapNotNull { i ->
+                        val m = data.getJSONObject(i)
+
+                        val status = m.firstValue(
+                            "status", "match_status", "durum"
+                        ).lowercase()
+
+                        val isLive = status in liveStatuses ||
+                            status.contains("live") ||
+                            status.contains("in_play")
+
+                        if (!isLive) return@mapNotNull null
+
+                        val home = m.firstValue(
+                            "home_name", "home_team", "home"
+                        ).ifBlank { "-" }
+
+                        val away = m.firstValue(
+                            "away_name", "away_team", "away"
+                        ).ifBlank { "-" }
+
+                        val homeScore = m.firstValue(
+                            "home_score", "home_goals"
+                        ).ifBlank { "-" }
+
+                        val awayScore = m.firstValue(
+                            "away_score", "away_goals"
+                        ).ifBlank { "-" }
+
+                        val minute = m.firstValue(
+                            "minute", "elapsed", "match_minute"
+                        ).ifBlank { "-" }
+
+                        LiveMatch(
+                            id = m.firstValue("id", "match_id", "fixture_id")
+                                .ifBlank { i.toString() },
+                            home = home,
+                            away = away,
+                            score = "$homeScore - $awayScore",
+                            minute = minute,
+                            status = status
+                        )
+                    }
+
+                    matches = result
+                    message = if (result.isEmpty()) {
+                        "Şu anda canlı maç bulunamadı"
+                    } else {
+                        "${result.size} canlı maç analiz ediliyor"
+                    }
 
                 } catch (e: Exception) {
-                    message = "Bağlantı hatası: ${e.message}"
+                    message = "Veri alınamadı: ${e.message}"
+                } finally {
+                    loading = false
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                while (true) {
+                    loadMatches()
+                    delay(120000)
                 }
             }
 
@@ -83,6 +158,13 @@ class MainActivity : ComponentActivity() {
                         style = MaterialTheme.typography.headlineMedium
                     )
 
+                    Spacer(Modifier.height(8.dp))
+
+                    Text(
+                        "SADECE CANLI MAÇ ANALİZİ",
+                        color = Color(0xFF16C784)
+                    )
+
                     Spacer(Modifier.height(12.dp))
 
                     Text(message, color = Color.White)
@@ -90,13 +172,42 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(12.dp))
 
                     LazyColumn {
-                        items(matches) { match ->
-                            Text(
-                                match,
-                                color = Color.White,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                            HorizontalDivider(color = Color.DarkGray)
+                        items(matches, key = { it.id }) { match ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = Color(0xFF1D2B36)
+                                )
+                            ) {
+                                Column(Modifier.padding(14.dp)) {
+                                    Text(
+                                        "${match.minute}' | CANLI",
+                                        color = Color(0xFF16C784)
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        "${match.home} - ${match.away}",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Text(
+                                        match.score,
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.headlineSmall
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        "İstatistikler bekleniyor",
+                                        color = Color.LightGray
+                                    )
+                                    Text(
+                                        "Tahmin: Veri yeterli değil",
+                                        color = Color.Yellow
+                                    )
+                                }
+                            }
                         }
                     }
                 }
