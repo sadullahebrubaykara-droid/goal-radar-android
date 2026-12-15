@@ -4,6 +4,7 @@ package com.goalradar.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,9 +28,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.layout.ContentScale
+
 private val Background = Color(0xFF080D0B)
 private val SurfaceDark = Color(0xFF111B16)
 private val Emerald = Color(0xFF10B981)
@@ -56,11 +57,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun GoalRadarApp() {
-    var showSplash by remember { mutableStateOf(true) }
     var matches by remember { mutableStateOf<List<LiveMatch>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var selectedMatch by remember { mutableStateOf<LiveMatch?>(null) }
+    var selectedTab by remember { mutableStateOf("CANLI") }
+    var showSplash by remember { mutableStateOf(true) }
 
     suspend fun refreshMatches() {
         try {
@@ -91,15 +93,23 @@ fun GoalRadarApp() {
             loading = false
         }
     }
-LaunchedEffect(Unit) {
-    delay(3000)
-    showSplash = false
-}
+
     LaunchedEffect(Unit) {
         while (true) {
             refreshMatches()
             delay(120000)
         }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(3000)
+        showSplash = false
+    }
+
+    val visibleMatches = when (selectedTab) {
+        "CANLI" -> matches.filter { it.status == "CANLI" }
+        "YAKLAŞAN" -> matches.filter { it.status == "BAŞLAMADI" }
+        else -> emptyList()
     }
 
     MaterialTheme {
@@ -108,94 +118,168 @@ LaunchedEffect(Unit) {
             color = Background
         ) {
             if (showSplash) {
-    Image(
-        painter = painterResource(
-            id = R.drawable.file_0000000017fc8210836125e03078ab95
-        ),
-        contentDescription = "Gol Pusula açılış ekranı",
-        modifier = Modifier.fillMaxSize(),
-        contentScale = ContentScale.Crop
-    )
-} else {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp)
-    ) {
-                Spacer(modifier = Modifier.height(22.dp))
-
-                Text(
-                    text = "GOAL RADAR",
-                    color = Emerald,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.ExtraBold
+                Image(
+                    painter = painterResource(
+                        id = R.drawable.file_0000000017fc8210836125e03078ab95
+                    ),
+                    contentDescription = "Gol Pusula açılış ekranı",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
                 )
-
-                Text(
-                    text = "FOOTBALL INTELLIGENCE",
-                    color = Muted,
-                    fontSize = 11.sp,
-                    letterSpacing = 2.sp
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp)
                 ) {
-                    Text(
-                        text = "BUGÜNÜN MAÇLARI",
-                        color = WhiteText,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Spacer(modifier = Modifier.height(22.dp))
 
                     Text(
-                        text = "${matches.size} MAÇ",
+                        text = "GOL PUSULA",
                         color = Emerald,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
-                }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                if (loading && matches.isEmpty()) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = Emerald)
-                    }
-                } else if (error.isNotEmpty() && matches.isEmpty()) {
                     Text(
-                        text = error,
-                        color = Red,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                } else if (matches.isEmpty()) {
-                    Text(
-                        text = "Şu anda gösterilecek maç bulunmuyor.",
+                        text = "CANLI FUTBOL ANALİZİ",
                         color = Muted,
-                        modifier = Modifier.padding(16.dp)
+                        fontSize = 11.sp,
+                        letterSpacing = 2.sp
                     )
-                } else {
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(bottom = 24.dp)
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        items(matches, key = { it.id }) { match ->
-                            MatchCard(
-                                match = match,
-                                onClick = { selectedMatch = match }
+                        listOf("CANLI", "YAKLAŞAN", "DOĞRU", "YANLIŞ").forEach { tab ->
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { selectedTab = tab }
+                                    .background(
+                                        if (selectedTab == tab) SurfaceDark else Background,
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .padding(vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = tab,
+                                    color = when {
+                                        selectedTab != tab -> Muted
+                                        tab == "YANLIŞ" -> Red
+                                        else -> Emerald
+                                    },
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    when (selectedTab) {
+                        "CANLI", "YAKLAŞAN" -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (selectedTab == "CANLI")
+                                        "CANLI MAÇLAR" else "YAKLAŞAN MAÇLAR",
+                                    color = WhiteText,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+
+                                Text(
+                                    text = "${visibleMatches.size} MAÇ",
+                                    color = Emerald,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            when {
+                                loading && matches.isEmpty() -> {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(color = Emerald)
+                                    }
+                                }
+
+                                error.isNotEmpty() && matches.isEmpty() -> {
+                                    Text(
+                                        text = error,
+                                        color = Red,
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
+
+                                visibleMatches.isEmpty() -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 40.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (selectedTab == "CANLI")
+                                                "Şu anda canlı maç bulunmuyor."
+                                            else
+                                                "Gösterilecek yaklaşan maç bulunmuyor.",
+                                            color = Muted
+                                        )
+                                    }
+                                }
+
+                                else -> {
+                                    LazyColumn(
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        contentPadding = PaddingValues(bottom = 24.dp)
+                                    ) {
+                                        items(
+                                            visibleMatches,
+                                            key = { it.id }
+                                        ) { match ->
+                                            MatchCard(
+                                                match = match,
+                                                onClick = { selectedMatch = match }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        "DOĞRU" -> {
+                            PredictionHistoryMessage(
+                                title = "DOĞRU TAHMİNLER",
+                                message = "Tamamlanmış ve doğru sonucu doğrulanmış tahminler burada gösterilecek.",
+                                color = Emerald
+                            )
+                        }
+
+                        "YANLIŞ" -> {
+                            PredictionHistoryMessage(
+                                title = "YANLIŞ TAHMİNLER",
+                                message = "Tamamlanmış ve yanlış olduğu doğrulanmış tahminler burada gösterilecek.",
+                                color = Red
                             )
                         }
                     }
                 }
             }
-            }
+
             selectedMatch?.let { match ->
                 MatchDetailDialog(
                     match = match,
@@ -206,16 +290,49 @@ LaunchedEffect(Unit) {
     }
 }
 
+@Composable
+fun PredictionHistoryMessage(
+    title: String,
+    message: String,
+    color: Color
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(SurfaceDark, RoundedCornerShape(18.dp))
+            .padding(20.dp)
+    ) {
+        Text(
+            text = title,
+            color = color,
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = message,
+            color = Muted,
+            fontSize = 13.sp
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = "Tahmin geçmişi henüz oluşturulmadı.",
+            color = WhiteText,
+            fontSize = 12.sp
+        )
+    }
+}
+
 private fun parseMatches(root: JSONObject): List<LiveMatch> {
     val array = when {
-        root.opt("data") is JSONArray ->
-            root.optJSONArray("data")
-        root.opt("veri") is JSONArray ->
-            root.optJSONArray("veri")
-        root.opt("matches") is JSONArray ->
-            root.optJSONArray("matches")
-        root.opt("maçlar") is JSONArray ->
-            root.optJSONArray("maçlar")
+        root.opt("data") is JSONArray -> root.optJSONArray("data")
+        root.opt("veri") is JSONArray -> root.optJSONArray("veri")
+        root.opt("matches") is JSONArray -> root.optJSONArray("matches")
+        root.opt("maçlar") is JSONArray -> root.optJSONArray("maçlar")
         else -> null
     } ?: return emptyList()
 
@@ -251,7 +368,9 @@ private fun parseMatches(root: JSONObject): List<LiveMatch> {
         )
 
         val isLive = liveFlag ||
-            liveStatuses.any { rawStatus == it || rawStatus.contains(it) }
+            liveStatuses.any {
+                rawStatus == it || rawStatus.contains(it)
+            }
 
         val finishedStatuses = listOf(
             "ft", "finished", "full_time", "ended",
@@ -265,18 +384,17 @@ private fun parseMatches(root: JSONObject): List<LiveMatch> {
             "iptal", "askıya alındı", "askiya alindi"
         )
 
-        if (finishedStatuses.any { rawStatus == it || rawStatus.contains(it) }) {
-            continue
-        }
+        if (finishedStatuses.any {
+            rawStatus == it || rawStatus.contains(it)
+        }) continue
 
-        if (excludedStatuses.any { rawStatus.contains(it) }) {
-            continue
-        }
+        if (excludedStatuses.any { rawStatus.contains(it) }) continue
 
         val home = value(
             "home_name", "home_team", "home",
             "ev_takımı", "ev_takimi"
         )
+
         val away = value(
             "away_name", "away_team", "away",
             "deplasman_takımı", "deplasman_takimi"
@@ -284,14 +402,12 @@ private fun parseMatches(root: JSONObject): List<LiveMatch> {
 
         if (home.isBlank() || away.isBlank()) continue
 
-        val homeScore = value(
-            "home_score", "home_goals", "ev_skor"
-        )
-        val awayScore = value(
-            "away_score", "away_goals", "deplasman_skor"
-        )
+        val homeScore = value("home_score", "home_goals", "ev_skor")
+        val awayScore = value("away_score", "away_goals", "deplasman_skor")
 
-        val score = if (homeScore.isNotBlank() && awayScore.isNotBlank()) {
+        val score = if (
+            homeScore.isNotBlank() && awayScore.isNotBlank()
+        ) {
             "$homeScore - $awayScore"
         } else {
             "- : -"
@@ -299,8 +415,9 @@ private fun parseMatches(root: JSONObject): List<LiveMatch> {
 
         val minute = value("minute", "elapsed", "match_minute", "dakika")
         val league = value("league", "league_name", "lig")
-
-        val id = value("id", "fixture_id").ifBlank { "$i-$home-$away" }
+        val id = value("id", "fixture_id").ifBlank {
+            "$i-$home-$away"
+        }
 
         result.add(
             LiveMatch(
@@ -343,7 +460,8 @@ fun MatchCard(
 
                 Text(
                     text = if (match.status == "CANLI") {
-                        if (match.minute.isNotBlank()) "● CANLI ${match.minute}'"
+                        if (match.minute.isNotBlank())
+                            "● CANLI ${match.minute}'"
                         else "● CANLI"
                     } else {
                         "BAŞLAMADI"
@@ -382,15 +500,6 @@ fun MatchCard(
                     fontWeight = FontWeight.ExtraBold
                 )
             }
-
-            if (match.status == "CANLI" && match.score == "- : -") {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Skor verisi henüz sağlayıcıdan gelmedi.",
-                    color = Muted,
-                    fontSize = 11.sp
-                )
-            }
         }
     }
 }
@@ -404,7 +513,11 @@ fun MatchDetailDialog(
         onDismissRequest = onClose,
         containerColor = SurfaceDark,
         title = {
-            Text("MAÇ ANALİZİ", color = Emerald, fontWeight = FontWeight.Bold)
+            Text(
+                "MAÇ ANALİZİ",
+                color = Emerald,
+                fontWeight = FontWeight.Bold
+            )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -424,7 +537,7 @@ fun MatchDetailDialog(
                     color = WhiteText
                 )
 
-                Divider(color = Muted.copy(alpha = 0.3f))
+                HorizontalDivider(color = Muted.copy(alpha = 0.3f))
 
                 Text(
                     text = "İstatistikler",
