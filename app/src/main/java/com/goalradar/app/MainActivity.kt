@@ -25,7 +25,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 private val Background = Color(0xFF080D0B)
 private val SurfaceDark = Color(0xFF111B16)
 private val Emerald = Color(0xFF10B981)
@@ -54,6 +56,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun GoalRadarApp() {
+    var showSplash by remember { mutableStateOf(true) }
     var matches by remember { mutableStateOf<List<LiveMatch>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
@@ -88,7 +91,10 @@ fun GoalRadarApp() {
             loading = false
         }
     }
-
+LaunchedEffect(Unit) {
+    delay(3000)
+    showSplash = false
+}
     LaunchedEffect(Unit) {
         while (true) {
             refreshMatches()
@@ -101,11 +107,21 @@ fun GoalRadarApp() {
             modifier = Modifier.fillMaxSize(),
             color = Background
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp)
-            ) {
+            if (showSplash) {
+    Image(
+        painter = painterResource(
+            id = R.drawable.file_0000000017fc8210836125e03078ab95
+        ),
+        contentDescription = "Gol Pusula açılış ekranı",
+        modifier = Modifier.fillMaxSize(),
+        contentScale = ContentScale.Crop
+    )
+} else {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
+    ) {
                 Spacer(modifier = Modifier.height(22.dp))
 
                 Text(
@@ -179,7 +195,7 @@ fun GoalRadarApp() {
                     }
                 }
             }
-
+            }
             selectedMatch?.let { match ->
                 MatchDetailDialog(
                     match = match,
