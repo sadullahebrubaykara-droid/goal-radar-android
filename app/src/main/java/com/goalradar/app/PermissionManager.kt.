@@ -1,0 +1,70 @@
+
+package com.goalradar.app
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+
+class PermissionManager(
+    private val context: Context
+) {
+
+    companion object {
+        const val NOTIFICATION_REQUEST_CODE = 7001
+    }
+
+    /**
+     * Android sürümüne göre bildirim iznini kontrol eder.
+     */
+    fun hasNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < 33) {
+            return true
+        }
+
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * Bildirim iznini ister.
+     * Sonuç MainActivity içindeki onRequestPermissionsResult
+     * metodundan takip edilmelidir.
+     */
+    fun requestNotificationPermission(activity: Activity) {
+        if (Build.VERSION.SDK_INT < 33) {
+            return
+        }
+
+        if (hasNotificationPermission()) {
+            return
+        }
+
+        ActivityCompat.requestPermissions(
+            activity,
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            NOTIFICATION_REQUEST_CODE
+        )
+    }
+
+    /**
+     * Kullanıcıya izin gerekçesi gösterilip gösterilmeyeceğini kontrol eder.
+     */
+    fun shouldShowNotificationRationale(
+        activity: Activity
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < 33) {
+            return false
+        }
+
+        return ActivityCompat.shouldShowRequestPermissionRationale(
+            activity,
+            Manifest.permission.POST_NOTIFICATIONS
+        )
+    }
+}
