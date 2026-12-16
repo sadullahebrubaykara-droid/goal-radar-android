@@ -344,10 +344,10 @@ class MainActivity : Activity() {
         val kickoff = value(match, "kickoff", "startTime", "date")
         if (kickoff.isNotBlank()) {
             val timeView = text(
-                "Başlangıç: ${formatKickoff(kickoff)}",
-                11f,
-                Color.rgb(180, 195, 205)
-            )
+    kickoffLabel(kickoff, live, isFinished(match)),
+    11f,
+    Color.rgb(180, 195, 205)
+)
             timeView.gravity = Gravity.CENTER
             timeView.setPadding(0, 9, 0, 4)
             card.addView(timeView)
