@@ -712,50 +712,137 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showStatsScreen() {
-        currentPage = "stats"
-        selectedMatch = null
-        content.removeAllViews()
+    
+private fun showStatsScreen() {
+    currentPage = "stats"
+    selectedMatch = null
+    content.removeAllViews()
 
-        addLabel(content, "İSTATİSTİKLER", 20f, GREEN, true)
-        addSpace(content, 15)
+    addLabel(content, "İSTATİSTİK MERKEZİ", 21f, GREEN, true)
+    addLabel(
+        content,
+        "Gol Pusula tahmin ve maç analizleri",
+        12f,
+        MUTED
+    )
+    addSpace(content, 18)
 
-        val live = matches.count { it.live && !it.finished }
-        val upcoming = matches.count { !it.live && !it.finished }
+    val liveCount = matches.count { it.live && !it.finished }
+    val upcomingCount = matches.count { !it.live && !it.finished }
 
-        infoCard("Canlı maç", live.toString())
-        infoCard("Başlamamış maç", upcoming.toString())
-        infoCard("Listelenen maç", matches.size.toString())
+    val firstHalfCount = matches.count {
+        it.firstHalf.yes != null
+    }
 
-        addSpace(content, 15)
+    val remainingCount = matches.count {
+        it.remaining.yes != null
+    }
 
+    val analyzedCount = matches.count {
+        it.firstHalf.yes != null || it.remaining.yes != null
+    }
+
+    addLabel(content, "GENEL DURUM", 15f, WHITE, true)
+    addSpace(content, 9)
+
+    infoCard("Toplam listelenen maç", matches.size.toString())
+    infoCard("Canlı maç", liveCount.toString())
+    infoCard("Başlamamış maç", upcomingCount.toString())
+    infoCard("En az bir tahmini bulunan maç", analyzedCount.toString())
+
+    addSpace(content, 14)
+
+    addLabel(content, "TAHMİN ANALİZLERİ", 15f, WHITE, true)
+    addSpace(content, 9)
+
+    infoCard("İlk yarı gol tahmini bulunan maç", firstHalfCount.toString())
+    infoCard("Kalan maç gol tahmini bulunan maç", remainingCount.toString())
+
+    addSpace(content, 14)
+
+    addLabel(content, "TAHMİN BAŞARISI", 15f, WHITE, true)
+
+    addSpace(content, 8)
+
+    emptyCard(
+        content,
+        "Doğru ve yanlış tahmin sayıları henüz hesaplanamıyor. " +
+        "Bunun için tahminlerin maç sonunda gerçek sonuçlarla " +
+        "karşılaştırılıp sunucuda saklanması gerekiyor."
+    )
+
+    addSpace(content, 14)
+
+    addLabel(content, "SON ANALİZLER", 15f, WHITE, true)
+    addSpace(content, 8)
+
+    val recent = matches
+        .filter {
+            it.firstHalf.yes != null ||
+            it.remaining.yes != null
+        }
+        .take(10)
+
+    if (recent.isEmpty()) {
         emptyCard(
             content,
-            "Tahmin başarı oranı ve kazanma/kaybetme geçmişi, " +
-                "sunucuda doğrulanmış tahmin sonuçları tutulduğunda gösterilecektir. " +
-                "Henüz doğrulanmamış başarı oranı gösterilmez."
+            "Henüz görüntülenebilecek tahmin analizi bulunmuyor."
         )
+    } else {
+        recent.forEach { match ->
+            val card = vertical().apply {
+                setPadding(dp(13), dp(12), dp(13), dp(12))
+                background = background(CARD)
+            }
 
-        root.removeViewAt(root.childCount - 1)
-        root.addView(createBottomNavigation())
-    }
+            card.addView(
+                text(
+                    "${match.home} - ${match.away}",
+                    14f,
+                    WHITE,
+                    true
+                )
+            )
 
-    private fun infoCard(title: String, value: String) {
-        val card = horizontal().apply {
-            setPadding(dp(15), dp(15), dp(15), dp(15))
-            background = background(CARD)
+            addSpace(card, 7)
+
+            card.addView(
+                text(
+                    "İlk yarı: ${predictionSummary(match.firstHalf)}",
+                    12f,
+                    GREEN
+                )
+            )
+
+            addSpace(card, 4)
+
+            card.addView(
+                text(
+                    "Kalan maç: ${predictionSummary(match.remaining)}",
+                    12f,
+                    BLUE
+                )
+            )
+
+            addSpace(content, 8)
+            content.addView(card)
         }
-
-        card.addView(
-            text(title, 14f, MUTED),
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-
-        card.addView(text(value, 20f, GREEN, true))
-
-        content.addView(card)
-        addSpace(content, 9)
     }
+
+    addSpace(content, 15)
+
+    addLabel(
+        content,
+        "Not: Gösterilen sayılar şu anda sunucudan yüklenen maçları " +
+        "ve tahminleri ifade eder. Geçmiş maç başarı oranı değildir.",
+        11f,
+        MUTED
+    )
+
+    root.removeViewAt(root.childCount - 1)
+    root.addView(createBottomNavigation())
+}
+
 
     private fun showHelpScreen() {
         currentPage = "help"
