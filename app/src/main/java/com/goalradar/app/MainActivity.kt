@@ -10,7 +10,6 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -50,10 +49,39 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        showDisclaimer()
-        buildApplication()
-        showMatchesPage()
-        loadMatches()
+        showSplashScreen()
+
+        handler.postDelayed({
+            buildApplication()
+            showMatchesPage()
+            loadMatches()
+            showDisclaimer()
+        }, 1800)
+    }
+
+    // AÇILIŞ EKRANI
+    // Görsel kırpılmaz ve en-boy oranı korunur.
+    private fun showSplashScreen() {
+        val splash = FrameLayout(this).apply {
+            setBackgroundColor(bg)
+        }
+
+        val image = ImageView(this).apply {
+            setImageResource(R.drawable.splash_screen)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = false
+            setBackgroundColor(bg)
+        }
+
+        splash.addView(
+            image,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        setContentView(splash)
     }
 
     private fun showDisclaimer() {
@@ -127,6 +155,7 @@ class MainActivity : AppCompatActivity() {
         addNavButton(bottom, "●\nProfil", "profile")
 
         root.addView(header)
+
         root.addView(
             content,
             LinearLayout.LayoutParams(
@@ -135,6 +164,7 @@ class MainActivity : AppCompatActivity() {
                 1f
             )
         )
+
         root.addView(
             bottom,
             LinearLayout.LayoutParams(
@@ -161,6 +191,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
             setOnClickListener { navigate(page) }
         }
+
         parent.addView(button)
     }
 
@@ -199,6 +230,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         page.addView(refresh)
+
         page.addView(
             scroll,
             LinearLayout.LayoutParams(
@@ -232,9 +264,9 @@ class MainActivity : AppCompatActivity() {
 
         val description = makeText(
             "Burada maçlar, istatistikler ve tahminler hakkında " +
-            "sorularını yanıtlayacak yapay zekâ yardımcısı bulunacak.\n\n" +
-            "Yapay zekâ bağlantısı henüz etkin değil. " +
-            "Bu ekrandaki bilgiler gerçek zamanlı yapay zekâ yanıtı değildir.",
+                "sorularını yanıtlayacak yapay zekâ yardımcısı bulunacak.\n\n" +
+                "Yapay zekâ bağlantısı henüz etkin değil. " +
+                "Bu ekrandaki bilgiler gerçek zamanlı yapay zekâ yanıtı değildir.",
             14f,
             muted
         )
@@ -303,18 +335,19 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Gol Pusula Premium")
             .setMessage(
                 "Premium üyelik sistemi planlanmaktadır.\n\n" +
-                "Ücretlendirme ve ödeme sistemi henüz etkin değildir."
+                    "Ücretlendirme ve ödeme sistemi henüz etkin değildir."
             )
             .setPositiveButton("Tamam", null)
             .show()
     }
 
+    // BACKEND BAĞLANTISI
     private fun loadMatches() {
         if (loading) return
 
         loading = true
 
-        if (currentPage == "matches") {
+        if (currentPage == "matches" && ::statusText.isInitialized) {
             statusText.text = "Maçlar güncelleniyor..."
         }
 
@@ -331,11 +364,12 @@ class MainActivity : AppCompatActivity() {
                 connection.readTimeout = 25000
 
                 val code = connection.responseCode
+
                 val stream = if (code in 200..299) {
                     connection.inputStream
                 } else {
                     connection.errorStream
-                }
+                } ?: throw Exception("Sunucudan yanıt alınamadı")
 
                 val response = stream.bufferedReader().use { it.readText() }
 
@@ -347,7 +381,7 @@ class MainActivity : AppCompatActivity() {
                 val matches = extractMatches(json)
 
                 runOnUiThread {
-                    if (currentPage == "matches") {
+                    if (currentPage == "matches" && ::matchList.isInitialized) {
                         matchList.removeAllViews()
 
                         if (matches.isEmpty()) {
@@ -364,8 +398,9 @@ class MainActivity : AppCompatActivity() {
 
             } catch (e: Exception) {
                 runOnUiThread {
-                    if (currentPage == "matches") {
+                    if (currentPage == "matches" && ::statusText.isInitialized) {
                         statusText.text = "Bağlantı hatası: ${e.message}"
+
                         if (::matchList.isInitialized &&
                             matchList.childCount == 0
                         ) {
@@ -374,6 +409,7 @@ class MainActivity : AppCompatActivity() {
                             )
                         }
                     }
+
                     loading = false
                 }
             } finally {
@@ -460,7 +496,9 @@ class MainActivity : AppCompatActivity() {
 
         val label = makeText(
             if (live) {
-                "● CANLI ${minute.takeIf { it.isNotBlank() && it != "null" } ?: ""}"
+                "● CANLI ${minute.takeIf {
+                    it.isNotBlank() && it != "null"
+                } ?: ""}"
             } else {
                 statusLabel(status)
             },
@@ -541,7 +579,6 @@ class MainActivity : AppCompatActivity() {
                     "remaining_goal_yes",
                     "remaining_goal_probability",
                     "remainingMatchGoalProbability",
-                    "remaining_goal_probability",
                     "kalan_gol_olur",
                     "mac_kalan_gol"
                 ),
@@ -559,6 +596,7 @@ class MainActivity : AppCompatActivity() {
         card.addView(label, 2)
         card.addView(teams, 3)
         card.addView(score, 4)
+
         card.addView(
             divider,
             5,
@@ -567,6 +605,7 @@ class MainActivity : AppCompatActivity() {
                 dp(1)
             )
         )
+
         card.addView(predictionTitle, 6)
 
         val params = LinearLayout.LayoutParams(
@@ -616,6 +655,7 @@ class MainActivity : AppCompatActivity() {
             green,
             true
         )
+
         val noText = makeText(
             "OLMAZ  ${no.toInt()}%",
             12f,
@@ -623,7 +663,11 @@ class MainActivity : AppCompatActivity() {
             true
         )
 
-        row.addView(yesText, LinearLayout.LayoutParams(0, dp(28), 1f))
+        row.addView(
+            yesText,
+            LinearLayout.LayoutParams(0, dp(28), 1f)
+        )
+
         row.addView(
             noText,
             LinearLayout.LayoutParams(0, dp(28), 1f)
@@ -642,7 +686,8 @@ class MainActivity : AppCompatActivity() {
         ).apply {
             max = 100
             progress = yes.toInt()
-            progressTintList = android.content.res.ColorStateList.valueOf(green)
+            progressTintList =
+                android.content.res.ColorStateList.valueOf(green)
         }
 
         val noBar = ProgressBar(
@@ -652,7 +697,8 @@ class MainActivity : AppCompatActivity() {
         ).apply {
             max = 100
             progress = no.toInt()
-            progressTintList = android.content.res.ColorStateList.valueOf(red)
+            progressTintList =
+                android.content.res.ColorStateList.valueOf(red)
         }
 
         bars.addView(
@@ -661,6 +707,7 @@ class MainActivity : AppCompatActivity() {
                 rightMargin = dp(4)
             }
         )
+
         bars.addView(
             noBar,
             LinearLayout.LayoutParams(0, dp(8), 1f).apply {
@@ -695,6 +742,7 @@ class MainActivity : AppCompatActivity() {
 
             if (percent in 0.0..100.0) return percent
         }
+
         return null
     }
 
@@ -704,11 +752,18 @@ class MainActivity : AppCompatActivity() {
     ): String {
         for (key in keys) {
             if (!json.has(key)) continue
+
             val value = json.opt(key)
+
             if (value == null || value == JSONObject.NULL) continue
+
             val result = value.toString()
-            if (result.isNotBlank() && result != "null") return result
+
+            if (result.isNotBlank() && result != "null") {
+                return result
+            }
         }
+
         return ""
     }
 
@@ -735,14 +790,19 @@ class MainActivity : AppCompatActivity() {
             try {
                 val input = SimpleDateFormat(pattern, Locale.US)
                 input.timeZone = TimeZone.getTimeZone("UTC")
+
                 val date = input.parse(value) ?: continue
 
                 val output = SimpleDateFormat(
                     "dd.MM.yyyy  HH:mm",
                     Locale("tr", "TR")
                 )
-                output.timeZone = TimeZone.getTimeZone("Europe/Istanbul")
+
+                output.timeZone =
+                    TimeZone.getTimeZone("Europe/Istanbul")
+
                 return output.format(date)
+
             } catch (_: Exception) {
                 // Try the next date format.
             }
@@ -780,11 +840,17 @@ class MainActivity : AppCompatActivity() {
             text = value
             textSize = size
             setTextColor(color)
-            if (bold) typeface = Typeface.DEFAULT_BOLD
+
+            if (bold) {
+                typeface = Typeface.DEFAULT_BOLD
+            }
         }
     }
 
-    private fun rounded(color: Int, radius: Int): GradientDrawable {
+    private fun rounded(
+        color: Int,
+        radius: Int
+    ): GradientDrawable {
         return GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(radius).toFloat()
@@ -797,6 +863,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+
         handler.removeCallbacks(refreshTask)
         handler.postDelayed(refreshTask, 120000)
     }
