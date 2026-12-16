@@ -18,13 +18,22 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private lateinit var matchList: LinearLayout
     private lateinit var statusText: TextView
+    private var loading = false
 
     private val green = Color.rgb(22, 199, 132)
     private val red = Color.rgb(229, 72, 77)
     private val backgroundColor = Color.rgb(16, 24, 32)
     private val cardColor = Color.rgb(27, 39, 49)
+
+    private val refreshTask = object : Runnable {
+        override fun run() {
+            loadMatches()
+            handler.postDelayed(this, 120000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,7 +46,7 @@ class MainActivity : AppCompatActivity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(20, 25, 20, 20)
+            setPadding(20, 22, 20, 12)
         }
 
         val title = TextView(this).apply {
@@ -60,7 +69,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(Color.LTGRAY)
-            setPadding(0, 12, 0, 8)
+            setPadding(0, 10, 0, 8)
         }
 
         val refresh = Button(this).apply {
@@ -94,8 +103,16 @@ class MainActivity : AppCompatActivity() {
         loadMatches()
     }
 
+    override fun onResume() {
+        super.onResume()
+        handler.removeCallbacks(refreshTask)
+        handler.postDelayed(refreshTask, 120000)
+    }
+
     private fun loadMatches() {
-        statusText.text = "Maçlar sunucudan alınıyor..."
+        if (loading) return
+        loading = true
+        statusText.text = "Maçlar güncelleniyor..."
 
         executor.execute {
             try {
@@ -117,128 +134,59 @@ class MainActivity : AppCompatActivity() {
                 val response = stream.bufferedReader().use { it.readText() }
                 connection.disconnect()
 
-                if (code !in 200..299) {
-                    throw Exception("Sunucu HTTP $code")
-                }
+                if (code !in 200..299) throw Exception("HTTP $code")
 
                 val json = JSONObject(response)
-                val matches = findMatches(json)
+                val matches = extractMatches(json)
 
                 runOnUiThread {
                     matchList.removeAllViews()
 
                     if (matches.isEmpty()) {
-                        statusText.text = "Sunucu bağlı, maç verisi okunamadı."
-                        addMessage("Maç bilgileri beklenen biçimde gelmedi.")
+                        statusText.text = "Maç bulunamadı"
+                        addMessage("Şu anda gösterilecek maç bulunmuyor.")
                     } else {
                         statusText.text = "${matches.size} maç bulundu"
                         matches.forEach { addMatchCard(it) }
                     }
+                    loading = false
                 }
 
             } catch (e: Exception) {
                 runOnUiThread {
-                    statusText.text = "Bağlantı sorunu: ${e.message}"
-                    matchList.removeAllViews()
-                    addMessage("Maçlar yüklenemedi. Yeniden deneyebilirsin.")
+                    statusText.text = "Bağlantı hatası: ${e.message}"
+                    loading = false
                 }
             }
         }
     }
 
-    private fun findMatches(root: JSONObject): List<JSONObject> {
+    private fun extractMatches(json: JSONObject): List<JSONObject> {
+        val array = json.optJSONArray("matches")
+            ?: json.optJSONArray("data")
+            ?: return emptyList()
+
         val result = mutableListOf<JSONObject>()
-
-        fun scan(value: Any?) {
-            when (value) {
-                is JSONObject -> {
-                    val home = findTeam(value, true)
-                    val away = findTeam(value, false)
-
-                    if (home.isNotBlank() && away.isNotBlank()) {
-                        result.add(value)
-                    } else {
-                        val keys = value.keys()
-                        while (keys.hasNext()) {
-                            scan(value.opt(keys.next()))
-                        }
-                    }
-                }
-
-                is JSONArray -> {
-                    for (i in 0 until value.length()) {
-                        scan(value.opt(i))
-                    }
-                }
-            }
+        for (i in 0 until array.length()) {
+            val match = array.optJSONObject(i)
+            if (match != null) result.add(match)
         }
-
-        scan(root)
-        return result.distinctBy { it.toString() }
-    }
-
-    private fun findTeam(obj: JSONObject, home: Boolean): String {
-        val keys = if (home) {
-            listOf("homeTeam", "home_team", "home", "localTeam",
-                "local_team", "team1", "participant1")
-        } else {
-            listOf("awayTeam", "away_team", "away", "visitorTeam",
-                "visitor_team", "team2", "participant2")
-        }
-
-        fun search(value: Any?, depth: Int): String {
-            if (depth > 3) return ""
-
-            if (value is JSONObject) {
-                for (key in keys) {
-                    if (value.has(key)) {
-                        val name = teamName(value.opt(key))
-                        if (name.isNotBlank()) return name
-                    }
-                }
-
-                val iterator = value.keys()
-                while (iterator.hasNext()) {
-                    val found = search(value.opt(iterator.next()), depth + 1)
-                    if (found.isNotBlank()) return found
-                }
-            }
-            return ""
-        }
-
-        return search(obj, 0)
-    }
-
-    private fun teamName(value: Any?): String {
-        if (value is String) return value
-
-        if (value is JSONObject) {
-            val names = listOf("name", "team_name", "shortName",
-                "displayName", "title")
-
-            for (key in names) {
-                val name = value.optString(key, "")
-                if (name.isNotBlank() && name != "null") return name
-            }
-        }
-
-        return ""
-    }
-
-    private fun findText(obj: JSONObject, names: List<String>): String {
-        for (name in names) {
-            val value = obj.opt(name)
-            if (value is String || value is Number) {
-                val text = value.toString()
-                if (text.isNotBlank() && text != "null") return text
-            }
-        }
-        return ""
+        return result
     }
 
     private fun addMatchCard(match: JSONObject) {
-        val home = findTeam(match, true)
-        val away = findTeam(match, false)
+        val home = match.optString("homeTeam", "Ev sahibi")
+        val away = match.optString("awayTeam", "Deplasman")
+
+        val homeScore = match.opt("homeScore")?.toString() ?: "-"
+        val awayScore = match.opt("awayScore")?.toString() ?: "-"
+
+        val minute = match.optString("minute", "")
+        val status = match.optString("status", "scheduled")
+
+        val live = match.optBoolean("live", false) ||
+            status.equals("live", true) ||
+            status.equals("in_play", true)
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -246,28 +194,11 @@ class MainActivity : AppCompatActivity() {
             background = rounded(cardColor, 16)
         }
 
-        val status = findText(match, listOf(
-            "status", "match_status", "state"
-        ))
-
-        val minute = findText(match, listOf(
-            "minute", "elapsed", "time"
-        ))
-
-        val score = findText(match, listOf(
-            "score", "result", "scores"
-        ))
-
-        val live = status.contains("live", true) ||
-                status.contains("1H", true) ||
-                status.contains("2H", true) ||
-                status.contains("in_play", true)
-
         val label = TextView(this).apply {
             text = if (live) {
-                "● CANLI  ${minute}"
+                "● CANLI ${minute.takeIf { it.isNotBlank() && it != "null" } ?: ""}"
             } else {
-                status.ifBlank { "MAÇ" }
+                status.uppercase()
             }
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
@@ -276,26 +207,26 @@ class MainActivity : AppCompatActivity() {
 
         val teams = TextView(this).apply {
             text = "$home\n\n$away"
-            textSize = 19f
+            textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(0, 14, 0, 8)
+            setTextColor(Color.WHITE)
+            setPadding(0, 12, 0, 8)
         }
 
-        val scoreText = TextView(this).apply {
-            text = score.ifBlank { "VS" }
-            textSize = 17f
+        val score = TextView(this).apply {
+            text = "$homeScore  -  $awayScore"
+            textSize = 22f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(green)
-            typeface = Typeface.DEFAULT_BOLD
         }
 
-        val divider = View(this).apply {
+        val line = View(this).apply {
             setBackgroundColor(Color.DKGRAY)
         }
 
-        val prediction = TextView(this).apply {
+        val predictionTitle = TextView(this).apply {
             text = "GOL TAHMİNLERİ"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
@@ -303,22 +234,21 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 14, 0, 8)
         }
 
-        val waiting = TextView(this).apply {
-            text = "Canlı istatistikler bekleniyor.\nGerçek tahmin yüzdeleri veri geldikçe gösterilecek."
+        val predictionInfo = TextView(this).apply {
+            text = "Gerçek canlı istatistikler bekleniyor."
             textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(Color.LTGRAY)
-            setPadding(0, 8, 0, 4)
         }
 
         card.addView(label)
         card.addView(teams)
-        card.addView(scoreText)
-        card.addView(divider, LinearLayout.LayoutParams(
+        card.addView(score)
+        card.addView(line, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
         ))
-        card.addView(prediction)
-        card.addView(waiting)
+        card.addView(predictionTitle)
+        card.addView(predictionInfo)
 
         val params = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -350,6 +280,7 @@ class MainActivity : AppCompatActivity() {
         (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        handler.removeCallbacks(refreshTask)
         executor.shutdown()
         super.onDestroy()
     }
