@@ -845,38 +845,107 @@ private fun showStatsScreen() {
 
 
     private fun showHelpScreen() {
-        currentPage = "help"
-        selectedMatch = null
-        content.removeAllViews()
+    
+private fun showHelpScreen() {
+    currentPage = "help"
+    selectedMatch = null
+    content.removeAllViews()
 
-        addLabel(content, "YARDIM VE DESTEK", 20f, GREEN, true)
-        addSpace(content, 15)
+    addLabel(content, "YARDIM VE DESTEK", 21f, GREEN, true)
+    addLabel(
+        content,
+        "Gol Pusula hakkında merak ettiklerin",
+        12f,
+        MUTED
+    )
+    addSpace(content, 16)
 
-        emptyCard(
-            content,
-            "Gol Pusula; canlı maçları, maç bilgilerini ve sunucudan " +
-                "gelen gol tahminlerini görüntülemek için hazırlanmıştır."
+    val questions = listOf(
+        "Gol Pusula nasıl çalışır?" to
+            "Uygulama maç bilgilerini sunucudan alır. " +
+            "Canlı maçları ve sunucunun gönderdiği tahminleri gösterir.",
+
+        "İlk yarı gol tahmini nedir?" to
+            "İlk yarının kalan süresinde en az bir gol olup " +
+            "olmayacağına ilişkin ayrı bir olasılık tahminidir.",
+
+        "Maçın kalanında gol tahmini nedir?" to
+            "Maçın o andan itibaren kalan bölümünde en az bir " +
+            "gol olup olmayacağına ilişkin tahmindir.",
+
+        "Tahminler neden değişiyor?" to
+            "Maçın dakikası, skoru ve güncel istatistikleri " +
+            "değiştikçe sunucunun hesapladığı olasılıklar da değişebilir.",
+
+        "OLUR ve OLMAZ ne anlama geliyor?" to
+            "OLUR gol gerçekleşmesi olasılığını, OLMAZ ise " +
+            "gol gerçekleşmemesi olasılığını ifade eder.",
+
+        "Tahminler kesin sonuç verir mi?" to
+            "Hayır. Tahminler olasılık analizidir. Kesin sonuç " +
+            "garantisi vermez ve yatırım tavsiyesi değildir.",
+
+        "Canlı maçlar neden görünmüyor?" to
+            "Sunucudan canlı maç verisi gelmiyorsa veya veri " +
+            "kaynağında gecikme varsa canlı maçlar görüntülenmeyebilir.",
+
+        "Başarı oranımı nereden görebilirim?" to
+            "Doğrulanmış tahmin geçmişi ve maç sonuçları " +
+            "kaydedildiğinde istatistik ekranında gösterilecektir."
+    )
+
+    questions.forEach { item ->
+        val card = vertical().apply {
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = background(CARD)
+        }
+
+        val question = text(
+            "＋  ${item.first}",
+            14f,
+            WHITE,
+            true
         )
 
-        addSpace(content, 12)
+        val answer = text(
+            item.second,
+            12f,
+            MUTED
+        ).apply {
+            visibility = View.GONE
+            setPadding(dp(5), dp(12), dp(5), dp(3))
+        }
 
-        emptyCard(
-            content,
-            "Tahmin yüzdeleri kesin sonuç değildir. İlk yarı gol tahmini " +
-                "ve maçın kalanında gol tahmini ayrı hesaplanır."
-        )
+        card.addView(question)
+        card.addView(answer)
 
-        addSpace(content, 12)
+        card.setOnClickListener {
+            val isVisible = answer.visibility == View.VISIBLE
 
-        emptyCard(
-            content,
-            "Yardım asistanı ve destek talebi sistemi henüz bir yapay zekâ " +
-                "servisine bağlanmış değildir."
-        )
+            answer.visibility =
+                if (isVisible) View.GONE else View.VISIBLE
 
-        root.removeViewAt(root.childCount - 1)
-        root.addView(createBottomNavigation())
+            question.text =
+                (if (isVisible) "＋  " else "−  ") + item.first
+        }
+
+        content.addView(card)
+        addSpace(content, 8)
     }
+
+    addSpace(content, 12)
+
+    emptyCard(
+        content,
+        "Yapay zekâ destekli canlı yardım ve destek talebi " +
+        "gönderme özelliği henüz servise bağlanmadı. " +
+        "Bu özellik sonraki aşamada eklenecek."
+    )
+
+    root.removeViewAt(root.childCount - 1)
+    root.addView(createBottomNavigation())
+}
+
 
     private fun showProfileScreen() {
         currentPage = "profile"
