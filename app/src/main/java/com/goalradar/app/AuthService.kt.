@@ -1,0 +1,242 @@
+
+package com.goalradar.app
+
+import com.google.gson.JsonObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import retrofit2.Response
+
+data class AuthResult(
+    val success: Boolean,
+    val token: String? = null,
+    val message: String = "",
+    val user: JsonObject? = null
+)
+
+data class AccountResult(
+    val success: Boolean,
+    val data: JsonObject? = null,
+    val message: String = ""
+)
+
+class AuthService(
+    private val api: ApiService = ApiClient.service
+) {
+
+    suspend fun register(
+        name: String,
+        email: String,
+        password: String
+    ): AuthResult = withContext(Dispatchers.IO) {
+
+        if (name.isBlank() || email.isBlank() || password.isBlank()) {
+            return@withContext AuthResult(
+                success = false,
+                message = "Tüm alanları doldurmalısın."
+            )
+        }
+
+        if (password.length < 8) {
+            return@withContext AuthResult(
+                success = false,
+                message = "Şifre en az 8 karakter olmalı."
+            )
+        }
+
+        val request = JsonObject().apply {
+            addProperty("name", name.trim())
+            addProperty("email", email.trim())
+            addProperty("password", password)
+        }
+
+        executeAuth {
+            api.register(request)
+        }
+    }
+
+    suspend fun login(
+        email: String,
+        password: String
+    ): AuthResult = withContext(Dispatchers.IO) {
+
+        if (email.isBlank() || password.isBlank()) {
+            return@withContext AuthResult(
+                success = false,
+                message = "E-posta ve şifre gerekli."
+            )
+        }
+
+        val request = JsonObject().apply {
+            addProperty("email", email.trim())
+            addProperty("password", password)
+        }
+
+        executeAuth {
+            api.login(request)
+        }
+    }
+
+    suspend fun getProfile(
+        token: String
+    ): AccountResult = withContext(Dispatchers.IO) {
+
+        if (token.isBlank()) {
+            return@withContext AccountResult(
+                success = false,
+                message = "Oturum bilgisi bulunamadı."
+            )
+        }
+
+        executeAccount {
+            api.getProfile(authHeader(token))
+        }
+    }
+
+    suspend fun getMembership(
+        token: String
+    ): AccountResult = withContext(Dispatchers.IO) {
+
+        if (token.isBlank()) {
+            return@withContext AccountResult(
+                success = false,
+                message = "Oturum bilgisi bulunamadı."
+            )
+        }
+
+        executeAccount {
+            api.getMembership(authHeader(token))
+        }
+    }
+
+    private suspend fun executeAuth(
+        request: suspend () -> Response<JsonObject>
+    ): AuthResult {
+        return try {
+            val response = request()
+            val body = response.body()
+
+            if (!response.isSuccessful) {
+                return AuthResult(
+                    success = false,
+                    message = "İşlem başarısız. HTTP ${response.code()}"
+                )
+            }
+
+            if (body == null) {
+                return AuthResult(
+                    success = false,
+                    message = "Sunucudan boş yanıt geldi."
+                )
+            }
+
+            val token = findString(
+                body,
+                "token",
+                "accessToken",
+                "access_token"
+            )
+
+            val user = body.get("user")
+                ?.takeIf { it.isJsonObject }
+                ?.asJsonObject
+
+            val success = body.get("success")
+                ?.takeIf { it.isJsonPrimitive }
+                ?.asBoolean ?: (token != null)
+
+            AuthResult(
+                success = success,
+                token = token,
+                user = user,
+                message = findString(
+                    body,
+                    "message",
+                    "error"
+                ) ?: if (success) {
+                    "İşlem başarılı."
+                } else {
+                    "Giriş veya kayıt tamamlanamadı."
+                }
+            )
+
+        } catch (e: Exception) {
+            AuthResult(
+                success = false,
+                message = e.localizedMessage
+                    ?: "Bağlantı hatası oluştu."
+            )
+        }
+    }
+
+    private suspend fun executeAccount(
+        request: suspend () -> Response<JsonObject>
+    ): AccountResult {
+        return try {
+            val response = request()
+            val body = response.body()
+
+            if (!response.isSuccessful) {
+                return AccountResult(
+                    success = false,
+                    message = "İstek başarısız. HTTP ${response.code()}"
+                )
+            }
+
+            if (body == null) {
+                return AccountResult(
+                    success = false,
+                    message = "Sunucudan boş yanıt geldi."
+                )
+            }
+
+            val success = body.get("success")
+                ?.takeIf { it.isJsonPrimitive }
+                ?.asBoolean ?: true
+
+            AccountResult(
+                success = success,
+                data = body,
+                message = findString(
+                    body,
+                    "message",
+                    "error"
+                ) ?: if (success) {
+                    "Bilgiler alındı."
+                } else {
+                    "Bilgiler alınamadı."
+                }
+            )
+
+        } catch (e: Exception) {
+            AccountResult(
+                success = false,
+                message = e.localizedMessage
+                    ?: "Bağlantı hatası oluştu."
+            )
+        }
+    }
+
+    private fun authHeader(token: String): String {
+        return if (token.startsWith("Bearer ", ignoreCase = true)) {
+            token
+        } else {
+            "Bearer $token"
+        }
+    }
+
+    private fun findString(
+        json: JsonObject,
+        vararg keys: String
+    ): String? {
+        for (key in keys) {
+            val value = json.get(key)
+                ?.takeIf { it.isJsonPrimitive }
+                ?.asString
+                ?.takeIf { it.isNotBlank() }
+
+            if (value != null) return value
+        }
+
+        return null
+    }
+}
