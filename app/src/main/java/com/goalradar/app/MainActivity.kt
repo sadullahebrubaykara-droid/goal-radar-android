@@ -835,7 +835,6 @@ class MainActivity : Activity() {
             cornerRadius = radius.toFloat()
         }
     }
-}
 private fun kickoffLabel(
     kickoff: String,
     live: Boolean,
