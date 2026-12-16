@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="radar_icon_background">#101820</color>
+    <color name="colorPrimary">#16C784</color>
+    <color name="colorPrimaryDark">#101820</color>
+    <color name="colorAccent">#16C784</color>
+</resources>
