@@ -836,3 +836,43 @@ class MainActivity : Activity() {
         }
     }
 }
+private fun kickoffLabel(
+    kickoff: String,
+    live: Boolean,
+    finished: Boolean
+): String {
+    if (live) return "● MAÇ DEVAM EDİYOR"
+    if (finished) return "✓ MAÇ TAMAMLANDI"
+
+    return try {
+        val input = SimpleDateFormat(
+            "yyyy-MM-dd'T'HH:mm:ss",
+            Locale.US
+        )
+        input.timeZone = TimeZone.getTimeZone("UTC")
+
+        val date = input.parse(kickoff.take(19))
+            ?: return "Başlangıç: ${formatKickoff(kickoff)}"
+
+        val remaining = date.time - System.currentTimeMillis()
+
+        if (remaining <= 0) {
+            return "Başlangıç: ${formatKickoff(kickoff)}"
+        }
+
+        val totalMinutes = remaining / 60000
+        val days = totalMinutes / 1440
+        val hours = (totalMinutes % 1440) / 60
+        val minutes = totalMinutes % 60
+
+        val countdown = when {
+            days > 0 -> "$days gün $hours saat"
+            hours > 0 -> "$hours saat $minutes dakika"
+            else -> "$minutes dakika"
+        }
+
+        "Başlamasına: $countdown"
+    } catch (_: Exception) {
+        "Başlangıç: ${formatKickoff(kickoff)}"
+    }
+}
