@@ -67,7 +67,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val image = ImageView(this).apply {
-            setImageResource(R.drawable.splash_screen)
+            setImageResource(R.drawable.file_0000000017fc8210836125e03078ab95)
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = false
             setBackgroundColor(bg)
