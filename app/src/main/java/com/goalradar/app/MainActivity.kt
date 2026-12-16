@@ -10,7 +10,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -27,38 +26,69 @@ import java.util.TimeZone
 
 class MainActivity : Activity() {
 
-    private val serverUrl =
-        "https://goal-radar-backend.onrender.com/api/matches/today"
+    companion object {
+        private const val SERVER_URL =
+            "https://goal-radar-backend.onrender.com/api/matches/today"
+
+        private const val REFRESH_INTERVAL = 120000L
+
+        private const val BG = 0xFF101820.toInt()
+        private const val PANEL = 0xFF1B2933.toInt()
+        private const val GREEN = 0xFF16C784.toInt()
+        private const val RED = 0xFFFF5555.toInt()
+        private const val WHITE = 0xFFFFFFFF.toInt()
+        private const val MUTED = 0xFFB0BEC5.toInt()
+    }
+
+    private data class Match(
+        val id: String,
+        val home: String,
+        val away: String,
+        val league: String,
+        val country: String,
+        val countryCode: String,
+        val homeScore: String,
+        val awayScore: String,
+        val status: String,
+        val minute: String,
+        val kickoff: String,
+        val live: Boolean,
+        val finished: Boolean,
+        val analysis: JSONObject?,
+        val raw: JSONObject
+    )
 
     private val handler = Handler(Looper.getMainLooper())
-    private var matches = JSONArray()
-    private var selectedTab = "matches"
-    private var loading = false
-    private var lastUpdate = "Henüz güncellenmedi"
 
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
-    private lateinit var loadingText: TextView
+
+    private var matches = mutableListOf<Match>()
+    private var selectedTab = "matches"
+    private var selectedMatch: Match? = null
+    private var loading = false
+    private var lastError = ""
+    private var lastUpdated = ""
 
     private val refreshRunnable = object : Runnable {
         override fun run() {
             loadMatches()
-            handler.postDelayed(this, 120000L)
+            handler.postDelayed(this, REFRESH_INTERVAL)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(16, 24, 32)
-        window.navigationBarColor = Color.rgb(16, 24, 32)
-        showMainScreen()
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
+        createLayout()
+        showMatches()
     }
 
     override fun onResume() {
         super.onResume()
         handler.removeCallbacks(refreshRunnable)
-        loadMatches()
-        handler.postDelayed(refreshRunnable, 120000L)
+        handler.post(refreshRunnable)
     }
 
     override fun onPause() {
@@ -66,373 +96,643 @@ class MainActivity : Activity() {
         handler.removeCallbacks(refreshRunnable)
     }
 
-    override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null)
-        super.onDestroy()
-    }
-
-    private fun showMainScreen() {
+    private fun createLayout() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(16, 24, 32))
+            setBackgroundColor(BG)
         }
 
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18, 15, 18, 12)
-            setBackgroundColor(Color.rgb(16, 24, 32))
-        }
-
-        val title = text("GOL PUSULA", 23f, Color.WHITE, true)
-        val subtitle = text(
-            "Canlı futbol analiz ve tahmin merkezi",
-            12f,
-            Color.LTGRAY
-        )
-
-        header.addView(title)
-        header.addView(subtitle)
-
-        loadingText = text(
-            "Sunucuya bağlanılıyor...",
-            12f,
-            Color.rgb(160, 175, 185)
-        )
-        loadingText.setPadding(0, 10, 0, 0)
-        header.addView(loadingText)
-
-        root.addView(header)
-
-        val disclaimer = text(
-            "Bu uygulamadaki analiz ve tahminler bilgilendirme amaçlıdır. Yatırım tavsiyesi değildir. Kesin sonuç garantisi vermez.",
-            10f,
-            Color.rgb(220, 190, 130)
-        ).apply {
-            setPadding(16, 10, 16, 10)
-            setBackgroundColor(Color.rgb(38, 42, 43))
-        }
-        root.addView(disclaimer)
-
-        val scroll = ScrollView(this)
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(14, 12, 14, 18)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-        scroll.addView(content)
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }
 
         root.addView(
             scroll,
             LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
                 1f
             )
         )
 
-        root.addView(createBottomNavigation())
-        setContentView(root)
-        renderContent()
-    }
-
-    private fun createBottomNavigation(): LinearLayout {
-        val nav = LinearLayout(this).apply {
+        val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(4, 8, 4, 8)
-            setBackgroundColor(Color.rgb(24, 34, 43))
+            setBackgroundColor(PANEL)
+            setPadding(dp(4), dp(8), dp(4), dp(8))
         }
 
-        val items = listOf(
-            "matches" to "⚽\nMaçlar",
-            "stats" to "📊\nİstatistik",
-            "ai" to "✦\nYardım",
-            "profile" to "👤\nProfil"
+        addNavButton(navigation, "⚽\nMaçlar", "matches")
+        addNavButton(navigation, "📊\nİstatistik", "stats")
+        addNavButton(navigation, "💬\nYardım", "help")
+        addNavButton(navigation, "👤\nProfil", "profile")
+
+        root.addView(
+            navigation,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(64)
+            )
         )
 
-        items.forEach { item ->
-            val button = TextView(this).apply {
-                text = item.second
-                gravity = Gravity.CENTER
-                textSize = 11f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(
-                    if (selectedTab == item.first)
-                        Color.rgb(22, 199, 132)
-                    else Color.LTGRAY
-                )
-                setPadding(4, 5, 4, 5)
-                setOnClickListener {
-                    selectedTab = item.first
-                    showMainScreen()
-                }
-            }
-
-            nav.addView(
-                button,
-                LinearLayout.LayoutParams(0, 52, 1f)
-            )
-        }
-
-        return nav
+        setContentView(root)
     }
 
-    private fun renderContent() {
-        content.removeAllViews()
+    private fun addNavButton(
+        parent: LinearLayout,
+        label: String,
+        tab: String
+    ) {
+        val button = TextView(this).apply {
+            text = label
+            gravity = Gravity.CENTER
+            textSize = 12f
+            setTextColor(if (selectedTab == tab) GREEN else WHITE)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setOnClickListener {
+                selectedTab = tab
+                selectedMatch = null
+                refreshNavigation()
+                renderTab()
+            }
+        }
 
+        parent.addView(
+            button,
+            LinearLayout.LayoutParams(0, dp(48), 1f)
+        )
+    }
+
+    private fun refreshNavigation() {
+        val navigation = root.getChildAt(1) as? LinearLayout ?: return
+        navigation.removeAllViews()
+        addNavButton(navigation, "⚽\nMaçlar", "matches")
+        addNavButton(navigation, "📊\nİstatistik", "stats")
+        addNavButton(navigation, "💬\nYardım", "help")
+        addNavButton(navigation, "👤\nProfil", "profile")
+    }
+
+    private fun renderTab() {
         when (selectedTab) {
-            "matches" -> showMatches()
+            "matches" -> {
+                if (selectedMatch != null) {
+                    showMatchDetails(selectedMatch!!)
+                } else {
+                    showMatches()
+                }
+            }
             "stats" -> showStatistics()
-            "ai" -> showHelp()
+            "help" -> showHelp()
             "profile" -> showProfile()
         }
     }
 
+    private fun loadMatches() {
+        if (loading) return
+        loading = true
+
+        Thread {
+            var connection: HttpURLConnection? = null
+
+            try {
+                connection = URL(SERVER_URL)
+                    .openConnection() as HttpURLConnection
+
+                connection.connectTimeout = 15000
+                connection.readTimeout = 15000
+                connection.requestMethod = "GET"
+
+                val responseCode = connection.responseCode
+
+                if (responseCode !in 200..299) {
+                    throw Exception("Sunucu yanıtı: $responseCode")
+                }
+
+                val response = connection.inputStream
+                    .bufferedReader()
+                    .use { it.readText() }
+
+                val json = JSONObject(response)
+                val array =
+                    json.optJSONArray("matches")
+                        ?: json.optJSONArray("data")
+                        ?: json.optJSONArray("fixtures")
+                        ?: JSONArray()
+
+                val result = mutableListOf<Match>()
+
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val match = parseMatch(item)
+
+                    if (!match.finished) {
+                        result.add(match)
+                    }
+                }
+
+                result.sortWith(
+                    compareByDescending<Match> { it.live }
+                        .thenBy { kickoffTimestamp(it.kickoff) }
+                )
+
+                runOnUiThread {
+                    matches = result
+                    lastError = ""
+                    lastUpdated = SimpleDateFormat(
+                        "HH:mm:ss",
+                        Locale("tr", "TR")
+                    ).format(Date())
+
+                    loading = false
+                    if (selectedTab == "matches" && selectedMatch == null) {
+                        showMatches()
+                    }
+                }
+
+            } catch (e: Exception) {
+                runOnUiThread {
+                    lastError = e.message ?: "Veri alınamadı"
+                    loading = false
+
+                    if (matches.isEmpty() && selectedTab == "matches") {
+                        showMatches()
+                    }
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }
+
+    private fun parseMatch(item: JSONObject): Match {
+        val analysis = item.optJSONObject("analysis")
+            ?: item.optJSONObject("prediction")
+
+        val status = stringValue(
+            item,
+            "status",
+            "fixture_status",
+            "state"
+        )
+
+        val liveValue = item.optBoolean("live", false)
+
+        val live = liveValue || isLiveStatus(status)
+
+        val finished = isFinishedStatus(status)
+
+        return Match(
+            id = stringValue(item, "id", "fixture_id", "match_id"),
+            home = stringValue(
+                item,
+                "home",
+                "homeTeam",
+                "home_team",
+                "home_name"
+            ).ifBlank { "Ev sahibi" },
+            away = stringValue(
+                item,
+                "away",
+                "awayTeam",
+                "away_team",
+                "away_name"
+            ).ifBlank { "Deplasman" },
+            league = stringValue(
+                item,
+                "league",
+                "league_name",
+                "competition"
+            ).ifBlank { "Lig bilgisi yok" },
+            country = stringValue(
+                item,
+                "country",
+                "country_name"
+            ),
+            countryCode = stringValue(
+                item,
+                "countryCode",
+                "country_code"
+            ),
+            homeScore = scoreValue(item, "homeScore", "home_score"),
+            awayScore = scoreValue(item, "awayScore", "away_score"),
+            status = status,
+            minute = stringValue(
+                item,
+                "minute",
+                "elapsed",
+                "match_minute"
+            ),
+            kickoff = stringValue(
+                item,
+                "kickoff",
+                "date",
+                "starting_at",
+                "start_time"
+            ),
+            live = live,
+            finished = finished,
+            analysis = analysis,
+            raw = item
+        )
+    }
+
+    private fun stringValue(
+        json: JSONObject,
+        vararg keys: String
+    ): String {
+        for (key in keys) {
+            val value = json.opt(key)
+            if (value != null && value != JSONObject.NULL) {
+                val result = value.toString()
+                if (result.isNotBlank() && result != "null") {
+                    return result
+                }
+            }
+        }
+        return ""
+    }
+
+    private fun scoreValue(
+        json: JSONObject,
+        vararg keys: String
+    ): String {
+        val value = stringValue(json, *keys)
+        return if (value.isBlank()) "-" else value
+    }
+
+    private fun isLiveStatus(status: String): Boolean {
+        val s = status.lowercase(Locale.ROOT)
+        return s in listOf(
+            "live", "1h", "2h", "ht", "inplay",
+            "in_play", "first_half", "second_half",
+            "extra_time", "et", "penalties"
+        )
+    }
+
+    private fun isFinishedStatus(status: String): Boolean {
+        val s = status.lowercase(Locale.ROOT)
+        return s in listOf(
+            "ft", "finished", "complete", "completed",
+            "full_time", "after_extra_time",
+            "after_penalties", "aet", "pen"
+        )
+    }
+
     private fun showMatches() {
-        addSectionTitle("CANLI MAÇLAR")
+        content.removeAllViews()
+        addHeader()
 
-        val live = mutableListOf<JSONObject>()
-        val upcoming = mutableListOf<JSONObject>()
+        addText(
+            "CANLI MAÇLAR",
+            17f,
+            GREEN,
+            true
+        )
 
-        for (i in 0 until matches.length()) {
-            val match = matches.optJSONObject(i) ?: continue
-            if (isLive(match)) live.add(match)
-            else if (!isFinished(match)) upcoming.add(match)
-        }
+        val liveMatches = matches.filter { it.live }
 
-        if (live.isEmpty()) {
-            addInfoCard(
-                "Şu anda canlı maç verisi alınamadı.",
-                "Sunucu canlı maç bildirdiğinde maçlar bu bölümde görünecek."
-            )
+        if (liveMatches.isEmpty()) {
+            addMessage("Şu anda sunucudan canlı maç bilgisi gelmiyor.")
         } else {
-            live.forEach { addMatchCard(it) }
+            liveMatches.forEach { addMatchCard(it) }
         }
 
-        addSectionTitle("BUGÜNÜN DİĞER MAÇLARI")
+        addSpace(16)
+
+        addText(
+            "YAKLAŞAN MAÇLAR",
+            17f,
+            WHITE,
+            true
+        )
+
+        val upcoming = matches.filter { !it.live }
 
         if (upcoming.isEmpty()) {
-            addInfoCard(
-                "Listelenecek başka maç yok.",
-                "Yeni fikstür geldiğinde bu alan otomatik güncellenecek."
-            )
+            addMessage("Listelenecek yaklaşan maç bulunamadı.")
         } else {
             upcoming.forEach { addMatchCard(it) }
         }
 
-        val footer = text(
-            "Son güncelleme: $lastUpdate\nOtomatik yenileme: 2 dakika",
-            11f,
-            Color.LTGRAY
-        )
-        footer.setPadding(4, 15, 4, 8)
-        content.addView(footer)
+        addSpace(12)
 
-        val refresh = makeButton("ŞİMDİ YENİLE")
-        refresh.setOnClickListener { loadMatches() }
-        content.addView(refresh)
+        if (loading) {
+            addMessage("Maçlar güncelleniyor...")
+        }
+
+        if (lastError.isNotBlank()) {
+            addMessage("Veri alınamadı: $lastError")
+        }
+
+        if (lastUpdated.isNotBlank()) {
+            addMessage("Son güncelleme: $lastUpdated")
+        }
+
+        addText(
+            "Veriler sunucudan alınır. Tahminler yalnızca gerçek analiz verisi geldiğinde gösterilir.",
+            11f,
+            MUTED
+        )
     }
 
-    private fun addMatchCard(match: JSONObject) {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(14, 13, 14, 13)
-            background = rounded(
-                Color.rgb(29, 42, 51),
-                14
+    private fun addHeader() {
+        addText("GOL PUSULA", 25f, GREEN, true)
+        addText(
+            "Canlı futbol analiz ve tahmin platformu",
+            13f,
+            MUTED
+        )
+        addSpace(10)
+
+        val disclaimer = card()
+        disclaimer.addView(
+            text(
+                "Bu uygulamadaki analiz ve tahminler bilgilendirme amaçlıdır. Yatırım tavsiyesi değildir. Kesin sonuç garantisi vermez.",
+                11f,
+                MUTED
             )
+        )
+        content.addView(disclaimer)
+        addSpace(12)
+    }
+
+    private fun addMatchCard(match: Match) {
+        val card = card()
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
 
-        val league = value(
-            match,
-            "league_name", "league", "lig", "competition"
-        ).ifBlank { "Lig bilgisi yok" }
+        val flag = countryFlag(match.countryCode)
 
-        val country = value(
-            match,
-            "country", "country_name", "countryName"
+        top.addView(
+            text(
+                "$flag  ${match.country}  •  ${match.league}",
+                12f,
+                MUTED,
+                true
+            ),
+            LinearLayout.LayoutParams(0, -2, 1f)
         )
 
-        val countryCode = value(
-            match,
-            "countryCode", "country_code"
-        )
-
-        val flag = countryFlag(countryCode, country)
-
-        val leagueLine = text(
-            "$flag  $league",
-            12f,
-            Color.rgb(180, 195, 205),
-            true
-        )
-        card.addView(leagueLine)
-
-        val live = isLive(match)
-        val statusText = if (live) {
-            val minute = value(match, "minute", "dakika")
-            val added = value(match, "addedMinute", "added_minute")
-            if (minute.isNotBlank() && minute != "0") {
-                "● CANLI  $minute'${if (added.isNotBlank() && added != "0") "+$added" else ""}"
-            } else "● CANLI"
-        } else {
-            val status = value(match, "status", "durum")
-            if (isFinished(match)) "MAÇ TAMAMLANDI"
-            else "BAŞLAMADI"
+        val state = when {
+            match.live -> "● CANLI"
+            match.finished -> "TAMAMLANDI"
+            else -> "PROGRAMDA"
         }
 
-        val statusView = text(
-            statusText,
-            11f,
-            if (live) Color.rgb(22, 199, 132) else Color.LTGRAY,
-            true
-        )
-        statusView.setPadding(0, 7, 0, 8)
-        card.addView(statusView)
-
-        val home = value(
-            match, "home_team", "homeTeam", "home", "ev", "ev_sahibi"
-        ).ifBlank { "Ev sahibi" }
-
-        val away = value(
-            match, "away_team", "awayTeam", "away", "deplasman", "misafir"
-        ).ifBlank { "Deplasman" }
-
-        val homeScore = scoreValue(
-            match, "home_score", "homeScore", "evskoru", "ev_skoru"
-        )
-        val awayScore = scoreValue(
-            match, "away_score", "awayScore", "deplasmanskoru", "deplasman_skoru"
+        top.addView(
+            text(
+                state,
+                10f,
+                if (match.live) GREEN else MUTED,
+                true
+            )
         )
 
-        val score = if (homeScore != null && awayScore != null) {
-            "$homeScore  -  $awayScore"
-        } else {
-            "VS"
-        }
+        card.addView(top)
+        addSpaceTo(card, 10)
 
         val teams = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val homeView = text(home, 14f, Color.WHITE, true)
-        homeView.gravity = Gravity.CENTER
         teams.addView(
-            homeView,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            text(match.home, 14f, WHITE, true),
+            LinearLayout.LayoutParams(0, -2, 1f)
         )
 
-        val scoreView = text(score, 19f, Color.WHITE, true)
-        scoreView.gravity = Gravity.CENTER
         teams.addView(
-            scoreView,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+            text(
+                if (match.live || match.homeScore != "-" ||
+                    match.awayScore != "-"
+                ) {
+                    "${match.homeScore} - ${match.awayScore}"
+                } else {
+                    "VS"
+                },
+                18f,
+                WHITE,
+                true
             )
         )
 
-        val awayView = text(away, 14f, Color.WHITE, true)
-        awayView.gravity = Gravity.CENTER
         teams.addView(
-            awayView,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            text(match.away, 14f, WHITE, true),
+            LinearLayout.LayoutParams(0, -2, 1f).apply {
+                gravity = Gravity.RIGHT
+            }
         )
 
         card.addView(teams)
+        addSpaceTo(card, 8)
 
-        val kickoff = value(match, "kickoff", "startTime", "date")
-        if (kickoff.isNotBlank()) {
-            val timeView = text(
-    kickoffLabel(kickoff, live, isFinished(match)),
-    11f,
-    Color.rgb(180, 195, 205)
-)
-            timeView.gravity = Gravity.CENTER
-            timeView.setPadding(0, 9, 0, 4)
-            card.addView(timeView)
+        val timeLabel = when {
+            match.live -> "● ${match.minute.ifBlank { "Canlı" }}'"
+            else -> kickoffLabel(match.kickoff, match.live, match.finished)
         }
 
-        val analysis = match.optJSONObject("analysis")
-            ?: match.optJSONObject("analiz")
-            ?: match.optJSONObject("predictions")
-            ?: match.optJSONObject("tahminler")
+        card.addView(text(timeLabel, 12f, MUTED))
 
-        val divider = View(this).apply {
-            setBackgroundColor(Color.rgb(55, 70, 80))
+        addSpaceTo(card, 10)
+
+        addProbabilitySummary(card, match.analysis)
+
+        card.addView(
+            text(
+                "Maç detaylarını aç  ›",
+                12f,
+                GREEN,
+                true
+            )
+        )
+
+        card.setOnClickListener {
+            selectedMatch = match
+            showMatchDetails(match)
         }
-        val dividerParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 1
-        )
-        dividerParams.setMargins(0, 12, 0, 10)
-        card.addView(divider, dividerParams)
 
-        card.addView(
-            text("İLK YARI: GOL OLUR MU?", 12f, Color.WHITE, true)
+        content.addView(
+            card,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(10)
+            }
         )
-        addPrediction(card, analysis, true)
-
-        val gap = View(this)
-        card.addView(
-            gap,
-            LinearLayout.LayoutParams(1, 10)
-        )
-
-        card.addView(
-            text("MAÇIN KALANINDA: GOL OLUR MU?", 12f, Color.WHITE, true)
-        )
-        addPrediction(card, analysis, false)
-
-        val params = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        params.setMargins(0, 0, 0, 12)
-        content.addView(card, params)
     }
 
-    private fun addPrediction(
-        card: LinearLayout,
-        analysis: JSONObject?,
-        firstHalf: Boolean
+    private fun addProbabilitySummary(
+        parent: LinearLayout,
+        analysis: JSONObject?
     ) {
-        val probability = findProbability(analysis, firstHalf)
-
-        if (probability == null) {
-            card.addView(
+        if (analysis == null) {
+            parent.addView(
                 text(
-                    "Gerçek analiz verisi henüz sunucudan gelmedi.",
+                    "Tahmin verisi henüz mevcut değil.",
                     11f,
-                    Color.rgb(190, 195, 200)
+                    MUTED
                 )
             )
             return
         }
 
-        val yes = probability.coerceIn(0.0, 100.0)
-        val no = 100.0 - yes
+        val firstHalf = findProbability(
+            analysis,
+            true
+        )
 
-        addProbabilityLine(card, "OLUR", yes, Color.rgb(22, 199, 132))
-        addProbabilityLine(card, "OLMAZ", no, Color.rgb(235, 75, 75))
+        val remaining = findProbability(
+            analysis,
+            false
+        )
+
+        if (firstHalf == null && remaining == null) {
+            parent.addView(
+                text(
+                    "Analiz verisi geldiğinde tahminler gösterilecek.",
+                    11f,
+                    MUTED
+                )
+            )
+            return
+        }
+
+        if (firstHalf != null) {
+            addTextTo(
+                parent,
+                "İlk yarıda gol",
+                12f,
+                WHITE,
+                true
+            )
+            addProbabilityBar(parent, firstHalf)
+        }
+
+        if (remaining != null) {
+            addTextTo(
+                parent,
+                "Maçın kalanında gol",
+                12f,
+                WHITE,
+                true
+            )
+            addProbabilityBar(parent, remaining)
+        }
     }
 
-    private fun addProbabilityLine(
+    private fun findProbability(
+        json: JSONObject,
+        firstHalf: Boolean
+    ): Double? {
+        val keys = if (firstHalf) {
+            arrayOf(
+                "firstHalfGoalProbability",
+                "first_half_goal_probability",
+                "firstHalfGoal",
+                "first_half_goal",
+                "firstHalfProbability",
+                "first_half_probability",
+                "first_half_goal_chance"
+            )
+        } else {
+            arrayOf(
+                "remainingGoalProbability",
+                "remaining_goal_probability",
+                "remainingMatchGoalProbability",
+                "remaining_match_goal_probability",
+                "remainingGoal",
+                "remaining_goal",
+                "matchRemainingProbability",
+                "remaining_match_probability"
+            )
+        }
+
+        for (key in keys) {
+            if (json.has(key)) {
+                val value = json.optDouble(key, Double.NaN)
+                if (!value.isNaN()) {
+                    return normalizeProbability(value)
+                }
+            }
+        }
+
+        val nestedKeys = arrayOf(
+            "probabilities",
+            "prediction",
+            "predictions",
+            "goals",
+            "analysis",
+            "firstHalf",
+            "first_half",
+            "remaining",
+            "remainingMatch"
+        )
+
+        for (key in nestedKeys) {
+            val nested = json.optJSONObject(key) ?: continue
+            if (nested !== json) {
+                val result = findProbability(nested, firstHalf)
+                if (result != null) return result
+            }
+        }
+
+        return null
+    }
+
+    private fun normalizeProbability(value: Double): Double {
+        val normalized = if (value in 0.0..1.0) {
+            value * 100.0
+        } else {
+            value
+        }
+        return normalized.coerceIn(0.0, 100.0)
+    }
+
+    private fun addProbabilityBar(
         parent: LinearLayout,
-        label: String,
-        percentage: Double,
-        color: Int
+        probability: Double
     ) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 7, 0, 2)
         }
 
-        val labelView = text(label, 11f, color, true)
+        val yes = probability
+        val no = 100.0 - probability
+
         row.addView(
-            labelView,
-            LinearLayout.LayoutParams(55, ViewGroup.LayoutParams.WRAP_CONTENT)
+            text(
+                "OLUR ${yes.toInt()}%",
+                11f,
+                GREEN,
+                true
+            ),
+            LinearLayout.LayoutParams(0, -2, 1f)
         )
+
+        row.addView(
+            text(
+                "OLMAZ ${no.toInt()}%",
+                11f,
+                RED,
+                true
+            ),
+            LinearLayout.LayoutParams(0, -2, 1f).apply {
+                gravity = Gravity.RIGHT
+            }
+        )
+
+        parent.addView(row)
 
         val bar = ProgressBar(
             this,
@@ -440,379 +740,505 @@ class MainActivity : Activity() {
             android.R.attr.progressBarStyleHorizontal
         ).apply {
             max = 100
-            progress = percentage.toInt()
-            progressTintList = android.content.res.ColorStateList.valueOf(color)
+            progress = probability.toInt()
+            progressTintList =
+                android.content.res.ColorStateList.valueOf(GREEN)
             progressBackgroundTintList =
-                android.content.res.ColorStateList.valueOf(Color.rgb(65, 75, 82))
+                android.content.res.ColorStateList.valueOf(RED)
         }
 
-        row.addView(
+        parent.addView(
             bar,
-            LinearLayout.LayoutParams(0, 12, 1f)
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(9)
+            )
         )
 
-        val valueView = text(
-            "${percentage.toInt()}%",
-            12f,
-            Color.WHITE,
-            true
-        )
-        valueView.gravity = Gravity.END
-        row.addView(
-            valueView,
-            LinearLayout.LayoutParams(48, ViewGroup.LayoutParams.WRAP_CONTENT)
-        )
-
-        parent.addView(row)
+        addSpaceTo(parent, 8)
     }
 
-    private fun findProbability(
-        analysis: JSONObject?,
-        firstHalf: Boolean
-    ): Double? {
-        if (analysis == null) return null
+    private fun showMatchDetails(match: Match) {
+        content.removeAllViews()
 
-        val keys = if (firstHalf) {
-            arrayOf(
-                "first_half_goal_probability",
-                "firstHalfGoalProbability",
-                "first_half_goal",
-                "firstHalfGoal",
-                "first_half_yes",
-                "firstHalfYes",
-                "first_half_goal_percent",
-                "ilk_yari_gol",
-                "ilkYariGol",
-                "first_half_probability"
+        addBackButton()
+
+        addText(
+            "MAÇ DETAYI",
+            23f,
+            GREEN,
+            true
+        )
+
+        addSpace(12)
+
+        val mainCard = card()
+
+        mainCard.addView(
+            text(
+                "${countryFlag(match.countryCode)} ${match.country} • ${match.league}",
+                13f,
+                MUTED,
+                true
             )
+        )
+
+        addSpaceTo(mainCard, 18)
+
+        mainCard.addView(
+            text(match.home, 19f, WHITE, true).apply {
+                gravity = Gravity.CENTER
+            }
+        )
+
+        mainCard.addView(
+            text(
+                "${match.homeScore}  -  ${match.awayScore}",
+                32f,
+                GREEN,
+                true
+            ).apply {
+                gravity = Gravity.CENTER
+            }
+        )
+
+        mainCard.addView(
+            text(match.away, 19f, WHITE, true).apply {
+                gravity = Gravity.CENTER
+            }
+        )
+
+        addSpaceTo(mainCard, 12)
+
+        val state = if (match.live) {
+            "CANLI • ${match.minute.ifBlank { "Dakika bilgisi yok" }}"
         } else {
-            arrayOf(
-                "remaining_match_goal_probability",
-                "remainingMatchGoalProbability",
-                "remaining_goal_probability",
-                "remainingGoalProbability",
-                "remaining_match_goal",
-                "remainingMatchGoal",
-                "remaining_match_yes",
-                "remainingMatchYes",
-                "remaining_match_goal_percent",
-                "kalan_mac_gol",
-                "kalanMacGol",
-                "remaining_probability"
+            kickoffLabel(
+                match.kickoff,
+                match.live,
+                match.finished
             )
         }
 
-        for (key in keys) {
-            if (analysis.has(key) && !analysis.isNull(key)) {
-                val raw = analysis.optDouble(key, Double.NaN)
-                if (!raw.isNaN()) {
-                    return if (raw in 0.0..1.0) raw * 100.0 else raw
-                }
+        mainCard.addView(
+            text(state, 13f, GREEN, true).apply {
+                gravity = Gravity.CENTER
+            }
+        )
+
+        content.addView(mainCard)
+        addSpace(14)
+
+        addText(
+            "GOL TAHMİNLERİ",
+            17f,
+            WHITE,
+            true
+        )
+
+        val analysis = match.analysis
+
+        if (analysis == null) {
+            addMessage(
+                "Bu maç için sunucudan analiz verisi gelmedi. Gerçek olasılık bulunmadığı için tahmin gösterilmiyor."
+            )
+        } else {
+            val firstHalf = findProbability(analysis, true)
+            val remaining = findProbability(analysis, false)
+
+            if (firstHalf != null) {
+                val predictionCard = card()
+                predictionCard.addView(
+                    text(
+                        "İlk yarıda gol olasılığı",
+                        15f,
+                        WHITE,
+                        true
+                    )
+                )
+                addProbabilityBar(predictionCard, firstHalf)
+                content.addView(predictionCard)
+            } else {
+                addMessage("İlk yarı gol olasılığı henüz sunulmadı.")
+            }
+
+            if (remaining != null) {
+                val predictionCard = card()
+                predictionCard.addView(
+                    text(
+                        "Maçın kalanında gol olasılığı",
+                        15f,
+                        WHITE,
+                        true
+                    )
+                )
+                addProbabilityBar(predictionCard, remaining)
+                content.addView(predictionCard)
+            } else {
+                addMessage("Kalan maç gol olasılığı henüz sunulmadı.")
             }
         }
 
-        val nestedKeys = if (firstHalf) {
-            arrayOf("first_half", "firstHalf", "ilk_yari", "ilkYari")
-        } else {
-            arrayOf("remaining_match", "remainingMatch", "remaining", "kalan_mac")
+        addSpace(14)
+
+        addText(
+            "MAÇ İSTATİSTİKLERİ",
+            17f,
+            WHITE,
+            true
+        )
+
+        showAvailableStatistics(match.raw)
+
+        addSpace(12)
+
+        addMessage(
+            "Tahmin yüzdeleri yalnızca sunucunun sağladığı analiz alanlarından okunur. Eksik veriler tahmin olarak uydurulmaz."
+        )
+    }
+
+    private fun addBackButton() {
+        val button = Button(this).apply {
+            text = "‹ Maç listesine dön"
+            setTextColor(WHITE)
+            setBackgroundColor(PANEL)
+            setOnClickListener {
+                selectedMatch = null
+                showMatches()
+            }
         }
 
-        for (key in nestedKeys) {
-            val nested = analysis.optJSONObject(key) ?: continue
-            val result = findProbability(nested, firstHalf)
-            if (result != null) return result
+        content.addView(
+            button,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(44)
+            )
+        )
+
+        addSpace(10)
+    }
+
+    private fun showAvailableStatistics(raw: JSONObject) {
+        val stats = raw.optJSONObject("statistics")
+            ?: raw.optJSONObject("stats")
+
+        if (stats == null) {
+            addMessage(
+                "Bu maç için ayrıntılı istatistik verisi henüz bulunmuyor."
+            )
+            return
         }
 
-        return null
+        val labels = linkedMapOf(
+            "possession" to "Topa sahip olma",
+            "homePossession" to "Ev sahibi topa sahip olma",
+            "awayPossession" to "Deplasman topa sahip olma",
+            "shots" to "Şut",
+            "shots_on_target" to "İsabetli şut",
+            "corners" to "Korner",
+            "yellow_cards" to "Sarı kart",
+            "red_cards" to "Kırmızı kart"
+        )
+
+        var found = false
+
+        for ((key, label) in labels) {
+            if (stats.has(key)) {
+                found = true
+                addText(
+                    "$label: ${stats.opt(key)}",
+                    13f,
+                    MUTED
+                )
+            }
+        }
+
+        if (!found) {
+            addMessage("Gösterilebilecek istatistik alanı bulunamadı.")
+        }
     }
 
     private fun showStatistics() {
-        addSectionTitle("TAHMİN İSTATİSTİKLERİ")
+        content.removeAllViews()
 
-        addInfoCard(
-            "Doğrulanmış başarı istatistiği",
-            "Başarı oranı, yalnızca geçmiş tahminler maç sonuçlarıyla karşılaştırılıp kaydedildiğinde hesaplanabilir. Şu anda doğrulanmış geçmiş kayıt verisi alınmadığı için oran gösterilmiyor."
+        addText("İSTATİSTİKLER", 24f, GREEN, true)
+        addSpace(12)
+
+        addMessage(
+            "Tahmin başarı oranı henüz hesaplanmıyor. Doğru ve yanlış tahmin geçmişi sunucuda saklanıp doğrulanmadan başarı yüzdesi gösterilmeyecek."
         )
 
-        var total = 0
-        var completed = 0
+        addSpace(10)
 
-        for (i in 0 until matches.length()) {
-            val match = matches.optJSONObject(i) ?: continue
-            total++
-            if (isFinished(match)) completed++
-        }
-
-        addInfoCard(
-            "Sunucudan alınan maç sayısı",
-            "Listelenen maç: $total\nTamamlanan maç: $completed"
+        addText(
+            "Yüklenen maç sayısı: ${matches.size}",
+            15f,
+            WHITE,
+            true
         )
 
-        val refresh = makeButton("MAÇLARA DÖN")
-        refresh.setOnClickListener {
-            selectedTab = "matches"
-            showMainScreen()
-        }
-        content.addView(refresh)
+        addText(
+            "Canlı maç sayısı: ${matches.count { it.live }}",
+            15f,
+            GREEN,
+            true
+        )
+
+        addText(
+            "Analiz verisi bulunan maç: ${matches.count { it.analysis != null }}",
+            15f,
+            WHITE,
+            true
+        )
+
+        addSpace(12)
+
+        addMessage(
+            "Gerçek tahmin geçmişi ve başarı yüzdesi, backend kayıt sistemi tamamlandığında burada gösterilecek."
+        )
     }
 
     private fun showHelp() {
-        addSectionTitle("GOL PUSULA YARDIM")
+        content.removeAllViews()
 
-        addInfoCard(
-            "Gol Pusula nasıl çalışır?",
-            "Uygulama sunucudan maç bilgilerini ve analiz verilerini alır. Tahmin yüzdeleri ancak sunucu gerçek analiz değerleri gönderdiğinde gösterilir."
+        addText("YARDIM VE DESTEK", 24f, GREEN, true)
+        addSpace(12)
+
+        addText(
+            "Gol Pusula hakkında",
+            17f,
+            WHITE,
+            true
         )
 
-        addInfoCard(
-            "İlk yarı gol tahmini",
-            "Maçın ilk yarısının kalan bölümünde gol olma ihtimalini ifade eder."
+        addMessage(
+            "Gol Pusula canlı maçları takip etmek ve mevcut verilere dayalı gol analizlerini görüntülemek için hazırlanıyor."
         )
 
-        addInfoCard(
-            "Maçın kalanında gol tahmini",
-            "İlk yarı veya ikinci yarı fark etmeksizin, maçın kalan süresinde en az bir gol olma ihtimalini ifade eder."
+        addText(
+            "Tahminler nasıl okunur?",
+            16f,
+            WHITE,
+            true
         )
 
-        addInfoCard(
-            "Yüzdeler neden görünmeyebilir?",
-            "Sunucu analiz alanı boş gönderirse uygulama tahmin uydurmaz. Gerçek analiz verisi geldiğinde yüzdeler ve doluluk çubukları gösterilir."
+        addMessage(
+            "OLUR yüzdesi, sunucudan gelen gol olasılığıdır. OLMAZ yüzdesi bunun tamamlayıcısıdır. Bunlar kesin sonuç garantisi değildir."
         )
 
-        addInfoCard(
+        addText(
             "Yapay zekâ desteği",
-            "Bu sürümde canlı yapay zekâ sohbet servisi henüz bağlı değil. Gerçek AI desteği için güvenli bir sunucu bağlantısı kurulması gerekiyor."
+            16f,
+            WHITE,
+            true
         )
 
-        val refresh = makeButton("MAÇLARI YENİLE")
-        refresh.setOnClickListener {
-            selectedTab = "matches"
-            showMainScreen()
-            loadMatches()
-        }
-        content.addView(refresh)
+        addMessage(
+            "Yapay zekâ asistanı henüz bir AI servisine bağlanmadı. Bu nedenle şu anda gerçek zamanlı yapay zekâ yanıtı verilmiyor."
+        )
+
+        addText(
+            "Destek sistemi",
+            16f,
+            WHITE,
+            true
+        )
+
+        addMessage(
+            "Destek talebi oluşturma sistemi henüz sunucuya bağlanmadı."
+        )
     }
 
     private fun showProfile() {
-        addSectionTitle("HESABIM")
+        content.removeAllViews()
 
-        addInfoCard(
-            "Profil ve üyelik",
-            "Üyelik, giriş ve kullanıcı profili için güvenli hesap servisi henüz bağlanmadı."
+        addText("PROFİL", 24f, GREEN, true)
+        addSpace(12)
+
+        addMessage(
+            "Kullanıcı hesabı ve giriş sistemi henüz etkinleştirilmedi."
         )
 
-        addInfoCard(
-            "Premium üyelik",
-            "Ücretli üyelik ve ödeme sistemi temel uygulama tamamlandıktan sonra güvenli sunucu üzerinden eklenecek."
+        addText(
+            "Üyelik sistemi",
+            17f,
+            WHITE,
+            true
         )
 
-        addInfoCard(
+        addMessage(
+            "Ücretsiz ve Premium üyelik seçenekleri sonraki aşamada eklenecek. Şu anda ödeme veya abonelik işlemi yapılmıyor."
+        )
+
+        addText(
             "Bildirimler",
-            "Anlık bildirimler için Firebase Cloud Messaging kurulumu ve sunucu bağlantısı gerekiyor. Bu sürümde bildirimlerin aktif olduğu varsayılmıyor."
+            17f,
+            WHITE,
+            true
+        )
+
+        addMessage(
+            "Canlı maç ve tahmin bildirimleri için bildirim sunucusu henüz yapılandırılmadı."
         )
     }
 
-    private fun loadMatches() {
-        if (loading) return
-        loading = true
+    private fun kickoffLabel(
+        kickoff: String,
+        live: Boolean,
+        finished: Boolean
+    ): String {
+        if (live) return "● MAÇ DEVAM EDİYOR"
+        if (finished) return "✓ MAÇ TAMAMLANDI"
 
-        if (::loadingText.isInitialized) {
-            loadingText.text = "Maç verileri güncelleniyor..."
+        val timestamp = kickoffTimestamp(kickoff)
+
+        if (timestamp <= 0L) {
+            return "Başlangıç: ${formatKickoff(kickoff)}"
         }
 
-        Thread {
-            var result: JSONArray? = null
-            var error: String? = null
-            var connection: HttpURLConnection? = null
+        val remaining = timestamp - System.currentTimeMillis()
 
+        if (remaining <= 0L) {
+            return "Başlangıç: ${formatKickoff(kickoff)}"
+        }
+
+        val totalMinutes = remaining / 60000L
+        val days = totalMinutes / 1440
+        val hours = (totalMinutes % 1440) / 60
+        val minutes = totalMinutes % 60
+
+        val countdown = when {
+            days > 0 -> "$days gün $hours saat"
+            hours > 0 -> "$hours saat $minutes dakika"
+            else -> "$minutes dakika"
+        }
+
+        return "Başlamasına: $countdown"
+    }
+
+    private fun kickoffTimestamp(value: String): Long {
+        if (value.isBlank()) return 0L
+
+        val formats = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd"
+        )
+
+        for (pattern in formats) {
             try {
-                connection = URL(serverUrl).openConnection() as HttpURLConnection
-                connection.requestMethod = "GET"
-                connection.connectTimeout = 15000
-                connection.readTimeout = 20000
-                connection.setRequestProperty("Accept", "application/json")
+                val parser = SimpleDateFormat(pattern, Locale.US)
+                parser.isLenient = false
 
-                val code = connection.responseCode
-                val stream = if (code in 200..299) {
-                    connection.inputStream
+                if (pattern.endsWith("'Z'")) {
+                    parser.timeZone = TimeZone.getTimeZone("UTC")
                 } else {
-                    connection.errorStream
+                    parser.timeZone = TimeZone.getTimeZone("UTC")
                 }
 
-                val response = stream.bufferedReader().use { it.readText() }
-
-                if (code !in 200..299) {
-                    throw Exception("Sunucu HTTP $code yanıtı verdi.")
-                }
-
-                val json = JSONObject(response)
-
-                result = json.optJSONArray("matches")
-                    ?: json.optJSONArray("data")
-                    ?: json.optJSONArray("fixtures")
-
-                if (result == null) {
-                    throw Exception("Sunucu yanıtında maç listesi bulunamadı.")
-                }
-
-            } catch (e: Exception) {
-                error = e.message ?: "Bağlantı hatası"
-            } finally {
-                connection?.disconnect()
-            }
-
-            runOnUiThread {
-                loading = false
-
-                if (result != null) {
-                    matches = result!!
-                    lastUpdate = SimpleDateFormat(
-                        "HH:mm:ss",
-                        Locale("tr", "TR")
-                    ).format(Date())
-
-                    loadingText.text =
-                        "${matches.length()} maç alındı • Son güncelleme $lastUpdate"
-                } else {
-                    loadingText.text =
-                        "Sunucu bağlantısı başarısız: ${error ?: "Bilinmeyen hata"}"
-                }
-
-                renderContent()
-            }
-        }.start()
-    }
-
-    private fun isLive(match: JSONObject): Boolean {
-        if (match.optBoolean("live", false)) return true
-
-        val status = value(match, "status", "durum")
-            .lowercase(Locale.ROOT)
-
-        return status in setOf(
-            "live", "in_play", "1h", "2h", "ht",
-            "extra_time", "live_in_progress",
-            "canlı", "oynanıyor"
-        )
-    }
-
-    private fun isFinished(match: JSONObject): Boolean {
-        val status = value(match, "status", "durum")
-            .lowercase(Locale.ROOT)
-
-        return status in setOf(
-            "ft", "finished", "full_time",
-            "complete", "completed", "maç tamamlandı"
-        )
-    }
-
-    private fun value(json: JSONObject, vararg keys: String): String {
-        for (key in keys) {
-            if (!json.has(key) || json.isNull(key)) continue
-            val result = json.opt(key)?.toString()?.trim() ?: ""
-            if (result.isNotBlank() && result != "null") return result
-        }
-        return ""
-    }
-
-    private fun scoreValue(json: JSONObject, vararg keys: String): String? {
-        for (key in keys) {
-            if (json.has(key) && !json.isNull(key)) {
-                val result = json.opt(key)?.toString()
-                if (!result.isNullOrBlank() && result != "null") return result
+                val parsed = parser.parse(value)
+                if (parsed != null) return parsed.time
+            } catch (_: Exception) {
             }
         }
-        return null
+
+        return 0L
     }
 
     private fun formatKickoff(value: String): String {
+        val timestamp = kickoffTimestamp(value)
+        if (timestamp <= 0L) return "Saat bilgisi yok"
+
         return try {
-            val input = SimpleDateFormat(
-                "yyyy-MM-dd'T'HH:mm:ss",
-                Locale.US
-            )
-            input.timeZone = TimeZone.getTimeZone("UTC")
-
-            val date = input.parse(value.take(19)) ?: return value
-
-            val output = SimpleDateFormat(
+            val formatter = SimpleDateFormat(
                 "dd.MM.yyyy HH:mm",
                 Locale("tr", "TR")
             )
-            output.timeZone = TimeZone.getTimeZone("Europe/Istanbul")
-            output.format(date) + " (TSİ)"
+            formatter.timeZone =
+                TimeZone.getTimeZone("Europe/Istanbul")
+            formatter.format(Date(timestamp))
         } catch (_: Exception) {
-            value
+            "Saat bilgisi yok"
         }
     }
 
-    private fun countryFlag(code: String, country: String): String {
+    private fun countryFlag(code: String): String {
         val normalized = code.trim().uppercase(Locale.ROOT)
 
-        if (normalized.length == 2 &&
-            normalized.all { it in 'A'..'Z' }
+        if (normalized.length != 2 ||
+            normalized.any { it !in 'A'..'Z' }
         ) {
-            val first = Character.codePointAt(normalized, 0)
-            val second = Character.codePointAt(normalized, 1)
-            val flag = String(
-                Character.toChars(0x1F1E6 + first - 65)
-            ) + String(
-                Character.toChars(0x1F1E6 + second - 65)
-            )
-            return flag
+            return "🌍"
         }
 
-        return when (country.lowercase(Locale.ROOT)) {
-            "türkiye", "turkey" -> "🇹🇷"
-            "england", "ingiltere" -> "🏴"
-            "germany", "almanya" -> "🇩🇪"
-            "spain", "ispanya" -> "🇪🇸"
-            "italy", "italya" -> "🇮🇹"
-            "france", "fransa" -> "🇫🇷"
-            "portugal" -> "🇵🇹"
-            "netherlands", "hollanda" -> "🇳🇱"
-            "belgium", "belçika" -> "🇧🇪"
-            "brazil", "brezilya" -> "🇧🇷"
-            "argentina", "arjantin" -> "🇦🇷"
-            else -> "🌍"
+        return try {
+            val first = Character.codePointAt(normalized, 0) - 65 + 0x1F1E6
+            val second = Character.codePointAt(normalized, 1) - 65 + 0x1F1E6
+            String(Character.toChars(first)) +
+                String(Character.toChars(second))
+        } catch (_: Exception) {
+            "🌍"
         }
     }
 
-    private fun addSectionTitle(value: String) {
-        val title = text(value, 15f, Color.WHITE, true)
-        title.setPadding(2, 10, 2, 12)
-        content.addView(title)
-    }
-
-    private fun addInfoCard(title: String, description: String) {
-        val card = LinearLayout(this).apply {
+    private fun card(): LinearLayout {
+        return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(14, 14, 14, 14)
-            background = rounded(Color.rgb(29, 42, 51), 12)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = rounded(PANEL, 16)
         }
-
-        card.addView(text(title, 14f, Color.WHITE, true))
-
-        val body = text(description, 12f, Color.LTGRAY)
-        body.setPadding(0, 7, 0, 0)
-        card.addView(body)
-
-        val params = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        params.setMargins(0, 0, 0, 12)
-        content.addView(card, params)
     }
 
-    private fun makeButton(label: String): Button {
-        return Button(this).apply {
-            text = label
-            textSize = 12f
-            setTextColor(Color.WHITE)
-            background = rounded(Color.rgb(22, 150, 105), 10)
-            isAllCaps = false
-        }
+    private fun addMessage(value: String) {
+        val message = card()
+        message.addView(text(value, 13f, MUTED))
+        content.addView(
+            message,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(9)
+            }
+        )
+    }
+
+    private fun addText(
+        value: String,
+        size: Float,
+        color: Int,
+        bold: Boolean = false
+    ) {
+        content.addView(text(value, size, color, bold))
+    }
+
+    private fun addTextTo(
+        parent: LinearLayout,
+        value: String,
+        size: Float,
+        color: Int,
+        bold: Boolean = false
+    ) {
+        parent.addView(text(value, size, color, bold))
+    }
+
+    private fun addSpace(value: Int) {
+        val space = View(this)
+        content.addView(
+            space,
+            LinearLayout.LayoutParams(1, dp(value))
+        )
+    }
+
+    private fun addSpaceTo(parent: LinearLayout, value: Int) {
+        val space = View(this)
+        parent.addView(
+            space,
+            LinearLayout.LayoutParams(1, dp(value))
+        )
     }
 
     private fun text(
@@ -829,50 +1255,17 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun rounded(color: Int, radius: Int): GradientDrawable {
+    private fun rounded(
+        color: Int,
+        radius: Int
+    ): GradientDrawable {
         return GradientDrawable().apply {
             setColor(color)
-            cornerRadius = radius.toFloat()
+            cornerRadius = dp(radius).toFloat()
         }
     }
-private fun kickoffLabel(
-    kickoff: String,
-    live: Boolean,
-    finished: Boolean
-): String {
-    if (live) return "● MAÇ DEVAM EDİYOR"
-    if (finished) return "✓ MAÇ TAMAMLANDI"
 
-    return try {
-        val input = SimpleDateFormat(
-            "yyyy-MM-dd'T'HH:mm:ss",
-            Locale.US
-        )
-        input.timeZone = TimeZone.getTimeZone("UTC")
-
-        val date = input.parse(kickoff.take(19))
-            ?: return "Başlangıç: ${formatKickoff(kickoff)}"
-
-        val remaining = date.time - System.currentTimeMillis()
-
-        if (remaining <= 0) {
-            return "Başlangıç: ${formatKickoff(kickoff)}"
-        }
-
-        val totalMinutes = remaining / 60000
-        val days = totalMinutes / 1440
-        val hours = (totalMinutes % 1440) / 60
-        val minutes = totalMinutes % 60
-
-        val countdown = when {
-            days > 0 -> "$days gün $hours saat"
-            hours > 0 -> "$hours saat $minutes dakika"
-            else -> "$minutes dakika"
-        }
-
-        "Başlamasına: $countdown"
-    } catch (_: Exception) {
-        "Başlangıç: ${formatKickoff(kickoff)}"
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
     }
-}
 }
