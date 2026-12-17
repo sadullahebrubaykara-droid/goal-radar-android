@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
@@ -403,19 +405,34 @@ fun GoalPusulaApp(
                 .getBoolean("notifications_enabled", true)
         )
     }
-    var darkMode by remember { mutableStateOf(false) }
+    var darkMode by remember { mutableStateOf(true) }
+    var showSplash by remember { mutableStateOf(true) }
 
     fun loadMatches() {
         loading = true
         error = ""
-        Backend.get("/api/matches/today?tz=" + URLEncoder.encode(java.util.TimeZone.getDefault().id, "UTF-8")) { json ->
+        val todayPath = "/api/matches/today?tz=" + URLEncoder.encode(java.util.TimeZone.getDefault().id, "UTF-8")
+        fun applyResponse(json: JSONObject?) {
             loading = false
-            if (json == null) {
-                error = "Sunucuya bağlanılamadı. Biraz sonra tekrar deneyin."
+            val parsed = parseMatches(json)
+            if (parsed.isNotEmpty()) {
+                matches = parsed
+                error = ""
             } else {
-                matches = parseMatches(json)
-                if (matches.isEmpty()) {
-                    error = "Sunucudan şu anda gösterilecek maç alınamadı."
+                error = if (json == null) {
+                    "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
+                } else {
+                    "Sunucu cevap verdi ancak maç listesi boş. Veri kaynağı veya tarih filtresi kontrol edilmeli."
+                }
+            }
+        }
+        Backend.get(todayPath) { today ->
+            if (parseMatches(today).isNotEmpty()) {
+                applyResponse(today)
+            } else {
+                // Gün filtresi boş dönerse tüm maç listesini dene.
+                Backend.get("/api/matches") { allMatches ->
+                    applyResponse(if (parseMatches(allMatches).isNotEmpty()) allMatches else today ?: allMatches)
                 }
             }
         }
@@ -450,6 +467,11 @@ fun GoalPusulaApp(
         loadHistory()
     }
 
+    LaunchedEffect(Unit) {
+        delay(1800)
+        showSplash = false
+    }
+
     val hasLiveMatches = matches.any { match ->
         val status = match.status.lowercase().replace('-', '_').replace(' ', '_')
         match.live || status in listOf("live", "started", "in_play", "inplay", "in_progress", "1h", "2h", "first_half", "second_half", "firsthalf", "secondhalf", "halftime", "half_time", "ht", "break") ||
@@ -469,9 +491,22 @@ fun GoalPusulaApp(
         }
     }
 
-    MaterialTheme(
-        colorScheme = if (darkMode) darkColorScheme() else lightColorScheme()
-    ) {
+    val goalColors = if (darkMode) {
+        darkColorScheme(
+            primary = Color(0xFF19D98B), onPrimary = Color(0xFF062318),
+            secondary = Color(0xFF35C9B4), background = Color(0xFF08111F),
+            surface = Color(0xFF111D2C), surfaceVariant = Color(0xFF1B2A3B),
+            onBackground = Color(0xFFF2F7F5), onSurface = Color(0xFFF2F7F5),
+            onSurfaceVariant = Color(0xFFB7C7C2), error = Color(0xFFFF6B6B)
+        )
+    } else {
+        lightColorScheme(
+            primary = Color(0xFF087F52), secondary = Color(0xFF168F83),
+            background = Color(0xFFF3F8F5), surface = Color(0xFFFFFFFF),
+            surfaceVariant = Color(0xFFE4EFE9)
+        )
+    }
+    MaterialTheme(colorScheme = goalColors) {
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -504,6 +539,12 @@ fun GoalPusulaApp(
                         onClick = { page = Page.STATISTICS },
                         icon = { Text("📊") },
                         label = { Text("İstatistik") }
+                    )
+                    NavigationBarItem(
+                        selected = page == Page.AI,
+                        onClick = { page = Page.AI },
+                        icon = { Text("✦") },
+                        label = { Text("Yapay Zekâ") }
                     )
                     NavigationBarItem(
                         selected = page == Page.HELP,
@@ -666,6 +707,26 @@ fun GoalPusulaApp(
                         },
                         onBack = { page = Page.PROFILE }
                     )
+                }
+                if (showSplash) {
+                    Box(
+                        Modifier.fillMaxSize().background(Color(0xFF08111F)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.file_0000000017fc8210836125e03078ab95),
+                            contentDescription = "Gol Pusula açılış görseli",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
+                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp)
+                        ) {
+                            Text("GOL PUSULA", color = Color(0xFF19D98B), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                            Text("Canlı maç • Akıllı analiz • Gol tahmini", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                 }
             }
         }
