@@ -546,14 +546,36 @@ fun GoalPusulaApp(
             // Canlı maçları ayrıca çek; genel listede eksik olsa da ekle.
             Backend.get("/api/matches/live") { liveResponse ->
                 val live = parseMatches(liveResponse, forceLive = true)
-                val merged = (all + live)
-                    .associateBy { it.id }
-                    .values
-                    .sortedWith(
-                        compareByDescending<MatchItem> {
-                            it.live || isLiveStatus(it.status)
-                        }.thenBy { it.kickoff }
-                    )
+                val mergedByFixture = linkedMapOf<String, MatchItem>()
+                (all + live).forEach { candidate ->
+                    val teamsKey = listOf(candidate.home, candidate.away)
+                        .map { it.trim().lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "") }
+                        .sorted().joinToString("|")
+                    val kickoffKey = candidate.kickoff.take(16)
+                    val key = if (teamsKey.isNotBlank() && kickoffKey.isNotBlank()) {
+                        "$teamsKey|$kickoffKey"
+                    } else candidate.id
+                    val previous = mergedByFixture[key]
+                    if (previous == null) {
+                        mergedByFixture[key] = candidate
+                    } else {
+                        val candidateIsLive = candidate.live || isLiveStatus(candidate.status)
+                        val previousIsLive = previous.live || isLiveStatus(previous.status)
+                        val preferred = if (candidateIsLive && !previousIsLive) candidate else previous
+                        val other = if (preferred === candidate) previous else candidate
+                        mergedByFixture[key] = preferred.copy(
+                            homeLogo = preferred.homeLogo.ifBlank { other.homeLogo },
+                            awayLogo = preferred.awayLogo.ifBlank { other.awayLogo },
+                            country = preferred.country.ifBlank { other.country },
+                            countryCode = preferred.countryCode.ifBlank { other.countryCode }
+                        )
+                    }
+                }
+                val merged = mergedByFixture.values.sortedWith(
+                    compareByDescending<MatchItem> {
+                        it.live || isLiveStatus(it.status)
+                    }.thenBy { it.kickoff }.thenBy { it.league }.thenBy { it.home }
+                )
 
                 loading = false
                 if (merged.isNotEmpty()) {
@@ -578,7 +600,30 @@ fun GoalPusulaApp(
     }
 
     fun loadHistory() {
-        Backend.get("/api/predictions/history?limit=500") { history = it }
+        Backend.get("/api/predictions/history?limit=500") { response ->
+            val payload = response?.optJSONObject("data")
+                ?: response?.optJSONObject("history")
+                ?: response
+            val prefs = context.getSharedPreferences("goal_history_cache", Context.MODE_PRIVATE)
+            val cached = prefs.getString("history", null)
+            val incomingRows = payload?.optJSONArray("matches")
+                ?: payload?.optJSONArray("predictions")
+            val cachedRows = try {
+                cached?.let { JSONObject(it).optJSONArray("matches") }
+            } catch (_: Exception) { null }
+
+            if (payload != null && payload.optBoolean("success", true) &&
+                incomingRows != null &&
+                (incomingRows.length() > 0 || cachedRows == null || cachedRows.length() == 0)
+            ) {
+                history = payload
+                prefs.edit().putString("history", payload.toString()).apply()
+            } else if (cached != null) {
+                history = try { JSONObject(cached) } catch (_: Exception) { payload }
+            } else {
+                history = payload
+            }
+        }
     }
 
     fun loadAnalysis(match: MatchItem) {
