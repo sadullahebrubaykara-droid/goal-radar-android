@@ -32,6 +32,8 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 
@@ -58,7 +60,8 @@ data class MatchItem(
     val awayScore: String,
     val status: String,
     val minute: String,
-    val live: Boolean = false
+    val live: Boolean = false,
+    val kickoff: String = ""
 )
 
 data class GoalPrediction(
@@ -215,11 +218,44 @@ private fun parseMatches(json: JSONObject?): List<MatchItem> {
                 awayScore = awayScore,
                 status = item.stringAny("status", "state"),
                 minute = item.stringAny("minute", "elapsed", "time"),
-                live = item.optBoolean("live", false)
+                live = item.optBoolean("live", false),
+                kickoff = item.stringAny("kickoff", "time_utc", "start_time")
             )
         )
     }
     return output
+}
+
+private fun formatKickoff(value: String): String {
+    if (value.isBlank()) return ""
+    return try {
+        val normalized = value.replace(
+            Regex("\\.\\d+(?=Z|[+-]\\d{2}:?\\d{2}$)"),
+            ""
+        )
+        val parser = SimpleDateFormat(
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            Locale.getDefault()
+        )
+        val date = parser.parse(normalized) ?: return value
+        SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(date)
+    } catch (_: Exception) {
+        value
+    }
+}
+
+private fun matchTimeLabel(match: MatchItem): String {
+    val status = match.status.lowercase().replace('-', '_').replace(' ', '_')
+    val live = match.live || status in listOf(
+        "live", "started", "in_play", "inplay", "in_progress",
+        "1h", "2h", "first_half", "second_half", "halftime", "half_time", "ht", "break"
+    )
+    if (live) return "CANLI • ${match.minute}"
+    if (status in listOf("not_started", "scheduled", "fixture")) {
+        val time = formatKickoff(match.kickoff)
+        return if (time.isBlank()) "Başlayacak" else "Başlayacak • $time"
+    }
+    return match.status.ifBlank { "Durum bekleniyor" }
 }
 
 private enum class Page(val label: String) {
@@ -533,9 +569,7 @@ private fun MatchListScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    listOf(match.status, match.minute)
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" ")
+                                    matchTimeLabel(match)
                                 )
                             }
                         }
@@ -586,7 +620,7 @@ private fun MatchDetailScreen(
                     "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                     style = MaterialTheme.typography.headlineLarge
                 )
-                Text("${match.status} ${match.minute}")
+                Text(matchTimeLabel(match))
             }
         }
 
