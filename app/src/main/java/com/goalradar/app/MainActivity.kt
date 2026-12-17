@@ -1941,8 +1941,7 @@ private fun AiScreen(match: MatchItem? = null, currentAnalysis: JSONObject? = nu
                     "Yerel yardımcı hazır; OpenAI bağlantısı kapalıysa maç verisiyle yanıt verecek."
                 response?.optBoolean("success") == true ->
                     "AI endpoint bulundu; çevrimiçi AI anahtarı yapılandırılmamış."
-                else -> response?.stringAny("error")
-                    ?: "AI endpoint bulunamadı. Backend güncellemesini kontrol et."
+                else -> "Yerel yardımcı hazır; çevrimiçi AI sunucusu bulunamadı."
             }
         }
     }
