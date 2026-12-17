@@ -40,14 +40,28 @@ import kotlinx.coroutines.delay
 private const val SERVER_URL = "https://goal-radar-backend-ont2.onrender.com"
 
 class MainActivity : ComponentActivity() {
+    private val pendingNotificationMatchId = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingNotificationMatchId.value =
+            intent.getStringExtra(NotificationService.EXTRA_MATCH_ID)
         FcmTokenRegistrar.fetchAndRegister(this)
         setContent {
             MaterialTheme {
-                GoalPusulaApp()
+                GoalPusulaApp(
+                    notificationMatchId = pendingNotificationMatchId.value,
+                    onNotificationHandled = { pendingNotificationMatchId.value = null }
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingNotificationMatchId.value =
+            intent.getStringExtra(NotificationService.EXTRA_MATCH_ID)
     }
 }
 
@@ -307,7 +321,10 @@ private enum class Page(val label: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GoalPusulaApp() {
+fun GoalPusulaApp(
+    notificationMatchId: String? = null,
+    onNotificationHandled: () -> Unit = {}
+) {
     val context = LocalContext.current
     var page by remember { mutableStateOf(Page.MATCHES) }
     var matches by remember { mutableStateOf<List<MatchItem>>(emptyList()) }
@@ -359,6 +376,19 @@ fun GoalPusulaApp() {
         analysis = null
         val id = URLEncoder.encode(match.id, "UTF-8")
         Backend.get("/api/analysis/$id") { analysis = it }
+    }
+
+    LaunchedEffect(matches, notificationMatchId) {
+        val requestedId = notificationMatchId
+        if (!requestedId.isNullOrBlank()) {
+            val target = matches.firstOrNull { it.id == requestedId }
+            if (target != null) {
+                selectedMatch = target
+                page = Page.DETAIL
+                loadAnalysis(target)
+                onNotificationHandled()
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
