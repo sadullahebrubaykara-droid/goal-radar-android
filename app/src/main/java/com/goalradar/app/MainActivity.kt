@@ -415,6 +415,7 @@ private fun matchTimeLabel(match: MatchItem): String {
 
 private enum class Page(val label: String) {
     MATCHES("Maçlar"),
+    LIVE_CHAT("Canlı Sohbet"),
     STATISTICS("İstatistik"),
     HISTORY("Geçmiş"),
     HELP("Yardım"),
@@ -613,6 +614,12 @@ fun GoalPusulaApp(
                         label = { Text("Maçlar") }
                     )
                     NavigationBarItem(
+                        selected = page == Page.LIVE_CHAT,
+                        onClick = { page = Page.LIVE_CHAT },
+                        icon = { Text("💬") },
+                        label = { Text("Canlı Sohbet") }
+                    )
+                    NavigationBarItem(
                         selected = page == Page.STATISTICS,
                         onClick = { page = Page.STATISTICS },
                         icon = { Text("📊") },
@@ -651,11 +658,22 @@ fun GoalPusulaApp(
                         loading = loading,
                         error = error,
                         onRefresh = { loadMatches() },
+                        onLiveChat = { page = Page.LIVE_CHAT },
                         onSelect = {
                             selectedMatch = it
                             page = Page.DETAIL
                             loadAnalysis(it)
                         }
+                    )
+
+                    Page.LIVE_CHAT -> LiveChatLobbyScreen(
+                        matches = matches.filter { it.live || isLiveStatus(it.status) },
+                        onSelect = {
+                            selectedMatch = it
+                            page = Page.DETAIL
+                            loadAnalysis(it)
+                        },
+                        onRefresh = { loadMatches() }
                     )
 
                     Page.DETAIL -> {
@@ -846,9 +864,10 @@ private fun MatchListScreen(
     loading: Boolean,
     error: String,
     onRefresh: () -> Unit,
+    onLiveChat: () -> Unit,
     onSelect: (MatchItem) -> Unit
 ) {
-    var filter by remember { mutableStateOf("Tümü") }
+    var filter by remember { mutableStateOf("Canlı") }
     val visible = matches.filter { match ->
         when (filter) {
             "Canlı" -> match.live || isLiveStatus(match.status)
@@ -862,13 +881,18 @@ private fun MatchListScreen(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("Tümü", "Canlı", "Yaklaşan").forEach {
+            listOf("Canlı", "Yaklaşan", "Tümü").forEach {
                 FilterChip(
                     selected = filter == it,
                     onClick = { filter = it },
                     label = { Text(it) }
                 )
             }
+            FilterChip(
+                selected = false,
+                onClick = onLiveChat,
+                label = { Text("Canlı Sohbet") }
+            )
         }
 
         if (loading) {
@@ -889,11 +913,20 @@ private fun MatchListScreen(
             EmptyScreen("Bu kategoride maç bulunamadı.")
         }
 
+        val groupedMatches = visible.groupBy { it.country to it.league }.toList()
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(visible) { match ->
+            items(groupedMatches) { group ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${countryFlag(group.first.first, group.first.first)} ${group.first.first.ifBlank { "Ülke bilgisi yok" }} • ${group.first.second.ifBlank { "Lig bilgisi yok" }}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    group.second.forEach { match ->
                 Card(
                     onClick = { onSelect(match) },
                     modifier = Modifier.fillMaxWidth()
@@ -940,6 +973,8 @@ private fun MatchListScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
+                    }
+                }
                     }
                 }
             }
@@ -1072,11 +1107,11 @@ private fun MatchDetailScreen(
             }
         }
 
-        HalfPredictionTable("İLK 45 DAKİKA", analysis?.optJSONObject("firstHalf"))
-        HalfPredictionTable("İKİNCİ 45 DAKİKA", analysis?.optJSONObject("secondHalf"))
-
         Text("MAÇ İSTATİSTİKLERİ", fontWeight = FontWeight.Bold)
         StatisticsDataCard(analysis)
+
+        Text("MAÇA ÖZEL CANLI SOHBET", fontWeight = FontWeight.Bold)
+        MatchChatScreen(match = match)
 
         if (analysis == null) {
             Text("Analiz yükleniyor veya sunucuda henüz analiz bulunmuyor.")
