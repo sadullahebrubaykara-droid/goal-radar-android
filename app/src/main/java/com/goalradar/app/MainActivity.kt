@@ -488,7 +488,14 @@ fun GoalPusulaApp() {
                         onLogin = { page = Page.LOGIN },
                         onPremium = { page = Page.PREMIUM },
                         onHistory = { loadHistory(); page = Page.HISTORY },
-                        onSettings = { page = Page.SETTINGS }
+                        onSettings = { page = Page.SETTINGS },
+                        onSignOut = {
+                            FirebaseAccountService.signOut()
+                            name = ""
+                            email = ""
+                            ProfileService.save(context, "", "")
+                            page = Page.MATCHES
+                        }
                     )
 
                     Page.PREMIUM -> PremiumScreen(
@@ -1058,7 +1065,8 @@ private fun ProfileScreen(
     onLogin: () -> Unit,
     onPremium: () -> Unit,
     onHistory: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    onSignOut: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().padding(16.dp),
@@ -1083,6 +1091,11 @@ private fun ProfileScreen(
         }
         OutlinedButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) {
             Text("Uygulama ayarları")
+        }
+        if (email.isNotBlank()) {
+            OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
+                Text("Oturumu kapat")
+            }
         }
     }
 }
