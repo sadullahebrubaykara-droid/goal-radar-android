@@ -423,7 +423,8 @@ private enum class Page(val label: String) {
     DETAIL("Maç Detayı"),
     AI("Yapay Zekâ"),
     PREMIUM("Premium"),
-    LOGIN("Giriş / Kayıt")
+    LOGIN("Giriş / Kayıt"),
+    LEGAL("Yasal Bilgilendirme")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -465,6 +466,10 @@ fun GoalPusulaApp(
         )
     }
     var showSplash by remember { mutableStateOf(true) }
+    var legalAccepted by remember {
+        mutableStateOf(context.getSharedPreferences("goal_pusula_legal", Context.MODE_PRIVATE)
+            .getBoolean("disclaimer_accepted_v1", false))
+    }
 
     fun loadMatches() {
         loading = true
@@ -740,6 +745,12 @@ fun GoalPusulaApp(
                         }
                     )
 
+                    Page.LEGAL -> LegalNoticeScreen(
+                        acceptanceMode = false,
+                        onBack = { page = Page.PROFILE },
+                        onAccept = {}
+                    )
+
                     Page.PROFILE -> ProfileScreen(
                         name = name,
                         email = email,
@@ -748,6 +759,7 @@ fun GoalPusulaApp(
                         onPremium = { page = Page.PREMIUM },
                         onHistory = { loadHistory(); page = Page.HISTORY },
                         onSettings = { page = Page.SETTINGS },
+                        onLegal = { page = Page.LEGAL },
                         onSignOut = {
                             FirebaseAccountService.signOut()
                             name = ""
@@ -807,6 +819,19 @@ fun GoalPusulaApp(
                             Text("GOL PUSULA", color = Color(0xFF19D98B), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                             Text("Canlı maç • Akıllı analiz • Gol tahmini", color = Color.White, style = MaterialTheme.typography.bodyMedium)
                         }
+                    }
+                }
+                if (!showSplash && !legalAccepted) {
+                    Box(Modifier.fillMaxSize().background(Color(0xFF08111F)), contentAlignment = Alignment.Center) {
+                        LegalNoticeScreen(
+                            acceptanceMode = true,
+                            onBack = {},
+                            onAccept = {
+                                context.getSharedPreferences("goal_pusula_legal", Context.MODE_PRIVATE)
+                                    .edit().putBoolean("disclaimer_accepted_v1", true).apply()
+                                legalAccepted = true
+                            }
+                        )
                     }
                 }
             }
@@ -1695,6 +1720,7 @@ private fun ProfileScreen(
     onPremium: () -> Unit,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
+    onLegal: () -> Unit,
     onSignOut: () -> Unit
 ) {
     Column(
@@ -1721,9 +1747,59 @@ private fun ProfileScreen(
         OutlinedButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) {
             Text("Uygulama ayarları")
         }
+        OutlinedButton(onClick = onLegal, modifier = Modifier.fillMaxWidth()) {
+            Text("Yasal Bilgilendirme")
+        }
         if (email.isNotBlank()) {
             OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
                 Text("Oturumu kapat")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegalNoticeScreen(
+    acceptanceMode: Boolean,
+    onBack: () -> Unit,
+    onAccept: () -> Unit
+) {
+    var checked by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("YASAL BİLGİLENDİRME VE SORUMLULUK REDDİ",
+            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Önemli: Lütfen uygulamayı kullanmadan önce bu metni dikkatlice okuyun.")
+        Text("1. Uygulamanın amacı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Gol Pusula; futbol karşılaşmalarına ilişkin istatistikleri, geçmiş verileri ve algoritmik olasılık tahminlerini bilgilendirme ve analiz amacıyla sunar. Gösterilen OLUR / OLMAZ ifadeleri ve yüzdeler kesin sonuç değil, model tahminidir.")
+        Text("2. Bahis ve kazanç garantisi yoktur", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Uygulama bir bahis sitesi veya bahis aracısı değildir. Uygulama üzerinden bahis kabul edilmez; para yatırma, para çekme, kupon oluşturma ya da bahis işlemi gerçekleştirilmez. Herhangi bir tahmin; kazanç, gelir, başarı veya belirli bir maç sonucunu garanti etmez. Geçmiş performans gelecekteki sonuçların göstergesi değildir.")
+        Text("3. Verilerin ve tahminlerin sınırları", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Canlı skorlar, maç dakikaları ve istatistikler üçüncü taraf veri sağlayıcılarından gelebilir. Veriler gecikebilir, eksik veya hatalı olabilir. İnternet bağlantısı, sağlayıcı kesintisi, veri güncelleme aralığı ve teknik sorunlar nedeniyle tahminler anlık değişmeyebilir. Gol Pusula tüm verilerin kesintisiz, eksiksiz veya hatasız olacağını taahhüt etmez.")
+        Text("4. Kullanıcı sorumluluğu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Uygulamadaki içerikler profesyonel finansal, yatırım, hukuki veya bahis tavsiyesi değildir. Kullanıcı, uygulamadaki bilgileri tek başına karar verme veya bahis oynama gerekçesi olarak kullanmamalıdır. Her türlü kararın ve bu kararların sonuçlarının sorumluluğu kullanıcıya aittir. Bahis veya şans oyunlarına katılmayı seçen kişiler, bulundukları yerdeki mevzuata uymakla kendileri yükümlüdür.")
+        Text("5. Yaş ve sorumlu davranış", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("18 yaşından küçüklere yönelik değildir. Reşit olmayan kişiler uygulamayı bahis veya şans oyunu amacıyla kullanmamalıdır. Bahis ve şans oyunları maddi kayıp ve bağımlılık riski taşır. Kayıpları telafi etmek amacıyla hareket etmeyin; kontrol kaybı yaşadığınızı düşünüyorsanız destek alın.")
+        Text("6. Sorumluluğun kapsamı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Mevzuatın izin verdiği ölçüde, uygulamada sunulan verilerin veya tahminlerin kullanımından doğabilecek doğrudan ya da dolaylı kayıplar bakımından uygulama geliştiricisi sonuç garantisi vermez. Bu metin, yürürlükteki mevzuattan doğan ve hukuken sınırlandırılamayan tüketici veya kullanıcı haklarını ortadan kaldırmaz.")
+        Text("7. Güncellemeler ve iletişim", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Bu bilgilendirme metni uygulama özellikleri veya mevzuat değişikliklerine göre güncellenebilir. Güncel metin Profil > Yasal Bilgilendirme bölümünde yayımlanır.")
+        if (acceptanceMode) {
+            HorizontalDivider()
+            Text("Devam ederek bu bilgilendirmeyi okuduğunuzu, anladığınızı ve uygulamanın tahminlerinin kesin sonuç veya bahis tavsiyesi olmadığını kabul etmiş olursunuz.", fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = checked, onCheckedChange = { checked = it })
+                Text("Yasal bilgilendirmeyi okudum ve kabul ediyorum.")
+            }
+            Button(onClick = onAccept, enabled = checked, modifier = Modifier.fillMaxWidth()) {
+                Text("Kabul et ve devam et")
+            }
+        } else {
+            OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+                Text("Profile dön")
             }
         }
     }
