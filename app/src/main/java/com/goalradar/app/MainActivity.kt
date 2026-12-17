@@ -458,6 +458,12 @@ fun GoalPusulaApp(
         )
     }
     var darkMode by remember { mutableStateOf(true) }
+    var showCalibrationDetails by remember {
+        mutableStateOf(
+            context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
+                .getBoolean("calibration_details_enabled", true)
+        )
+    }
     var showSplash by remember { mutableStateOf(true) }
 
     fun loadMatches() {
@@ -752,6 +758,14 @@ fun GoalPusulaApp(
                     Page.SETTINGS -> SettingsScreen(
                         notifications = notificationEnabled,
                         darkMode = darkMode,
+                        showCalibrationDetails = showCalibrationDetails,
+                        onCalibrationDetails = {
+                            showCalibrationDetails = it
+                            context.getSharedPreferences(
+                                "goal_pusula_settings",
+                                Context.MODE_PRIVATE
+                            ).edit().putBoolean("calibration_details_enabled", it).apply()
+                        },
                         onNotifications = {
                             notificationEnabled = it
                             context.getSharedPreferences(
@@ -1667,12 +1681,27 @@ private fun PremiumScreen(onBack: () -> Unit) {
 private fun SettingsScreen(
     notifications: Boolean,
     darkMode: Boolean,
+    showCalibrationDetails: Boolean,
+    onCalibrationDetails: (Boolean) -> Unit,
     onNotifications: (Boolean) -> Unit,
     onDarkMode: (Boolean) -> Unit,
     onPermission: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    var calibrationText by remember { mutableStateOf("Geçmiş tahmin sonuçları yükleniyor…") }
+    LaunchedEffect(showCalibrationDetails) {
+        if (showCalibrationDetails) {
+            Backend.get("/api/calibration") { response ->
+                val calibration = response?.optJSONObject("calibration")
+                val count = calibration?.optInt("resolvedPredictions", 0) ?: 0
+                val accuracy = if (calibration?.isNull("measuredAccuracy") == false)
+                    calibration.optDouble("measuredAccuracy").toString() + "%"
+                else "Henüz ölçülemiyor"
+                calibrationText = "Tamamlanan tahmin: $count • Ölçülen doğruluk: $accuracy"
+            }
+        }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
@@ -1692,6 +1721,28 @@ private fun SettingsScreen(
                 checked = notifications,
                 onCheckedChange = onNotifications
             )
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Tahmin kalibrasyonu")
+                    Switch(
+                        checked = showCalibrationDetails,
+                        onCheckedChange = onCalibrationDetails
+                    )
+                }
+                Text("Kalibrasyon açıkken geçmiş sonuçlarla benzer olasılıklar karşılaştırılır. Yeterli örnek yoksa tahmin değiştirilmez.")
+                if (showCalibrationDetails) {
+                    Text(calibrationText, style = MaterialTheme.typography.bodySmall)
+                    Text("Hedef: %80 doğruluk. Bu bir hedef değeridir; gerçekleşmiş doğruluk garantisi değildir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary)
+                }
+            }
         }
 
         Row(
