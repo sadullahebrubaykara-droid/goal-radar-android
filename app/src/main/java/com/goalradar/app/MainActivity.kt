@@ -297,15 +297,28 @@ private fun parseMatches(json: JSONObject?): List<MatchItem> {
             ?: item.optJSONObject("away")
         val score = item.optJSONObject("score")
         val leagueObject = item.optJSONObject("league")
+        val competitionObject = item.optJSONObject("competition")
         val countryObject = item.optJSONObject("country")
             ?: leagueObject?.optJSONObject("country")
-        val countryName = countryObject?.stringAny("name", "title")
+            ?: competitionObject?.optJSONObject("country")
+        val countryName = countryObject?.stringAny("name", "title", "country_name")
             ?: item.stringAny("country_name", "countryName", "country")
-            ?: leagueObject?.stringAny("country_name", "countryName", "country")
+            ?: leagueObject?.stringAny("country_name", "countryName")
+            ?: competitionObject?.stringAny("country_name", "countryName")
             ?: ""
-        val countryCode = countryObject?.stringAny("code", "iso2", "countryCode")
-            ?: item.stringAny("country_code", "countryCode", "country_code_iso2")
-            ?: leagueObject?.stringAny("country_code", "countryCode", "code")
+        val countryCode = countryObject?.stringAny(
+            "code", "iso2", "iso", "alpha2", "countryCode", "country_code"
+        )
+            ?: item.stringAny(
+                "country_code", "countryCode", "country_code_iso2",
+                "country_iso2", "country_iso", "iso2"
+            )
+            ?: leagueObject?.stringAny(
+                "country_code", "countryCode", "country_iso2", "code"
+            )
+            ?: competitionObject?.stringAny(
+                "country_code", "countryCode", "country_iso2", "code"
+            )
             ?: ""
 
         val home = homeObject?.stringAny("name", "team", "title")
@@ -325,8 +338,11 @@ private fun parseMatches(json: JSONObject?): List<MatchItem> {
                 id = item.stringAny("id", "matchId", "fixtureId").ifBlank { "$i" },
                 home = home,
                 away = away,
-                league = leagueObject?.stringAny("name", "title")
-                    ?: item.stringAny("league", "leagueName"),
+                league = leagueObject?.stringAny("name", "title", "league_name")
+                    ?: item.stringAny(
+                        "league", "leagueName", "league_name",
+                        "competition", "competition_name"
+                    ),
                 homeScore = homeScore,
                 awayScore = awayScore,
                 status = item.stringAny("status", "state"),
@@ -896,27 +912,40 @@ private fun CompactGoalPrediction(match: MatchItem) {
         val id = URLEncoder.encode(match.id, "UTF-8")
         while (true) {
             Backend.get("/api/analysis/$id") { response ->
+                val nested = response?.optJSONObject("analysis")
                 prediction = response?.optJSONObject("remainingMatch")
                     ?: response?.optJSONObject("remainingMatchPrediction")
+                    ?: nested?.optJSONObject("remainingMatch")
+                    ?: nested?.optJSONObject("remainingMatchPrediction")
             }
             delay(60_000L)
         }
     }
 
-    if (!live) return
-
     val data = prediction
     val available = data?.optBoolean("available", false) == true
-    val yes = data?.optDouble("olur", Double.NaN) ?: Double.NaN
-    val no = data?.optDouble("olmaz", Double.NaN) ?: Double.NaN
+    val yes = data?.optDouble(
+        "olur",
+        data.optDouble("yes", data.optDouble("yesPercentage", Double.NaN))
+    ) ?: Double.NaN
+    val no = data?.optDouble(
+        "olmaz",
+        data.optDouble("no", data.optDouble("noPercentage", Double.NaN))
+    ) ?: Double.NaN
 
     Column(
         Modifier.fillMaxWidth().padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        if (!available || yes.isNaN() || no.isNaN()) {
+        if (!live) {
             Text(
-                "GOL TAHMİNİ • Güncel istatistik bekleniyor",
+                "GOL OLUR / OLMAZ • Maç başlayınca canlı tahmin açılacak",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else if (!available || yes.isNaN() || no.isNaN()) {
+            Text(
+                "GOL OLUR / OLMAZ • Güncel istatistik bekleniyor",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
