@@ -798,11 +798,11 @@ private fun HistoryScreen(history: JSONObject?) {
                                     "Gol olmadı"
                                 }
                                 Text(
-                                    "$predictionType • \${item.stringAny("minute")}’ • " +
+                                    "$predictionType • ${item.stringAny("minute")}’ • " +
                                         item.stringAny("score")
                                 )
                                 Text(
-                                    "Gol olur: %\${item.optDouble("probability", 0.0).toInt()} • $outcome"
+                                    "Gol olur: %${item.optDouble("probability", 0.0).toInt()} • $outcome"
                                 )
                                 Text(
                                     item.stringAny("createdAt"),
