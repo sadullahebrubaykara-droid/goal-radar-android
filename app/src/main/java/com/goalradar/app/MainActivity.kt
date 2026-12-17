@@ -464,7 +464,7 @@ private enum class Page(val label: String) {
     PROFILE("Profil"),
     SETTINGS("Ayarlar"),
     DETAIL("Maç Detayı"),
-    AI("Yapay Zekâ"),
+    AI("Sohbet"),
     PREMIUM("Premium"),
     LOGIN("Giriş / Kayıt"),
     LEGAL("Yasal Bilgilendirme")
@@ -739,7 +739,7 @@ fun GoalPusulaApp(
                     )
                     NavigationBarItem(
                         selected = page == Page.STATISTICS,
-                        onClick = { navigateTo(Page.STATISTICS) },
+                        onClick = { loadHistory(); navigateTo(Page.STATISTICS) },
                         icon = { Text("📊") },
                         label = { Text("İstatistik") }
                     )
