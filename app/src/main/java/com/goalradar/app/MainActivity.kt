@@ -391,9 +391,9 @@ private fun parseMatches(
                 country = countryName,
                 countryCode = countryCode,
                 homeLogo = homeObject?.stringAny("logo", "image", "crest", "badge", "team_logo")
-                    ?: item.stringAny("homeLogo", "home_logo"),
+                    ?: item.stringAny("homeLogo", "home_logo", "homeImage", "home_image"),
                 awayLogo = awayObject?.stringAny("logo", "image", "crest", "badge", "team_logo")
-                    ?: item.stringAny("awayLogo", "away_logo")
+                    ?: item.stringAny("awayLogo", "away_logo", "awayImage", "away_image")
             )
         )
     }
@@ -479,7 +479,22 @@ fun GoalPusulaApp(
 ) {
     val context = LocalContext.current
     var page by remember { mutableStateOf(Page.MATCHES) }
+    var pageStack by remember { mutableStateOf(listOf(Page.MATCHES)) }
     var matchFilter by remember { mutableStateOf("Bülten") }
+
+    fun navigateTo(next: Page) {
+        if (page == next) return
+        val existing = pageStack.indexOf(next)
+        pageStack = if (existing >= 0) pageStack.take(existing + 1) else pageStack + next
+        page = next
+    }
+
+    fun navigateBack() {
+        if (pageStack.size > 1) {
+            pageStack = pageStack.dropLast(1)
+            page = pageStack.last()
+        }
+    }
     var matches by remember { mutableStateOf<List<MatchItem>>(emptyList()) }
     var selectedMatch by remember { mutableStateOf<MatchItem?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -488,13 +503,8 @@ fun GoalPusulaApp(
     var matchDetails by remember { mutableStateOf<JSONObject?>(null) }
     var history by remember { mutableStateOf<JSONObject?>(null) }
 
-    BackHandler(enabled = page != Page.MATCHES) {
-        page = when (page) {
-            Page.DETAIL -> Page.MATCHES
-            Page.AI -> if (selectedMatch != null) Page.DETAIL else Page.MATCHES
-            else -> Page.MATCHES
-        }
-    }
+    // Android geri tuşu, önceki uygulama modülüne döner.
+    BackHandler(enabled = pageStack.size > 1) { navigateBack() }
 
     var name by remember {
         mutableStateOf(FirebaseAccountService.currentName().ifBlank { ProfileService.name(context) })
@@ -589,7 +599,7 @@ fun GoalPusulaApp(
             val target = matches.firstOrNull { it.id == requestedId }
             if (target != null) {
                 selectedMatch = target
-                page = Page.DETAIL
+                navigateTo(Page.DETAIL)
                 loadAnalysis(target)
                 loadMatchDetails(target)
                 onNotificationHandled()
@@ -678,31 +688,31 @@ fun GoalPusulaApp(
                 NavigationBar {
                     NavigationBarItem(
                         selected = page == Page.MATCHES,
-                        onClick = { page = Page.MATCHES },
+                        onClick = { navigateTo(Page.MATCHES) },
                         icon = { Text("⚽") },
                         label = { Text("Maçlar") }
                     )
                     NavigationBarItem(
                         selected = page == Page.STATISTICS,
-                        onClick = { page = Page.STATISTICS },
+                        onClick = { navigateTo(Page.STATISTICS) },
                         icon = { Text("📊") },
                         label = { Text("İstatistik") }
                     )
                     NavigationBarItem(
                         selected = page == Page.AI,
-                        onClick = { page = Page.AI },
+                        onClick = { navigateTo(Page.AI) },
                         icon = { Text("✦") },
                         label = { Text("Yapay Zekâ") }
                     )
                     NavigationBarItem(
                         selected = page == Page.HELP,
-                        onClick = { page = Page.HELP },
+                        onClick = { navigateTo(Page.HELP) },
                         icon = { Text("❔") },
                         label = { Text("Yardım") }
                     )
                     NavigationBarItem(
                         selected = page == Page.PROFILE,
-                        onClick = { page = Page.PROFILE },
+                        onClick = { navigateTo(Page.PROFILE) },
                         icon = { Text("👤") },
                         label = { Text("Profil") }
                     )
@@ -725,7 +735,7 @@ fun GoalPusulaApp(
                         onRefresh = { loadMatches() },
                         onSelect = {
                             selectedMatch = it
-                            page = Page.DETAIL
+                            navigateTo(Page.DETAIL)
                             loadAnalysis(it)
                             loadMatchDetails(it)
                         }
@@ -740,12 +750,12 @@ fun GoalPusulaApp(
                                 match = match,
                                 analysis = analysis,
                                 details = matchDetails,
-                                onBack = { page = Page.MATCHES },
+                                onBack = { navigateTo(Page.MATCHES) },
                                 onRefresh = {
                                     loadAnalysis(match)
                                     loadMatchDetails(match)
                                 },
-                                onAi = { page = Page.AI }
+                                onAi = { navigateTo(Page.AI) }
                             )
                         }
                     }
@@ -762,7 +772,7 @@ fun GoalPusulaApp(
                     Page.HELP -> HelpScreen(
                         initialName = name,
                         initialEmail = email,
-                        onAi = { page = Page.AI },
+                        onAi = { navigateTo(Page.AI) },
                         onSubmit = { ticketName, ticketEmail, subject, message ->
                             Backend.post(
                                 "/api/support",
@@ -803,7 +813,7 @@ fun GoalPusulaApp(
                                     name = FirebaseAccountService.currentName()
                                     email = FirebaseAccountService.currentEmail().orEmpty()
                                     ProfileService.save(context, name, email)
-                                    page = Page.PROFILE
+                                    navigateTo(Page.PROFILE)
                                 }
                             }
                         },
@@ -817,7 +827,7 @@ fun GoalPusulaApp(
                                     name = FirebaseAccountService.currentName()
                                     email = FirebaseAccountService.currentEmail().orEmpty()
                                     ProfileService.save(context, name, email)
-                                    page = Page.PROFILE
+                                    navigateTo(Page.PROFILE)
                                 }
                             }
                         }
@@ -825,7 +835,7 @@ fun GoalPusulaApp(
 
                     Page.LEGAL -> LegalNoticeScreen(
                         acceptanceMode = false,
-                        onBack = { page = Page.PROFILE },
+                        onBack = { navigateTo(Page.PROFILE) },
                         onAccept = {}
                     )
 
@@ -833,22 +843,23 @@ fun GoalPusulaApp(
                         name = name,
                         email = email,
                         premium = MembershipService.isPremium(context),
-                        onLogin = { page = Page.LOGIN },
-                        onPremium = { page = Page.PREMIUM },
-                        onHistory = { loadHistory(); page = Page.HISTORY },
-                        onSettings = { page = Page.SETTINGS },
-                        onLegal = { page = Page.LEGAL },
+                        onLogin = { navigateTo(Page.LOGIN) },
+                        onPremium = { navigateTo(Page.PREMIUM) },
+                        onHistory = { loadHistory(); navigateTo(Page.HISTORY) },
+                        onSettings = { navigateTo(Page.SETTINGS) },
+                        onLegal = { navigateTo(Page.LEGAL) },
                         onSignOut = {
                             FirebaseAccountService.signOut()
                             name = ""
                             email = ""
                             ProfileService.save(context, "", "")
+                            pageStack = listOf(Page.MATCHES)
                             page = Page.MATCHES
                         }
                     )
 
                     Page.PREMIUM -> PremiumScreen(
-                        onBack = { page = Page.PROFILE }
+                        onBack = { navigateTo(Page.PROFILE) }
                     )
 
                     Page.SETTINGS -> SettingsScreen(
@@ -876,7 +887,7 @@ fun GoalPusulaApp(
                                 // İzin isteği aşağıdaki izin ekranından yapılır.
                             }
                         },
-                        onBack = { page = Page.PROFILE }
+                        onBack = { navigateTo(Page.PROFILE) }
                     )
                 }
                 if (showSplash) {
