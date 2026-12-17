@@ -1140,35 +1140,70 @@ private fun MatchDetailScreen(
 
 @Composable
 private fun HalfPredictionTable(title: String, data: JSONObject?) {
+    val firstHalf = title.startsWith("İLK")
+    val period = if (firstHalf) "İlk yarı" else "İkinci yarı"
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PredictionMarketLine("Bu yarıda gol olur", data?.optJSONObject("total"))
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PredictionMarketLine("$period gol olur / olmaz", data?.optJSONObject("total"),
+                    "GOL OLUR", "GOL OLMAZ")
                 HorizontalDivider()
-                PredictionMarketLine("Ev sahibi bu yarıda gol atar", data?.optJSONObject("home"))
+                PredictionMarketLine("$period ev sahibi gol atar / atmaz", data?.optJSONObject("home"),
+                    "EV SAHİBİ ATAR", "EV SAHİBİ ATMAZ")
                 HorizontalDivider()
-                PredictionMarketLine("Deplasman bu yarıda gol atar", data?.optJSONObject("away"))
+                PredictionMarketLine("$period deplasman gol atar / atmaz", data?.optJSONObject("away"),
+                    "DEPLASMAN ATAR", "DEPLASMAN ATMAZ")
             }
         }
     }
 }
 
 @Composable
-private fun PredictionMarketLine(label: String, data: JSONObject?) {
+private fun PredictionMarketLine(
+    label: String,
+    data: JSONObject?,
+    yesLabel: String,
+    noLabel: String
+) {
     val available = data?.optBoolean("available", false) == true
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, fontWeight = FontWeight.SemiBold)
         if (!available) {
-            Text(data?.stringAny("reason") ?: "Bu yarı için veri bekleniyor.",
+            Text(data?.stringAny("reason") ?: "Bu yarı için güvenilir tahmin verisi bekleniyor.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            val yes = data.optDouble("olur", 0.0)
-            val no = data.optDouble("olmaz", 100.0)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("OLUR %${yes.toInt()}", color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)
-                Text("OLMAZ %${no.toInt()}", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
+            val rawYes = data.optDouble("olur", Double.NaN)
+            val rawNo = data.optDouble("olmaz", Double.NaN)
+            if (!rawYes.isFinite() || !rawNo.isFinite() ||
+                rawYes !in 0.0..100.0 || rawNo !in 0.0..100.0) {
+                Text("Tahmin yüzdeleri geçersiz; veri bekleniyor.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                val total = (rawYes + rawNo).takeIf { it > 0.0 } ?: 100.0
+                val yes = (rawYes / total * 100.0).toInt().coerceIn(0, 100)
+                val no = 100 - yes
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("$yesLabel %$yes", color = Color(0xFF16A34A), fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelMedium)
+                    Text("$noLabel %$no", color = Color(0xFFDC2626), fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelMedium)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    if (yes > 0) {
+                        Box(Modifier.weight(yes.toFloat()).fillMaxHeight()
+                            .background(Color(0xFF16A34A), MaterialTheme.shapes.small))
+                    }
+                    if (no > 0) {
+                        Box(Modifier.weight(no.toFloat()).fillMaxHeight()
+                            .background(Color(0xFFDC2626), MaterialTheme.shapes.small))
+                    }
+                }
             }
         }
     }
