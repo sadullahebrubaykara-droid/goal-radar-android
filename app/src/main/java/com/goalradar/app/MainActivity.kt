@@ -485,6 +485,7 @@ fun GoalPusulaApp(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var analysis by remember { mutableStateOf<JSONObject?>(null) }
+    var matchDetails by remember { mutableStateOf<JSONObject?>(null) }
     var history by remember { mutableStateOf<JSONObject?>(null) }
 
     BackHandler(enabled = page != Page.MATCHES) {
@@ -576,6 +577,12 @@ fun GoalPusulaApp(
         Backend.get("/api/analysis/$id") { analysis = it }
     }
 
+    fun loadMatchDetails(match: MatchItem) {
+        matchDetails = null
+        val id = URLEncoder.encode(match.id, "UTF-8")
+        Backend.get("/api/matches/$id/details") { matchDetails = it }
+    }
+
     LaunchedEffect(matches, notificationMatchId) {
         val requestedId = notificationMatchId
         if (!requestedId.isNullOrBlank()) {
@@ -584,6 +591,7 @@ fun GoalPusulaApp(
                 selectedMatch = target
                 page = Page.DETAIL
                 loadAnalysis(target)
+                loadMatchDetails(target)
                 onNotificationHandled()
             }
         }
@@ -719,6 +727,7 @@ fun GoalPusulaApp(
                             selectedMatch = it
                             page = Page.DETAIL
                             loadAnalysis(it)
+                            loadMatchDetails(it)
                         }
                     )
 
@@ -730,8 +739,12 @@ fun GoalPusulaApp(
                             MatchDetailScreen(
                                 match = match,
                                 analysis = analysis,
+                                details = matchDetails,
                                 onBack = { page = Page.MATCHES },
-                                onRefresh = { loadAnalysis(match) },
+                                onRefresh = {
+                                    loadAnalysis(match)
+                                    loadMatchDetails(match)
+                                },
                                 onAi = { page = Page.AI }
                             )
                         }
@@ -1174,6 +1187,7 @@ private fun CompactSingleMarketLine(
 private fun MatchDetailScreen(
     match: MatchItem,
     analysis: JSONObject?,
+    details: JSONObject?,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onAi: () -> Unit
@@ -1216,6 +1230,7 @@ private fun MatchDetailScreen(
 
         Text("MAÇA AİT İSTATİSTİKLER", fontWeight = FontWeight.Bold)
         StatisticsDataCard(nestedAnalysis)
+        MatchContextDetailsCard(match, details)
         HorizontalDivider()
         Text("CANLI MAÇ SOHBETİ", fontWeight = FontWeight.Bold)
         MatchChatScreen(match)
@@ -1483,6 +1498,155 @@ private fun StatisticsDataCard(analysis: JSONObject?) {
 }
 
 @Composable
+private fun MatchContextDetailsCard(match: MatchItem, details: JSONObject?) {
+    val lineups = details?.optJSONObject("lineups")
+    val homeLineup = lineups?.optJSONObject("home")
+        ?: lineups?.optJSONObject("homeTeam")
+    val awayLineup = lineups?.optJSONObject("away")
+        ?: lineups?.optJSONObject("awayTeam")
+
+    fun players(side: JSONObject?): JSONArray? =
+        side?.optJSONArray("starters")
+            ?: side?.optJSONArray("startingXI")
+            ?: side?.optJSONArray("starting_xi")
+            ?: side?.optJSONArray("players")
+
+    fun playerName(item: JSONObject): String {
+        val player = item.optJSONObject("player") ?: item
+        return player.stringAny("name", "playerName", "player_name", "title")
+    }
+
+    fun playerLine(item: JSONObject): String {
+        val player = item.optJSONObject("player") ?: item
+        val number = item.stringAny("shirt_number", "shirtNumber", "number", "shirt")
+            .ifBlank { player.stringAny("shirt_number", "shirtNumber", "number", "shirt") }
+        val position = item.stringAny("position", "positionName", "position_name")
+            .ifBlank { player.stringAny("position", "positionName", "position_name") }
+        val name = playerName(item).ifBlank { "Futbolcu" }
+        return listOf(number, name, position).filter { it.isNotBlank() }.joinToString(" • ")
+    }
+
+    fun arrayFrom(value: Any?, vararg keys: String): JSONArray? {
+        if (value is JSONArray) return value
+        if (value is JSONObject) {
+            keys.forEach { key ->
+                value.optJSONArray(key)?.let { return it }
+            }
+            value.optJSONArray("data")?.let { return it }
+        }
+        return null
+    }
+
+    fun normalized(value: String): String =
+        value.lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N}]"), "")
+
+    fun findTeamRow(rows: JSONArray?, teamName: String): JSONObject? {
+        if (rows == null) return null
+        val target = normalized(teamName)
+        for (index in 0 until rows.length()) {
+            val row = rows.optJSONObject(index) ?: continue
+            val team = row.optJSONObject("team")
+            val name = team?.stringAny("name", "title")
+                ?: row.stringAny("teamName", "team_name", "name")
+            if (normalized(name) == target && target.isNotBlank()) return row
+        }
+        return null
+    }
+
+    fun tableText(row: JSONObject?): String {
+        if (row == null) return "Sıralama verisi yok"
+        val position = row.stringAny("overallLeaguePosition", "position", "rank")
+        val points = row.stringAny("overallLeaguePTS", "points", "pts")
+        val played = row.stringAny("overallLeaguePlayed", "played", "matches")
+        val formValue = row.opt("formGuide") ?: row.opt("form")
+        val formText = when (formValue) {
+            is JSONObject -> formValue.stringAny("form", "guide", "results")
+            is JSONArray -> (0 until formValue.length()).joinToString("") { formValue.optString(it) }
+            else -> formValue?.toString().orEmpty()
+        }
+        return buildString {
+            if (position.isNotBlank()) append(position).append(". sıra")
+            if (points.isNotBlank()) {
+                if (isNotEmpty()) append(" • ")
+                append(points).append(" puan")
+            }
+            if (played.isNotBlank()) {
+                if (isNotEmpty()) append(" • ")
+                append(played).append(" maç")
+            }
+            if (formText.isNotBlank()) {
+                if (isNotEmpty()) append(" • ")
+                append("Form ").append(formText)
+            }
+            if (isEmpty()) append("Sıralama verisi yok")
+        }
+    }
+
+    val standingsRows = arrayFrom(details?.opt("standings"), "standings", "table", "rows")
+    val formRows = arrayFrom(details?.opt("form"), "form", "standings", "rows")
+    val homeStanding = findTeamRow(standingsRows, match.home)
+        ?: findTeamRow(formRows, match.home)
+    val awayStanding = findTeamRow(standingsRows, match.away)
+        ?: findTeamRow(formRows, match.away)
+    val homePlayers = players(homeLineup)
+    val awayPlayers = players(awayLineup)
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("TAKIM SIRALAMASI VE FORM", fontWeight = FontWeight.Bold)
+            if (details == null) {
+                Text("Takım sıralaması ve form bilgileri yükleniyor…",
+                    style = MaterialTheme.typography.bodySmall)
+            } else if (standingsRows == null && formRows == null) {
+                Text("Bu maçın lig sırası ve form verisi sağlayıcıda henüz bulunamadı.",
+                    style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text("\${match.home}: \${tableText(homeStanding)}",
+                    style = MaterialTheme.typography.bodySmall)
+                Text("\${match.away}: \${tableText(awayStanding)}",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            HorizontalDivider()
+            Text("İLK 11 VE FUTBOLCULAR", fontWeight = FontWeight.Bold)
+            if (homePlayers == null && awayPlayers == null) {
+                Text("İlk 11 henüz yayımlanmadı veya sağlayıcı bu maç için kadro sunmuyor. Kadro verisi geldiğinde burada görünecek.",
+                    style = MaterialTheme.typography.bodySmall)
+            } else {
+                listOf(
+                    Triple(match.home, homeLineup, homePlayers),
+                    Triple(match.away, awayLineup, awayPlayers)
+                ).forEach { (teamName, lineup, squad) ->
+                    if (squad != null) {
+                        val formation = lineup?.stringAny("formation").orEmpty()
+                        val confirmed = lineup?.optBoolean("confirmed", false) == true
+                        Text(
+                            teamName + (if (formation.isNotBlank()) " • $formation" else "") +
+                                if (confirmed) " • Resmi 11" else " • Tahmini / beklenen 11",
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        for (index in 0 until minOf(squad.length(), 11)) {
+                            val player = squad.optJSONObject(index) ?: continue
+                            Text(playerLine(player), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            val source = details?.stringAny("lineupSource", "standingsSource").orEmpty()
+            if (source.isNotBlank()) {
+                Text("Veri kaynağı: $source",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
 private fun StatisticsScreen(
     history: JSONObject?,
     onRefresh: () -> Unit
@@ -1700,9 +1864,12 @@ private fun AiScreen(match: MatchItem? = null) {
         Backend.get("/api/ai/health") { response ->
             serviceStatus = when {
                 response != null && response.optBoolean("success") &&
-                    response.optBoolean("configured") -> "Yapay zekâ servisi hazır."
+                    response.optBoolean("configured") && response.optString("mode") == "openai" ->
+                    "Yapay zekâ servisi hazır."
+                response?.optBoolean("success") == true && response.optBoolean("fallback") ->
+                    "Yerel yardımcı hazır; OpenAI bağlantısı kapalıysa maç verisiyle yanıt verecek."
                 response?.optBoolean("success") == true ->
-                    "AI endpoint bulundu; Render ortamında OPENAI_API_KEY eksik."
+                    "AI endpoint bulundu; çevrimiçi AI anahtarı yapılandırılmamış."
                 else -> response?.stringAny("error")
                     ?: "AI endpoint bulunamadı. Backend güncellemesini kontrol et."
             }
