@@ -1395,7 +1395,7 @@ private fun StatisticsDataCard(analysis: JSONObject?) {
     }
 
     val rows = listOf(
-        "Toplam şut" to "shots",
+        "Şut" to "shots",
         "İsabetli şut" to "shotsOnTarget",
         "Topa sahip olma" to "possession",
         "Korner" to "corners",
@@ -1407,40 +1407,48 @@ private fun StatisticsDataCard(analysis: JSONObject?) {
         "Kaleci kurtarışı" to "saves",
         "Beklenen gol (xG)" to "xg"
     )
+    fun hasValue(value: Any?): Boolean = value != null && value != JSONObject.NULL
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
-            Text(
-                "EV SAHİBİ  •  DEPLASMAN",
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Row(Modifier.fillMaxWidth()) {
+                Text("İSTATİSTİK", Modifier.weight(1.5f), fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelSmall)
+                Text("EV SAHİBİ", Modifier.weight(1f), fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary)
+                Text("DEPLASMAN", Modifier.weight(1f), fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary)
+            }
+            HorizontalDivider()
+            var visibleRows = 0
             rows.forEach { (label, key) ->
                 val home = stats.opt(key + "Home")
                 val away = stats.opt(key + "Away")
                 val total = stats.opt(key)
-                val hasHome = home != null && home != JSONObject.NULL
-                val hasAway = away != null && away != JSONObject.NULL
-                val hasTotal = total != null && total != JSONObject.NULL
-                val value = when {
-                    hasHome && hasAway -> "$home  -  $away"
-                    hasTotal -> total.toString()
-                    else -> null
-                }
-                if (value != null) {
-                    Text("$label: $value")
+                val hasHome = hasValue(home)
+                val hasAway = hasValue(away)
+                val hasTotal = hasValue(total)
+                if (hasHome || hasAway || hasTotal) {
+                    visibleRows++
+                    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                        Text(label, Modifier.weight(1.5f),
+                            style = MaterialTheme.typography.bodySmall)
+                        Text(if (hasHome) home.toString() else "—",
+                            Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Text(if (hasAway) away.toString() else "—",
+                            Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    }
+                    if ((!hasHome || !hasAway) && hasTotal) {
+                        Text("Maç toplamı: $total",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     HorizontalDivider()
                 }
             }
-            if (rows.none { (_, key) ->
-                    val home = stats.opt(key + "Home")
-                    val away = stats.opt(key + "Away")
-                    val total = stats.opt(key)
-                    (home != null && home != JSONObject.NULL) ||
-                        (away != null && away != JSONObject.NULL) ||
-                        (total != null && total != JSONObject.NULL)
-                }) {
+            if (visibleRows == 0) {
                 Text("Bu maç için henüz istatistik verisi gelmedi.")
             }
         }
