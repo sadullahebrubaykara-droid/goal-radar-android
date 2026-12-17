@@ -1142,8 +1142,8 @@ private fun CompactHalfPrediction(title: String, data: JSONObject?) {
         )
         CompactSingleMarketLine("$period gol olur", data?.optJSONObject("total"), useYes = true, fixedGreen = true)
         CompactSingleMarketLine("$period gol olmaz", data?.optJSONObject("total"), useYes = false, fixedGreen = false)
-        CompactSingleMarketLine("$period ev sahibi gol atar", data?.optJSONObject("home"), useYes = true)
-        CompactSingleMarketLine("$period deplasman gol atar", data?.optJSONObject("away"), useYes = true)
+        CompactSingleMarketLine("$period gol olursa ev sahibi atar", data?.optJSONObject("home"), useYes = true)
+        CompactSingleMarketLine("$period gol olursa deplasman atar", data?.optJSONObject("away"), useYes = true)
     }
 }
 
@@ -1265,11 +1265,8 @@ private fun HalfPredictionTable(title: String, data: JSONObject?) {
                 PredictionMarketLine("$period gol olur / olmaz", data?.optJSONObject("total"),
                     "GOL OLUR", "GOL OLMAZ")
                 HorizontalDivider()
-                PredictionMarketLine("$period ev sahibi gol atar / atmaz", data?.optJSONObject("home"),
-                    "EV SAHİBİ ATAR", "EV SAHİBİ ATMAZ")
-                HorizontalDivider()
-                PredictionMarketLine("$period deplasman gol atar / atmaz", data?.optJSONObject("away"),
-                    "DEPLASMAN ATAR", "DEPLASMAN ATMAZ")
+                PredictionMarketLine("$period gol olursa hangi takım atar?", data?.optJSONObject("home"),
+                    "EV SAHİBİ ATAR", "DEPLASMAN ATAR")
             }
         }
     }
