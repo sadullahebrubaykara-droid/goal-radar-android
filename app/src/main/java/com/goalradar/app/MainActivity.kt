@@ -155,6 +155,40 @@ private object Backend {
             }
         }
     }
+
+    fun post(path: String, payload: JSONObject, callback: (JSONObject?) -> Unit) {
+        executor.execute {
+            var result: JSONObject? = null
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(SERVER_URL + path)
+                    .openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    doOutput = true
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                connection.outputStream.use {
+                    it.write(payload.toString().toByteArray(Charsets.UTF_8))
+                }
+                val stream = if (connection.responseCode in 200..299) {
+                    connection.inputStream
+                } else {
+                    connection.errorStream
+                }
+                val body = stream?.bufferedReader()?.use { it.readText() }
+                if (!body.isNullOrBlank()) result = JSONObject(body)
+            } catch (error: Exception) {
+                result = JSONObject().put("success", false)
+                    .put("error", error.localizedMessage ?: "Bağlantı hatası.")
+            } finally {
+                connection?.disconnect()
+            }
+            Handler(Looper.getMainLooper()).post { callback(result) }
+        }
+    }
 }
 
 private fun JSONObject.stringAny(vararg keys: String): String {
@@ -291,6 +325,8 @@ fun GoalPusulaApp() {
     }
     var authMessage by remember { mutableStateOf("") }
     var authLoading by remember { mutableStateOf(false) }
+    var supportSubmitting by remember { mutableStateOf(false) }
+    var supportMessage by remember { mutableStateOf("") }
     var notificationEnabled by remember {
         mutableStateOf(
             context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
@@ -443,7 +479,32 @@ fun GoalPusulaApp() {
                     Page.AI -> AiScreen()
 
                     Page.HELP -> HelpScreen(
-                        onAi = { page = Page.AI }
+                        initialName = name,
+                        initialEmail = email,
+                        onAi = { page = Page.AI },
+                        onSubmit = { ticketName, ticketEmail, subject, message ->
+                            Backend.post(
+                                "/api/support",
+                                JSONObject()
+                                    .put("name", ticketName)
+                                    .put("email", ticketEmail)
+                                    .put("subject", subject)
+                                    .put("message", message)
+                            ) { response ->
+                                supportSubmitting = false
+                                supportMessage = if (response?.optBoolean("success") == true) {
+                                    "Destek talebin alındı. Takip numarası: " +
+                                        response.optString("ticketId")
+                                } else {
+                                    response?.stringAny("error", "message")
+                                        ?: "Talep gönderilemedi. Sunucu bağlantısını kontrol et."
+                                }
+                            }
+                            supportSubmitting = true
+                            supportMessage = "Destek talebin gönderiliyor..."
+                        },
+                        submitting = supportSubmitting,
+                        resultMessage = supportMessage
                     )
 
                     Page.LOGIN -> LoginScreen(
@@ -962,25 +1023,63 @@ private fun AiScreen() {
 }
 
 @Composable
-private fun HelpScreen(onAi: () -> Unit) {
+private fun HelpScreen(
+    initialName: String,
+    initialEmail: String,
+    onAi: () -> Unit,
+    onSubmit: (String, String, String, String) -> Unit,
+    submitting: Boolean,
+    resultMessage: String
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var email by remember { mutableStateOf(initialEmail) }
+    var subject by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+
     Column(
-        Modifier.fillMaxSize().padding(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Yardım ve destek", style = MaterialTheme.typography.titleLarge)
         Text("Maçlar ekranından bir karşılaşma seçerek analiz detaylarına ulaşabilirsin.")
         Text("OLUR / OLMAZ göstergeleri modelin hesapladığı olasılığı ifade eder.")
         Text("Tahminler kesin sonuç veya kazanç garantisi vermez.")
-        Button(
-            onClick = onAi,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        Button(onClick = onAi, modifier = Modifier.fillMaxWidth()) {
             Text("Yapay zekâ yardım ekranı")
         }
-        Text(
-            "Destek talebi gönderme özelliği için backend üzerinde " +
-                "/api/support servisi etkinleştirilmelidir."
+        HorizontalDivider()
+        Text("Destek talebi oluştur", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(
+            value = name, onValueChange = { name = it },
+            label = { Text("Ad soyad") }, modifier = Modifier.fillMaxWidth(),
+            singleLine = true
         )
+        OutlinedTextField(
+            value = email, onValueChange = { email = it },
+            label = { Text("E-posta") }, modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = subject, onValueChange = { subject = it },
+            label = { Text("Konu") }, modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = message, onValueChange = { message = it },
+            label = { Text("Mesajın") }, modifier = Modifier.fillMaxWidth(),
+            minLines = 4
+        )
+        if (resultMessage.isNotBlank()) {
+            Text(resultMessage, color = if (resultMessage.contains("alındı")) Color(0xFF16803C) else MaterialTheme.colorScheme.error)
+        }
+        Button(
+            enabled = !submitting && name.isNotBlank() && email.contains("@") &&
+                subject.isNotBlank() && message.isNotBlank(),
+            onClick = { onSubmit(name.trim(), email.trim(), subject.trim(), message.trim()) },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (submitting) "Gönderiliyor..." else "Destek talebini gönder")
+        }
     }
 }
 
