@@ -283,8 +283,14 @@ fun GoalPusulaApp() {
     var analysis by remember { mutableStateOf<JSONObject?>(null) }
     var history by remember { mutableStateOf<JSONObject?>(null) }
 
-    var name by remember { mutableStateOf(ProfileService.name(context)) }
-    var email by remember { mutableStateOf(ProfileService.email(context)) }
+    var name by remember {
+        mutableStateOf(FirebaseAccountService.currentName().ifBlank { ProfileService.name(context) })
+    }
+    var email by remember {
+        mutableStateOf(FirebaseAccountService.currentEmail().orEmpty().ifBlank { ProfileService.email(context) })
+    }
+    var authMessage by remember { mutableStateOf("") }
+    var authLoading by remember { mutableStateOf(false) }
     var notificationEnabled by remember {
         mutableStateOf(
             context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
@@ -443,11 +449,35 @@ fun GoalPusulaApp() {
                     Page.LOGIN -> LoginScreen(
                         name = name,
                         email = email,
-                        onSave = { newName, newEmail ->
-                            name = newName
-                            email = newEmail
-                            ProfileService.save(context, newName, newEmail)
-                            page = Page.PROFILE
+                        message = authMessage,
+                        loading = authLoading,
+                        onLogin = { loginEmail, password ->
+                            authLoading = true
+                            authMessage = ""
+                            FirebaseAccountService.login(loginEmail, password) { ok, message ->
+                                authLoading = false
+                                authMessage = message
+                                if (ok) {
+                                    name = FirebaseAccountService.currentName()
+                                    email = FirebaseAccountService.currentEmail().orEmpty()
+                                    ProfileService.save(context, name, email)
+                                    page = Page.PROFILE
+                                }
+                            }
+                        },
+                        onRegister = { registerName, registerEmail, password ->
+                            authLoading = true
+                            authMessage = ""
+                            FirebaseAccountService.register(registerName, registerEmail, password) { ok, message ->
+                                authLoading = false
+                                authMessage = message
+                                if (ok) {
+                                    name = FirebaseAccountService.currentName()
+                                    email = FirebaseAccountService.currentEmail().orEmpty()
+                                    ProfileService.save(context, name, email)
+                                    page = Page.PROFILE
+                                }
+                            }
                         }
                     )
 
@@ -951,41 +981,71 @@ private fun HelpScreen(onAi: () -> Unit) {
 private fun LoginScreen(
     name: String,
     email: String,
-    onSave: (String, String) -> Unit
+    message: String,
+    loading: Boolean,
+    onLogin: (String, String) -> Unit,
+    onRegister: (String, String, String) -> Unit
 ) {
+    var registerMode by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf(name) }
     var newEmail by remember { mutableStateOf(email) }
+    var password by remember { mutableStateOf("") }
 
     Column(
-        Modifier.fillMaxSize().padding(16.dp),
+        Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Giriş / Kayıt", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(
-            value = newName,
-            onValueChange = { newName = it },
-            label = { Text("Ad soyad") },
-            modifier = Modifier.fillMaxWidth()
+        Text(
+            if (registerMode) "Yeni hesap oluştur" else "Hesabına giriş yap",
+            style = MaterialTheme.typography.titleLarge
         )
+        if (registerMode) {
+            OutlinedTextField(
+                value = newName,
+                onValueChange = { newName = it },
+                label = { Text("Ad soyad") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+        }
         OutlinedTextField(
             value = newEmail,
             onValueChange = { newEmail = it },
             label = { Text("E-posta") },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
         )
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text("Şifre (en az 8 karakter)") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+        )
+        if (message.isNotBlank()) {
+            Text(message, color = if (message.contains("başar") || message.contains("oluşturuldu")) Color(0xFF16834A) else MaterialTheme.colorScheme.error)
+        }
         Button(
+            enabled = !loading && newEmail.contains("@") && password.isNotBlank() &&
+                (!registerMode || newName.isNotBlank()),
             onClick = {
-                if (newName.isNotBlank() && newEmail.contains("@")) {
-                    onSave(newName.trim(), newEmail.trim())
-                }
+                if (registerMode) onRegister(newName.trim(), newEmail.trim(), password)
+                else onLogin(newEmail.trim(), password)
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Bilgileri kaydet")
+            Text(if (loading) "İşlem yapılıyor..." else if (registerMode) "Ücretsiz hesap oluştur" else "Giriş yap")
+        }
+        TextButton(
+            enabled = !loading,
+            onClick = { registerMode = !registerMode }
+        ) {
+            Text(if (registerMode) "Zaten hesabım var • Giriş yap" else "Hesabın yok mu? Kayıt ol")
         }
         Text(
-            "Bu sürüm yerel profil bilgisi kaydeder; gerçek hesap açma ve " +
-                "oturum açma için backend kimlik doğrulaması gerekir."
+            "Hesap işlemleri Firebase Authentication ile güvenli şekilde yürütülür. " +
+                "Şifren uygulamada veya kendi sunucumuzda saklanmaz."
         )
     }
 }
