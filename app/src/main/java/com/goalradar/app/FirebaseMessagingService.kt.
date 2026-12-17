@@ -1,6 +1,7 @@
 
 package com.goalradar.app
 
+import android.util.Log
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
@@ -9,63 +10,61 @@ class FirebaseMessagingService : FirebaseMessagingService() {
     companion object {
         private const val PREFS_NAME = "gol_pusula_firebase"
         private const val TOKEN_KEY = "fcm_device_token"
+        private const val TAG = "GolPusulaFCM"
     }
 
-    /**
-     * Firebase yeni cihaz token'ı verdiğinde saklar.
-     */
     override fun onNewToken(token: String) {
         super.onNewToken(token)
 
-        getSharedPreferences(
-            PREFS_NAME,
-            MODE_PRIVATE
-        ).edit()
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .edit()
             .putString(TOKEN_KEY, token)
             .apply()
 
-        // Token daha sonra backend'e güvenli şekilde kaydedilecek.
+        Log.d(TAG, "Yeni Firebase cihaz token'ı kaydedildi.")
     }
 
-    /**
-     * Firebase üzerinden gelen mesajları işler.
-     */
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
 
+        val data = message.data
+
         val title = message.notification?.title
-            ?: message.data["title"]
+            ?: data["title"]
             ?: "Gol Pusula"
 
         val body = message.notification?.body
-            ?: message.data["body"]
-            ?: message.data["message"]
+            ?: data["body"]
+            ?: data["message"]
             ?: return
 
-        val notificationId = message.data["notificationId"]
+        val notificationId = data["notificationId"]
             ?.toIntOrNull()
             ?: message.messageId?.hashCode()
             ?: System.currentTimeMillis().toInt()
 
+        val matchId = data["matchId"]
+        val notificationType = data["type"] ?: "general"
+
         try {
-            NotificationService(applicationContext)
-                .showPrediction(
-                    title = title,
-                    message = body,
-                    notificationId = notificationId
-                )
+            NotificationService(applicationContext).showPrediction(
+                title = title,
+                message = body,
+                notificationId = notificationId
+            )
+
+            Log.d(
+                TAG,
+                "Bildirim işlendi. Tür: $notificationType, Maç: $matchId"
+            )
+
         } catch (e: Exception) {
-            // Bildirim gösterilemezse uygulamanın çökmesini önle.
+            Log.e(TAG, "Bildirim gösterilemedi.", e)
         }
     }
 
-    /**
-     * Saklanan Firebase cihaz token'ını getirir.
-     */
     fun getSavedFcmToken(): String? {
-        return getSharedPreferences(
-            PREFS_NAME,
-            MODE_PRIVATE
-        ).getString(TOKEN_KEY, null)
+        return getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getString(TOKEN_KEY, null)
     }
 }
