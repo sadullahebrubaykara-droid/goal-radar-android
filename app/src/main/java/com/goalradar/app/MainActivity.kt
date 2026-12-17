@@ -1,12 +1,8 @@
 
 package com.goalradar.app
+
 import android.Manifest
 import android.content.pm.PackageManager
-import android.os.Build
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
-import android.Manifest
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -14,8 +10,12 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
-import android.widget.*
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
@@ -28,6 +28,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val REFRESH_INTERVAL = 120000L
+        private const val NOTIFICATION_REQUEST_CODE = 1001
 
         private const val BG = 0xFF101820.toInt()
         private const val CARD = 0xFF1B2933.toInt()
@@ -90,16 +91,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            if (
-                ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-            ) {
-                PermissionManager(this)
-                    .requestNotificationPermission(this)
-            }
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                NOTIFICATION_REQUEST_CODE
+            )
         }
     }
 
@@ -168,6 +171,7 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(
                     if (currentPage == item.second) GREEN else WHITE
                 )
+
                 setOnClickListener {
                     currentPage = item.second
                     renderPage()
@@ -220,7 +224,8 @@ class MainActivity : AppCompatActivity() {
 
                     if (matches.isEmpty()) {
                         renderConnectionError(
-                            result.message ?: "Sunucudan maç verisi alınamadı."
+                            result.message
+                                ?: "Sunucudan maç verisi alınamadı."
                         )
                     }
                 }
@@ -346,13 +351,16 @@ class MainActivity : AppCompatActivity() {
 
         val matchState = when {
             match.isFinished -> "MAÇ TAMAMLANDI"
+
             match.isLive -> {
                 val minute = match.minute?.let { "$it'" } ?: "CANLI"
                 val added = match.addedTime?.let { "+$it" } ?: ""
                 "● CANLI $minute$added"
             }
+
             match.status == MatchStatus.POSTPONED -> "ERTELENDİ"
             match.status == MatchStatus.CANCELLED -> "İPTAL"
+
             else -> formatKickoff(match.kickoff)
         }
 
@@ -377,6 +385,7 @@ class MainActivity : AppCompatActivity() {
         names.addView(
             text(match.homeTeam.name, 15, WHITE, true)
         )
+
         names.addView(
             text(match.awayTeam.name, 15, WHITE, true)
         )
@@ -492,7 +501,7 @@ class MainActivity : AppCompatActivity() {
                     renderPage()
                 }
             } catch (_: Exception) {
-                // Analiz alınamazsa mevcut maç verisi gösterilmeye devam eder.
+                // Analiz alınamazsa maç verisi gösterilmeye devam eder.
             } finally {
                 detailLoading = false
             }
@@ -532,29 +541,21 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
-        val analysis = selectedAnalysis
-
-        val firstHalf =
-            analysis?.firstHalfPrediction
-                ?: match.firstHalfPrediction
-
-        val remaining =
-            analysis?.remainingMatchPrediction
-                ?: match.remainingMatchPrediction
-
         content.addView(sectionTitle("İLK YARIDA GOL", GREEN))
+
         content.addView(
             predictionLine(
                 "Kalan ilk yarı süresinde gol",
-                firstHalf?.prediction
+                match.firstHalfPrediction?.prediction
             )
         )
 
         content.addView(sectionTitle("MAÇIN KALANINDA GOL", BLUE))
+
         content.addView(
             predictionLine(
                 "Maç bitene kadar gol",
-                remaining?.prediction
+                match.remainingMatchPrediction?.prediction
             )
         )
 
@@ -564,7 +565,8 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        val statistics = analysis?.statistics ?: match.statistics
+        val statistics =
+            selectedAnalysis?.statistics ?: match.statistics
 
         content.addView(sectionTitle("MAÇ İSTATİSTİKLERİ", BLUE))
 
@@ -577,13 +579,27 @@ class MainActivity : AppCompatActivity() {
             )
         } else {
             val statsText = buildString {
-                appendLine("Topa sahip olma: ${statValue(statistics.homePossession)}% - ${statValue(statistics.awayPossession)}%")
-                appendLine("Şut: ${statValue(statistics.homeShots)} - ${statValue(statistics.awayShots)}")
-                appendLine("İsabetli şut: ${statValue(statistics.homeShotsOnTarget)} - ${statValue(statistics.awayShotsOnTarget)}")
-                appendLine("Korner: ${statValue(statistics.homeCorners)} - ${statValue(statistics.awayCorners)}")
-                appendLine("Tehlikeli atak: ${statValue(statistics.homeDangerousAttacks)} - ${statValue(statistics.awayDangerousAttacks)}")
-                appendLine("Sarı kart: ${statValue(statistics.homeYellowCards)} - ${statValue(statistics.awayYellowCards)}")
-                append("Kırmızı kart: ${statValue(statistics.homeRedCards)} - ${statValue(statistics.awayRedCards)}")
+                appendLine(
+                    "Topa sahip olma: ${statValue(statistics.homePossession)}% - ${statValue(statistics.awayPossession)}%"
+                )
+                appendLine(
+                    "Şut: ${statValue(statistics.homeShots)} - ${statValue(statistics.awayShots)}"
+                )
+                appendLine(
+                    "İsabetli şut: ${statValue(statistics.homeShotsOnTarget)} - ${statValue(statistics.awayShotsOnTarget)}"
+                )
+                appendLine(
+                    "Korner: ${statValue(statistics.homeCorners)} - ${statValue(statistics.awayCorners)}"
+                )
+                appendLine(
+                    "Tehlikeli atak: ${statValue(statistics.homeDangerousAttacks)} - ${statValue(statistics.awayDangerousAttacks)}"
+                )
+                appendLine(
+                    "Sarı kart: ${statValue(statistics.homeYellowCards)} - ${statValue(statistics.awayYellowCards)}"
+                )
+                append(
+                    "Kırmızı kart: ${statValue(statistics.homeRedCards)} - ${statValue(statistics.awayRedCards)}"
+                )
             }
 
             content.addView(
@@ -641,7 +657,7 @@ class MainActivity : AppCompatActivity() {
         content.addView(
             infoCard(
                 "Destek",
-                "Destek talebi özelliği için sunucu bağlantısı ve kullanıcı arayüzü ayrıca etkinleştirilecektir."
+                "Destek talebi özelliği henüz bu ekrana bağlanmadı."
             )
         )
     }
@@ -654,7 +670,7 @@ class MainActivity : AppCompatActivity() {
         content.addView(
             infoCard(
                 "Hesap sistemi",
-                "Kayıt, giriş ve üyelik servisleri mevcut. Kullanıcı arayüzü ve sunucu doğrulaması tamamlandığında burada etkinleştirilecek."
+                "Kayıt ve giriş servisleri henüz bu ekrana bağlanmadı."
             )
         )
 
@@ -682,7 +698,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun formatKickoff(value: String?): String {
-        if (value.isNullOrBlank()) return "Başlama saati bekleniyor"
+        if (value.isNullOrBlank()) {
+            return "Başlama saati bekleniyor"
+        }
 
         return try {
             val inputFormats = listOf(
@@ -704,18 +722,21 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     date = parser.parse(value)
+
                     if (date != null) break
                 } catch (_: Exception) {
                     // Bir sonraki tarih biçimini dene.
                 }
             }
 
-            if (date == null) value
-            else SimpleDateFormat(
-                "dd.MM.yyyy HH:mm",
-                Locale("tr", "TR")
-            ).format(date)
-
+            if (date == null) {
+                value
+            } else {
+                SimpleDateFormat(
+                    "dd.MM.yyyy HH:mm",
+                    Locale("tr", "TR")
+                ).format(date)
+            }
         } catch (_: Exception) {
             value
         }
