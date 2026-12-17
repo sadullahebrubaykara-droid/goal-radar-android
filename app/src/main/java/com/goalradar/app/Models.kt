@@ -1,49 +1,75 @@
 
-package com.goalradar.app
+package com.goalradar.app.data
 
-// ============================================
-// GOL PUSULA - UYGULAMA VERİ MODELLERİ
-// ============================================
+import com.google.gson.annotations.SerializedName
 
-data class Team(
+// Sunucudan gelen maç bilgileri
+data class ApiMatch(
     val id: String = "",
-    val name: String = "",
-    val logo: String? = null,
-    val country: String? = null,
-    val countryCode: String? = null
+    val league: String = "",
+    val country: String = "",
+    val home: String = "",
+    val away: String = "",
+    val homeImage: String? = null,
+    val awayImage: String? = null,
+    val homeScore: Int? = null,
+    val awayScore: Int? = null,
+    val status: String = "",
+    val live: Boolean = false,
+    val minute: Int? = null,
+    val addedMinute: Int? = null,
+    val kickoff: String? = null,
+    val updatedAt: String? = null
 )
 
-data class League(
-    val id: String = "",
-    val name: String = "",
-    val country: String? = null,
-    val countryCode: String? = null,
-    val season: String? = null,
-    val logo: String? = null
+// Maç listesi cevabı
+data class MatchesApiResponse(
+    val success: Boolean = false,
+    val total: Int = 0,
+    val live: Int = 0,
+    val scheduled: Int = 0,
+    val completed: Int = 0,
+    val matches: List<ApiMatch> = emptyList(),
+    val data: List<ApiMatch> = emptyList(),
+    val message: String? = null
 )
 
-data class MatchScore(
-    val home: Int? = null,
-    val away: Int? = null,
-    val halftimeHome: Int? = null,
-    val halftimeAway: Int? = null
+// Tahmin bilgileri
+data class ApiPrediction(
+    val probability: Double = 0.0,
+    val percentage: Double = 0.0,
+    val decision: String = "",
+    val label: String = "",
+    val confidence: String? = null
 )
 
-enum class MatchStatus {
-    NOT_STARTED,
-    LIVE,
-    FIRST_HALF,
-    HALF_TIME,
-    SECOND_HALF,
-    EXTRA_TIME,
-    PENALTIES,
-    FINISHED,
-    POSTPONED,
-    CANCELLED,
-    UNKNOWN
-}
+// İlk yarı ve kalan maç analizi
+data class ApiAnalysis(
+    val matchId: String = "",
+    val currentHalf: String? = null,
+    val firstHalf: ApiPrediction? = null,
+    val secondHalf: ApiPrediction? = null,
+    val remainingMatch: ApiPrediction? = null,
+    val updatedAt: String? = null,
+    val dataFreshness: String? = null,
+    val scoreChanged: Boolean = false,
+    val periodChanged: Boolean = false,
+    val modelNotice: String? = null
+)
 
-data class MatchStatistics(
+// Analiz listesi cevabı
+data class AnalysisApiResponse(
+    val success: Boolean = false,
+    val total: Int = 0,
+    val liveTotal: Int = 0,
+    val analyzedTotal: Int = 0,
+    val analyses: List<ApiAnalysis> = emptyList(),
+    val data: List<ApiAnalysis> = emptyList(),
+    val message: String? = null
+)
+
+// Maç istatistikleri
+data class ApiStatistics(
     val homePossession: Double? = null,
     val awayPossession: Double? = null,
     val homeShots: Int? = null,
@@ -52,185 +78,41 @@ data class MatchStatistics(
     val awayShotsOnTarget: Int? = null,
     val homeCorners: Int? = null,
     val awayCorners: Int? = null,
-    val homeDangerousAttacks: Int? = null,
-    val awayDangerousAttacks: Int? = null,
     val homeAttacks: Int? = null,
     val awayAttacks: Int? = null,
-    val homeYellowCards: Int? = null,
-    val awayYellowCards: Int? = null,
-    val homeRedCards: Int? = null,
-    val awayRedCards: Int? = null,
-    val updatedAt: String? = null
+    val homeDangerousAttacks: Int? = null,
+    val awayDangerousAttacks: Int? = null
 )
 
-data class Prediction(
+// Tahmin geçmişi
+data class ApiPredictionHistory(
     val id: String = "",
     val matchId: String = "",
-    val yesPercentage: Double? = null,
-    val noPercentage: Double? = null,
-    val calculatedAt: String? = null,
-    val modelVersion: String? = null,
-    val source: String? = null,
-    val isAvailable: Boolean = false
-)
-
-data class FirstHalfPrediction(
-    val prediction: Prediction = Prediction(),
-    val period: String = "FIRST_HALF",
-    val remainingMinutes: Int? = null,
-    val goalOccurred: Boolean? = null
-)
-
-data class RemainingMatchPrediction(
-    val prediction: Prediction = Prediction(),
-    val period: String = "REMAINING_MATCH",
-    val remainingMinutes: Int? = null,
-    val goalOccurred: Boolean? = null
-)
-
-data class Match(
-    val id: String = "",
-    val homeTeam: Team = Team(),
-    val awayTeam: Team = Team(),
-    val league: League = League(),
-    val score: MatchScore = MatchScore(),
-    val status: MatchStatus = MatchStatus.NOT_STARTED,
-    val minute: Int? = null,
-    val addedTime: Int? = null,
-    val kickoff: String? = null,
-    val isLive: Boolean = false,
-    val isFinished: Boolean = false,
-    val statistics: MatchStatistics? = null,
-    val firstHalfPrediction: FirstHalfPrediction? = null,
-    val remainingMatchPrediction: RemainingMatchPrediction? = null,
-    val updatedAt: String? = null
-)
-
-data class AnalysisResponse(
-    val success: Boolean = false,
-    val matchId: String = "",
-    val firstHalfPrediction: FirstHalfPrediction? = null,
-    val remainingMatchPrediction: RemainingMatchPrediction? = null,
-    val statistics: MatchStatistics? = null,
-    val calculatedAt: String? = null,
-    val modelVersion: String? = null,
-    val error: String? = null
-)
-
-enum class PredictionResult {
-    CORRECT,
-    INCORRECT,
-    VOID,
-    PENDING,
-    UNKNOWN
-}
-
-data class PredictionHistory(
-    val id: String = "",
-    val matchId: String = "",
-    val homeTeam: String = "",
-    val awayTeam: String = "",
-    val predictionType: String = "",
-    val predictedYesPercentage: Double? = null,
-    val predictedNoPercentage: Double? = null,
-    val predictedAt: String? = null,
-    val actualGoalOccurred: Boolean? = null,
-    val result: PredictionResult = PredictionResult.UNKNOWN
-)
-
-enum class MembershipType {
-    FREE,
-    PREMIUM
-}
-
-data class Membership(
-    val type: MembershipType = MembershipType.FREE,
-    val active: Boolean = false,
-    val expiresAt: String? = null
-)
-
-data class NotificationSettings(
-    val allPredictions: Boolean = true,
-    val liveMatches: Boolean = true,
-    val goalUpdates: Boolean = true,
-    val soundEnabled: Boolean = true
-)
-
-data class AppNotification(
-    val id: String = "",
-    val title: String = "",
-    val message: String = "",
-    val createdAt: String? = null,
-    val read: Boolean = false
-)
-
-enum class AiMessageRole {
-    USER,
-    ASSISTANT,
-    SYSTEM
-}
-
-data class AiMessage(
-    val role: AiMessageRole = AiMessageRole.USER,
-    val content: String = ""
-)
-
-data class AiRequest(
-    val message: String = "",
-    val matchId: String? = null,
-    val conversation: List<AiMessage> = emptyList()
-)
-
-data class AiResponse(
-    val success: Boolean = false,
-    val answer: String = "",
-    val error: String? = null
-)
-
-enum class SupportStatus {
-    OPEN,
-    IN_PROGRESS,
-    RESOLVED,
-    CLOSED
-}
-
-data class SupportRequest(
-    val id: String = "",
-    val subject: String = "",
-    val message: String = "",
-    val status: SupportStatus = SupportStatus.OPEN,
+    val home: String = "",
+    val away: String = "",
+    val prediction: String = "",
+    val probability: Double = 0.0,
+    val result: String? = null,
     val createdAt: String? = null
 )
 
-data class UserProfile(
-    val name: String = "",
-    val email: String = "",
-    val photoUrl: String? = null
-)
-
-data class UserAccount(
-    val id: String = "",
-    val email: String = "",
-    val name: String = "",
-    val profile: UserProfile? = null,
-    val membership: Membership? = null
-)
-
-data class AppSettings(
-    val notificationsEnabled: Boolean = true,
-    val language: String = "tr",
-    val darkMode: Boolean = false
-)
-
-data class ApiResponse<T>(
+// Sunucu sağlık kontrolü
+data class ApiHealthResponse(
     val success: Boolean = false,
-    val data: T? = null,
+    val status: String? = null,
+    val provider: String? = null,
+    val pitchapi_configured: Boolean = false,
+    val match_count: Int = 0,
+    val live_count: Int = 0,
+    val analyzed_count: Int = 0,
+    val completed_count: Int = 0,
+    val prediction_history_count: Int = 0,
+    val message: String? = null
+)
+
+// Genel API cevabı
+data class ApiErrorResponse(
+    val success: Boolean = false,
     val message: String? = null,
     val error: String? = null
-)
-
-data class MatchesResponse(
-    val success: Boolean = false,
-    val total: Int = 0,
-    val matches: List<Match> = emptyList()
 )
