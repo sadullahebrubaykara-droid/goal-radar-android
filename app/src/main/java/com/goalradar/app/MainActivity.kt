@@ -572,9 +572,10 @@ fun GoalPusulaApp(
                 }
             }
             val merged = mergedByFixture.values.sortedWith(
-                compareByDescending<MatchItem> {
-                    it.live || isLiveStatus(it.status)
-                }.thenBy { it.kickoff }.thenBy { it.league }.thenBy { it.home }
+                compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                    .thenByDescending { it.live || isLiveStatus(it.status) }
+                    .thenBy { it.league }
+                    .thenBy { it.home }
             )
 
             loading = false
@@ -1045,11 +1046,15 @@ private fun MatchListScreen(
                 "$countryKey|$leagueKey"
             }
             .values
-            .sortedWith(compareBy(
-                { it.firstOrNull()?.country.orEmpty().ifBlank { it.firstOrNull()?.countryCode.orEmpty() } },
-                { it.firstOrNull()?.league.orEmpty() },
-                { it.minOfOrNull { item -> item.kickoff } ?: "" }
-            ))
+            .map { group ->
+                group.sortedWith(
+                    compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                        .thenBy { it.home.lowercase(Locale.ROOT) }
+                )
+            }
+            .sortedBy { group ->
+                group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
+            }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
