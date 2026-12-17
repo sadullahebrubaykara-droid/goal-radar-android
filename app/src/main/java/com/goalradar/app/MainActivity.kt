@@ -422,7 +422,7 @@ fun GoalPusulaApp(
     }
 
     fun loadHistory() {
-        Backend.get("/api/predictions/history") { history = it }
+        Backend.get("/api/predictions/history?limit=500") { history = it }
     }
 
     fun loadAnalysis(match: MatchItem) {
@@ -980,7 +980,7 @@ private fun StatisticsScreen(
     onRefresh: () -> Unit
 ) {
     val predictions = history?.optJSONArray("predictions") ?: JSONArray()
-    val total = history?.optInt("total", predictions.length()) ?: predictions.length()
+    val total = predictions.length()
     val resolved = (0 until predictions.length()).count { index ->
         val item = predictions.optJSONObject(index)
         item != null && item.has("outcome") && !item.isNull("outcome")
@@ -990,7 +990,13 @@ private fun StatisticsScreen(
         if (item == null || !item.has("outcome") || item.isNull("outcome")) {
             false
         } else {
-            val predictedGoal = item.optDouble("probability", 0.0) >= 50.0
+            val rawProbability = item.optDouble("probability", Double.NaN)
+            val probabilityPercent = if (rawProbability in 0.0..1.0) {
+                rawProbability * 100.0
+            } else {
+                rawProbability
+            }
+            val predictedGoal = !probabilityPercent.isNaN() && probabilityPercent >= 50.0
             predictedGoal == item.optBoolean("outcome")
         }
     }
