@@ -985,83 +985,36 @@ private fun MatchListScreen(
 @Composable
 private fun CompactGoalPrediction(match: MatchItem) {
     val live = match.live || isLiveStatus(match.status)
-    var prediction by remember(match.id) { mutableStateOf<JSONObject?>(null) }
+    var analysis by remember(match.id) { mutableStateOf<JSONObject?>(null) }
 
     LaunchedEffect(match.id, live) {
         if (!live) return@LaunchedEffect
         val id = URLEncoder.encode(match.id, "UTF-8")
         while (true) {
             Backend.get("/api/analysis/$id") { response ->
-                val nested = response?.optJSONObject("analysis")
-                val minute = match.minute.substringBefore("+").toIntOrNull() ?: 0
-                val half = if (minute >= 46) "secondHalf" else "firstHalf"
-                val halfData = response?.optJSONObject(half)
-                    ?: nested?.optJSONObject(half)
-                prediction = halfData?.optJSONObject("total")
+                analysis = response?.optJSONObject("analysis") ?: response
             }
             delay(60_000L)
         }
     }
 
-    val data = prediction
-    val available = data?.optBoolean("available", false) == true
-    val yes = data?.optDouble(
-        "olur",
-        data.optDouble("yes", data.optDouble("yesPercentage", Double.NaN))
-    ) ?: Double.NaN
-    val no = data?.optDouble(
-        "olmaz",
-        data.optDouble("no", data.optDouble("noPercentage", Double.NaN))
-    ) ?: Double.NaN
-
     Column(
         Modifier.fillMaxWidth().padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        Text("GOL OLASILIKLARI", fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelMedium)
         if (!live) {
-            Text(
-                "GOL OLUR / OLMAZ • Maç başlayınca canlı tahmin açılacak",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else if (!available || yes.isNaN() || no.isNaN()) {
-            Text(
-                "GOL OLUR / OLMAZ • Güncel istatistik bekleniyor",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text("Canlı tahminler maç başladığında güncellenecek.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (analysis == null) {
+            Text("Tahmin verileri yükleniyor veya henüz hazır değil.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "GOL TAHMİNİ",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "OLUR %${yes.toInt()}  •  OLMAZ %${no.toInt()}",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Row(
-                Modifier.fillMaxWidth().height(7.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Box(
-                    Modifier.weight(yes.toFloat().coerceAtLeast(0.1f))
-                        .fillMaxHeight()
-                        .background(Color(0xFF22C55E))
-                )
-                Box(
-                    Modifier.weight(no.toFloat().coerceAtLeast(0.1f))
-                        .fillMaxHeight()
-                        .background(Color(0xFFEF4444))
-                )
-            }
+            HalfPredictionTable("İLK YARI", analysis?.optJSONObject("firstHalf"))
+            HalfPredictionTable("İKİNCİ YARI", analysis?.optJSONObject("secondHalf"))
         }
     }
 }
