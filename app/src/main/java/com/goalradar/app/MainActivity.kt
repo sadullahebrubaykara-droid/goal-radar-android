@@ -988,24 +988,23 @@ private fun StatisticsScreen(
 ) {
     val predictions = history?.optJSONArray("predictions") ?: JSONArray()
     val total = predictions.length()
+    // Başarı oranında yalnızca sonucu belli ve geçerli olasılığı bulunan
+    // tahminleri değerlendir. Eksik/bozuk olasılık yanlış tahmin sayılmaz.
     val resolved = (0 until predictions.length()).count { index ->
-        val item = predictions.optJSONObject(index)
-        item != null && item.has("outcome") && !item.isNull("outcome")
+        val item = predictions.optJSONObject(index) ?: return@count false
+        if (!item.has("outcome") || item.isNull("outcome")) return@count false
+        val raw = item.optDouble("probability", Double.NaN)
+        val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
+        !percent.isNaN() && percent in 0.0..100.0
     }
     val correct = (0 until predictions.length()).count { index ->
-        val item = predictions.optJSONObject(index)
-        if (item == null || !item.has("outcome") || item.isNull("outcome")) {
-            false
-        } else {
-            val rawProbability = item.optDouble("probability", Double.NaN)
-            val probabilityPercent = if (rawProbability in 0.0..1.0) {
-                rawProbability * 100.0
-            } else {
-                rawProbability
-            }
-            val predictedGoal = !probabilityPercent.isNaN() && probabilityPercent >= 50.0
-            predictedGoal == item.optBoolean("outcome")
-        }
+        val item = predictions.optJSONObject(index) ?: return@count false
+        if (!item.has("outcome") || item.isNull("outcome")) return@count false
+        val raw = item.optDouble("probability", Double.NaN)
+        val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
+        if (percent.isNaN() || percent !in 0.0..100.0) return@count false
+        val predictedGoal = percent >= 50.0
+        predictedGoal == item.optBoolean("outcome")
     }
     val rate = StatisticsService.percentage(correct, resolved)
     val failed = (resolved - correct).coerceAtLeast(0)
