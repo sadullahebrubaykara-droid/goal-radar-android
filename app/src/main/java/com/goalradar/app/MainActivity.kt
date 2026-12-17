@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -358,9 +359,26 @@ private fun formatKickoff(value: String): String {
     }
 }
 
-private fun countryFlag(code: String): String {
-    val normalized = code.trim().uppercase(Locale.ROOT)
-    if (normalized.length != 2 || normalized.any { it !in 'A'..'Z' }) return "🌍"
+private fun countryFlag(code: String, country: String = ""): String {
+    val aliases = mapOf(
+        "TURKEY" to "TR", "TÜRKİYE" to "TR", "ENGLAND" to "GB",
+        "SCOTLAND" to "GB", "WALES" to "GB", "GERMANY" to "DE",
+        "SPAIN" to "ES", "ITALY" to "IT", "FRANCE" to "FR",
+        "NETHERLANDS" to "NL", "HOLLAND" to "NL", "PORTUGAL" to "PT",
+        "BELGIUM" to "BE", "BRAZIL" to "BR", "ARGENTINA" to "AR",
+        "USA" to "US", "UNITED STATES" to "US", "MEXICO" to "MX",
+        "JAPAN" to "JP", "SOUTH KOREA" to "KR", "SAUDI ARABIA" to "SA",
+        "UAE" to "AE", "UNITED ARAB EMIRATES" to "AE", "GREECE" to "GR",
+        "SWITZERLAND" to "CH", "AUSTRIA" to "AT", "POLAND" to "PL",
+        "UKRAINE" to "UA", "RUSSIA" to "RU", "DENMARK" to "DK",
+        "SWEDEN" to "SE", "NORWAY" to "NO", "CROATIA" to "HR",
+        "SERBIA" to "RS", "CZECH REPUBLIC" to "CZ", "CZECHIA" to "CZ",
+        "AUSTRALIA" to "AU", "CANADA" to "CA", "EGYPT" to "EG", "MOROCCO" to "MA"
+    )
+    val raw = code.trim().uppercase(Locale.ROOT)
+    val normalized = if (raw.length == 2 && raw.all { it in 'A'..'Z' }) raw
+        else aliases[country.trim().uppercase(Locale.ROOT)] ?: ""
+    if (normalized.length != 2) return "🌍"
     return normalized.map { character ->
         String(Character.toChars(0x1F1E6 + character.code - 'A'.code))
     }.joinToString("")
@@ -374,7 +392,7 @@ private fun matchTimeLabel(match: MatchItem): String {
     }
     if (isScheduledStatus(match.status)) {
         val time = formatKickoff(match.kickoff)
-        return if (time.isBlank()) "Başlayacak" else "Başlayacak • $time"
+        return if (time.isBlank()) "Yaklaşan Maç" else "Yaklaşan Maç • $time"
     }
     return match.status.ifBlank { "Durum bekleniyor" }
 }
@@ -504,7 +522,7 @@ fun GoalPusulaApp(
 
     LaunchedEffect(hasLiveMatches, page, selectedMatch?.id) {
         while (true) {
-            delay(if (hasLiveMatches) 120_000L else 300_000L)
+            delay(if (hasLiveMatches) 60_000L else 300_000L)
             loadMatches()
             if (page == Page.DETAIL) {
                 selectedMatch?.let { loadAnalysis(it) }
@@ -769,7 +787,7 @@ private fun MatchListScreen(
     val visible = matches.filter { match ->
         when (filter) {
             "Canlı" -> match.live || isLiveStatus(match.status)
-            "Başlayacak" -> isScheduledStatus(match.status)
+            "Yaklaşan" -> isScheduledStatus(match.status)
             else -> !isFinishedStatus(match.status)
         }
     }
@@ -779,7 +797,7 @@ private fun MatchListScreen(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("Tümü", "Canlı", "Başlayacak").forEach {
+            listOf("Tümü", "Canlı", "Yaklaşan").forEach {
                 FilterChip(
                     selected = filter == it,
                     onClick = { filter = it },
@@ -827,7 +845,7 @@ private fun MatchListScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                "${countryFlag(match.countryCode)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
+                                "${countryFlag(match.countryCode, match.country)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
                                 style = MaterialTheme.typography.labelSmall
                             )
                         }
@@ -870,8 +888,6 @@ private fun MatchDetailScreen(
     onBack: () -> Unit,
     onRefresh: () -> Unit
 ) {
-    val first = analysis?.optJSONObject("firstHalf")
-        ?: analysis?.optJSONObject("firstHalfPrediction")
     val remaining = analysis?.optJSONObject("remainingMatch")
         ?: analysis?.optJSONObject("remainingMatchPrediction")
 
@@ -893,7 +909,7 @@ private fun MatchDetailScreen(
                     style = MaterialTheme.typography.labelLarge
                 )
                 Text(
-                    "${countryFlag(match.countryCode)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
+                    "${countryFlag(match.countryCode, match.country)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
                     style = MaterialTheme.typography.labelMedium
                 )
                 Text(
@@ -909,16 +925,10 @@ private fun MatchDetailScreen(
             }
         }
 
-        Text("İlk yarı kalan sürede gol", fontWeight = FontWeight.Bold)
-        PredictionCard(first)
-
-        Text("Maçın kalanında gol", fontWeight = FontWeight.Bold)
+        Text("CANLI GOL OLUR / OLMAZ", fontWeight = FontWeight.Bold)
         PredictionCard(remaining)
 
-        Text("Maç öncesi geçmiş analiz", fontWeight = FontWeight.Bold)
-        PreMatchDataCard(analysis?.optJSONObject("preMatchAnalysis"))
-
-        Text("Maç istatistikleri", fontWeight = FontWeight.Bold)
+        Text("MAÇ İSTATİSTİKLERİ", fontWeight = FontWeight.Bold)
         StatisticsDataCard(analysis)
 
         if (analysis == null) {
@@ -982,17 +992,21 @@ private fun PredictionCard(data: JSONObject?) {
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
-                Text("Gol olur: ${yes.toInt()}%")
-                LinearProgressIndicator(
-                    progress = { (yes / 100.0).toFloat().coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                Text("Gol olmaz: ${no.toInt()}%")
-                LinearProgressIndicator(
-                    progress = { (no / 100.0).toFloat().coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("OLUR  ${yes.toInt()}%", color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)
+                    Text("OLMAZ  ${no.toInt()}%", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Box(Modifier.weight(yes.toFloat().coerceAtLeast(0.1f)).fillMaxHeight().background(Color(0xFF22C55E)))
+                    Box(Modifier.weight(no.toFloat().coerceAtLeast(0.1f)).fillMaxHeight().background(Color(0xFFEF4444)))
+                }
             }
             Text(
                 "Güncelleme: ${data.stringAny("updatedAt", "calculatedAt")}",
