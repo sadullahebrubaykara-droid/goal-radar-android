@@ -1,1469 +1,970 @@
 
 package com.goalradar.app
 
-import android.content.Intent
-import android.content.SharedPreferences
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
-import android.view.View
-import android.widget.*
-import androidx.appcompat.app.AppCompatActivity
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.concurrent.Executors
 
-class MainActivity : AppCompatActivity() {
+private const val SERVER_URL = "https://goal-radar-backend.onrender.com"
 
-    private val repository = MatchRepository()
-    private val aiService = AiService()
-
-    private val activityScope =
-        CoroutineScope(SupervisorJob() + Dispatchers.Main)
-
-    private lateinit var root: LinearLayout
-    private lateinit var content: LinearLayout
-    private lateinit var pageTitle: TextView
-    private lateinit var preferences: SharedPreferences
-
-    private var matches: List<Match> = emptyList()
-    private var predictionHistory: List<PredictionHistory> = emptyList()
-    private var selectedMatch: Match? = null
-
-    private var currentPage = "matches"
-    private var loading = false
-    private var lastError: String? = null
-
-    private val aiConversation = mutableListOf<AiMessage>()
-
-    private val green = Color.rgb(25, 160, 90)
-    private val red = Color.rgb(210, 55, 55)
-    private val dark = Color.rgb(18, 25, 39)
-    private val panel = Color.rgb(31, 42, 59)
-    private val white = Color.WHITE
-    private val muted = Color.rgb(180, 190, 205)
-    private val blue = Color.rgb(60, 135, 220)
-
-    private val refreshHandler =
-        android.os.Handler(android.os.Looper.getMainLooper())
-
-    private val refreshRunnable = object : Runnable {
-        override fun run() {
-            if (currentPage == "matches") {
-                loadMatches()
-            }
-            refreshHandler.postDelayed(this, 120000L)
-        }
-    }
-
+class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme {
+                GoalPusulaApp()
+            }
+        }
+    }
+}
 
-        preferences = getSharedPreferences(
-            "gol_pusula_settings",
-            MODE_PRIVATE
-        )
+data class MatchItem(
+    val id: String,
+    val home: String,
+    val away: String,
+    val league: String,
+    val homeScore: String,
+    val awayScore: String,
+    val status: String,
+    val minute: String
+)
 
-        createLayout()
-        handleNotificationIntent(intent)
-        loadMatches()
+data class GoalPrediction(
+    val yes: Double,
+    val no: Double,
+    val available: Boolean
+)
 
-        refreshHandler.postDelayed(refreshRunnable, 120000L)
+object ProfileService {
+    fun save(context: Context, name: String, email: String) {
+        context.getSharedPreferences("goal_profile", Context.MODE_PRIVATE)
+            .edit()
+            .putString("name", name)
+            .putString("email", email)
+            .apply()
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleNotificationIntent(intent)
+    fun name(context: Context) =
+        context.getSharedPreferences("goal_profile", Context.MODE_PRIVATE)
+            .getString("name", "") ?: ""
+
+    fun email(context: Context) =
+        context.getSharedPreferences("goal_profile", Context.MODE_PRIVATE)
+            .getString("email", "") ?: ""
+}
+
+object MembershipService {
+    fun isPremium(context: Context): Boolean =
+        context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
+            .getBoolean("premium", false)
+
+    // Premium ödeme doğrulaması sunucu tarafında yapılmalıdır.
+    // Bu fonksiyon ödeme yapmaz ve kullanıcıya Premium yetkisi vermez.
+}
+
+object StatisticsService {
+    fun percentage(correct: Int, total: Int): Int {
+        if (total <= 0) return 0
+        return ((correct.toDouble() / total.toDouble()) * 100).toInt()
+    }
+}
+
+object PermissionManager {
+    fun hasNotificationPermission(context: Context): Boolean {
+        return Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
     }
 
-    private fun handleNotificationIntent(intent: Intent?) {
-        val matchId = intent?.getStringExtra(
-            NotificationService.EXTRA_MATCH_ID
-        ) ?: return
-
-        openMatch(matchId)
+    fun createChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                "goal_predictions",
+                "Gol Pusula Tahminleri",
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(channel)
+        }
     }
+}
 
-    // --------------------------------------------------
-    // ANA TASARIM VE NAVİGASYON
-    // --------------------------------------------------
+private object Backend {
+    private val executor = Executors.newSingleThreadExecutor()
 
-    private fun createLayout() {
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(dark)
-            setPadding(16, 12, 16, 8)
+    fun get(path: String, callback: (JSONObject?) -> Unit) {
+        executor.execute {
+            var result: JSONObject? = null
+            try {
+                val connection = URL(SERVER_URL + path)
+                    .openConnection() as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 15000
+                connection.readTimeout = 15000
+                connection.setRequestProperty("Accept", "application/json")
+
+                val stream = if (connection.responseCode in 200..299) {
+                    connection.inputStream
+                } else {
+                    connection.errorStream
+                }
+
+                val body = stream?.bufferedReader()?.use { it.readText() }
+                if (!body.isNullOrBlank()) result = JSONObject(body)
+                connection.disconnect()
+            } catch (_: Exception) {
+                result = null
+            }
+            Handler(Looper.getMainLooper()).post {
+                callback(result)
+            }
         }
+    }
+}
 
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(4, 8, 4, 12)
+private fun JSONObject.stringAny(vararg keys: String): String {
+    for (key in keys) {
+        val value = opt(key)
+        if (value != null && value != JSONObject.NULL) {
+            val text = value.toString()
+            if (text.isNotBlank() && text != "null") return text
         }
+    }
+    return ""
+}
 
-        val brand = TextView(this).apply {
-            text = "⚽ GOL PUSULA"
-            textSize = 23f
-            setTextColor(white)
-            typeface = Typeface.DEFAULT_BOLD
+private fun JSONObject.matchArray(): JSONArray {
+    val possible = listOf("matches", "data", "results", "fixtures")
+    for (key in possible) {
+        val value = opt(key)
+        if (value is JSONArray) return value
+        if (value is JSONObject) {
+            val nested = value.optJSONArray("matches")
+            if (nested != null) return nested
         }
+    }
+    return JSONArray()
+}
 
-        pageTitle = TextView(this).apply {
-            text = "Canlı maç analizleri"
-            textSize = 13f
-            setTextColor(muted)
-        }
+private fun parseMatches(json: JSONObject?): List<MatchItem> {
+    if (json == null) return emptyList()
+    val array = json.matchArray()
+    val output = mutableListOf<MatchItem>()
 
-        header.addView(brand)
-        header.addView(pageTitle)
+    for (i in 0 until array.length()) {
+        val item = array.optJSONObject(i) ?: continue
+        val homeObject = item.optJSONObject("homeTeam")
+            ?: item.optJSONObject("home")
+        val awayObject = item.optJSONObject("awayTeam")
+            ?: item.optJSONObject("away")
+        val score = item.optJSONObject("score")
+        val leagueObject = item.optJSONObject("league")
 
-        val scroll = ScrollView(this)
+        val home = homeObject?.stringAny("name", "team", "title")
+            ?: item.stringAny("home", "homeTeamName", "home_name")
+        val away = awayObject?.stringAny("name", "team", "title")
+            ?: item.stringAny("away", "awayTeamName", "away_name")
 
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 8, 0, 20)
-        }
+        if (home.isBlank() || away.isBlank()) continue
 
-        scroll.addView(content)
+        val homeScore = score?.stringAny("home", "homeScore")
+            ?: item.stringAny("homeScore", "home_score")
+        val awayScore = score?.stringAny("away", "awayScore")
+            ?: item.stringAny("awayScore", "away_score")
 
-        val navigation = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 4)
-        }
-
-        navigation.addView(navButton("Maçlar") { showMatches() })
-        navigation.addView(navButton("İstatistik") { showStatistics() })
-        navigation.addView(navButton("Yardım") { showHelp() })
-        navigation.addView(navButton("Profil") { showProfile() })
-
-        root.addView(header)
-
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
+        output.add(
+            MatchItem(
+                id = item.stringAny("id", "matchId", "fixtureId").ifBlank { "$i" },
+                home = home,
+                away = away,
+                league = leagueObject?.stringAny("name", "title")
+                    ?: item.stringAny("league", "leagueName"),
+                homeScore = homeScore,
+                awayScore = awayScore,
+                status = item.stringAny("status", "state"),
+                minute = item.stringAny("minute", "elapsed", "time")
             )
         )
-
-        root.addView(navigation)
-        setContentView(root)
     }
+    return output
+}
 
-    private fun navButton(
-        label: String,
-        action: () -> Unit
-    ): Button {
-        return Button(this).apply {
-            text = label
-            textSize = 11f
-            isAllCaps = false
-            setTextColor(white)
-            setOnClickListener { action() }
+private enum class Page(val label: String) {
+    MATCHES("Maçlar"),
+    STATISTICS("İstatistik"),
+    HISTORY("Geçmiş"),
+    HELP("Yardım"),
+    PROFILE("Profil"),
+    SETTINGS("Ayarlar"),
+    DETAIL("Maç Detayı"),
+    AI("Yapay Zekâ"),
+    PREMIUM("Premium"),
+    LOGIN("Giriş / Kayıt")
+}
 
-            layoutParams = LinearLayout.LayoutParams(
-                0,
-                52,
-                1f
-            )
-        }
-    }
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GoalPusulaApp() {
+    val context = LocalContext.current
+    var page by remember { mutableStateOf(Page.MATCHES) }
+    var matches by remember { mutableStateOf<List<MatchItem>>(emptyList()) }
+    var selectedMatch by remember { mutableStateOf<MatchItem?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var analysis by remember { mutableStateOf<JSONObject?>(null) }
+    var history by remember { mutableStateOf<JSONObject?>(null) }
 
-    // --------------------------------------------------
-    // MAÇ VERİLERİ
-    // --------------------------------------------------
+    var name by remember { mutableStateOf(ProfileService.name(context)) }
+    var email by remember { mutableStateOf(ProfileService.email(context)) }
+    var notificationEnabled by remember { mutableStateOf(true) }
+    var darkMode by remember { mutableStateOf(false) }
 
-    private fun loadMatches() {
-        if (loading) return
-
+    fun loadMatches() {
         loading = true
-        lastError = null
-
-        if (currentPage == "matches") {
-            content.removeAllViews()
-            addText("Maçlar yükleniyor...", 15f, muted)
-        }
-
-        activityScope.launch {
-            try {
-                val result = repository.loadTodayMatches()
-
-                if (result.success && result.data != null) {
-                    matches = result.data
-                    lastError = null
-                } else {
-                    lastError = result.message ?: "Maçlar alınamadı."
-                }
-            } catch (e: Exception) {
-                lastError = e.localizedMessage ?: "Bağlantı hatası."
-            } finally {
-                loading = false
-
-                when (currentPage) {
-                    "matches" -> showMatches()
-                    "detail" -> selectedMatch?.let {
-                        showMatchDetail(it)
-                    }
+        error = ""
+        Backend.get("/api/matches/today") { json ->
+            loading = false
+            if (json == null) {
+                error = "Sunucuya bağlanılamadı. Biraz sonra tekrar deneyin."
+            } else {
+                matches = parseMatches(json)
+                if (matches.isEmpty()) {
+                    error = "Sunucudan şu anda gösterilecek maç alınamadı."
                 }
             }
         }
     }
 
-    private fun showMatches() {
-        currentPage = "matches"
-        selectedMatch = null
-        pageTitle.text = "Canlı maçlar ve günlük fikstür"
-        content.removeAllViews()
+    fun loadHistory() {
+        Backend.get("/api/predictions/history") { history = it }
+    }
 
-        addSectionTitle("GOL PUSULA")
+    fun loadAnalysis(match: MatchItem) {
+        analysis = null
+        val id = URLEncoder.encode(match.id, "UTF-8")
+        Backend.get("/api/analysis/$id") { analysis = it }
+    }
 
-        addText(
+    LaunchedEffect(Unit) {
+        PermissionManager.createChannel(context)
+        loadMatches()
+        loadHistory()
+    }
+
+    MaterialTheme(
+        colorScheme = if (darkMode) darkColorScheme() else lightColorScheme()
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("Gol Pusula", fontWeight = FontWeight.Bold)
+                            Text(
+                                page.label,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    },
+                    actions = {
+                        TextButton(onClick = { loadMatches() }) {
+                            Text("Yenile")
+                        }
+                    }
+                )
+            },
+            bottomBar = {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = page == Page.MATCHES,
+                        onClick = { page = Page.MATCHES },
+                        icon = { Text("⚽") },
+                        label = { Text("Maçlar") }
+                    )
+                    NavigationBarItem(
+                        selected = page == Page.STATISTICS,
+                        onClick = { page = Page.STATISTICS },
+                        icon = { Text("📊") },
+                        label = { Text("İstatistik") }
+                    )
+                    NavigationBarItem(
+                        selected = page == Page.HELP,
+                        onClick = { page = Page.HELP },
+                        icon = { Text("❔") },
+                        label = { Text("Yardım") }
+                    )
+                    NavigationBarItem(
+                        selected = page == Page.PROFILE,
+                        onClick = { page = Page.PROFILE },
+                        icon = { Text("👤") },
+                        label = { Text("Profil") }
+                    )
+                }
+            }
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                when (page) {
+                    Page.MATCHES -> MatchListScreen(
+                        matches = matches,
+                        loading = loading,
+                        error = error,
+                        onRefresh = { loadMatches() },
+                        onSelect = {
+                            selectedMatch = it
+                            page = Page.DETAIL
+                            loadAnalysis(it)
+                        }
+                    )
+
+                    Page.DETAIL -> {
+                        val match = selectedMatch
+                        if (match == null) {
+                            EmptyScreen("Maç seçilmedi.")
+                        } else {
+                            MatchDetailScreen(
+                                match = match,
+                                analysis = analysis,
+                                onBack = { page = Page.MATCHES },
+                                onRefresh = { loadAnalysis(match) }
+                            )
+                        }
+                    }
+
+                    Page.STATISTICS -> StatisticsScreen(
+                        history = history,
+                        onRefresh = { loadHistory() }
+                    )
+
+                    Page.HISTORY -> HistoryScreen(history)
+
+                    Page.AI -> AiScreen()
+
+                    Page.HELP -> HelpScreen(
+                        onAi = { page = Page.AI }
+                    )
+
+                    Page.LOGIN -> LoginScreen(
+                        name = name,
+                        email = email,
+                        onSave = { newName, newEmail ->
+                            name = newName
+                            email = newEmail
+                            ProfileService.save(context, newName, newEmail)
+                            page = Page.PROFILE
+                        }
+                    )
+
+                    Page.PROFILE -> ProfileScreen(
+                        name = name,
+                        email = email,
+                        premium = MembershipService.isPremium(context),
+                        onLogin = { page = Page.LOGIN },
+                        onPremium = { page = Page.PREMIUM },
+                        onHistory = { loadHistory(); page = Page.HISTORY },
+                        onSettings = { page = Page.SETTINGS }
+                    )
+
+                    Page.PREMIUM -> PremiumScreen(
+                        onBack = { page = Page.PROFILE }
+                    )
+
+                    Page.SETTINGS -> SettingsScreen(
+                        notifications = notificationEnabled,
+                        darkMode = darkMode,
+                        onNotifications = { notificationEnabled = it },
+                        onDarkMode = { darkMode = it },
+                        onPermission = {
+                            if (Build.VERSION.SDK_INT >= 33) {
+                                // İzin isteği aşağıdaki izin ekranından yapılır.
+                            }
+                        },
+                        onBack = { page = Page.PROFILE }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchListScreen(
+    matches: List<MatchItem>,
+    loading: Boolean,
+    error: String,
+    onRefresh: () -> Unit,
+    onSelect: (MatchItem) -> Unit
+) {
+    var filter by remember { mutableStateOf("Tümü") }
+    val visible = matches.filter {
+        when (filter) {
+            "Canlı" -> {
+                val s = it.status.lowercase()
+                s.contains("live") || s.contains("1h") ||
+                    s.contains("2h") || s.contains("half") ||
+                    it.minute.isNotBlank()
+            }
+            "Biten" -> {
+                val s = it.status.lowercase()
+                s.contains("ft") || s.contains("finished") ||
+                    s.contains("ended")
+            }
+            "Başlayacak" -> {
+                val s = it.status.lowercase()
+                !(s.contains("live") || s.contains("1h") ||
+                    s.contains("2h") || s.contains("half") ||
+                    s.contains("ft") || s.contains("finished"))
+            }
+            else -> true
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Tümü", "Canlı", "Başlayacak", "Biten").forEach {
+                FilterChip(
+                    selected = filter == it,
+                    onClick = { filter = it },
+                    label = { Text(it) }
+                )
+            }
+        }
+
+        if (loading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text("Maçlar yükleniyor…", Modifier.padding(8.dp))
+        }
+
+        if (error.isNotBlank()) {
+            Text(
+                error,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(8.dp)
+            )
+            Button(onClick = onRefresh) { Text("Tekrar dene") }
+        }
+
+        if (!loading && visible.isEmpty() && error.isBlank()) {
+            EmptyScreen("Bu kategoride maç bulunamadı.")
+        }
+
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(visible) { match ->
+                Card(
+                    onClick = { onSelect(match) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text(
+                            match.league.ifBlank { "Lig bilgisi yok" },
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(match.home, fontWeight = FontWeight.Bold)
+                                Text(match.away)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    listOf(match.status, match.minute)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" ")
+                                )
+                            }
+                        }
+                        Text(
+                            "Detay ve tahminleri aç",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchDetailScreen(
+    match: MatchItem,
+    analysis: JSONObject?,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit
+) {
+    val first = analysis?.optJSONObject("firstHalf")
+        ?: analysis?.optJSONObject("firstHalfPrediction")
+    val remaining = analysis?.optJSONObject("remainingMatch")
+        ?: analysis?.optJSONObject("remainingMatchPrediction")
+
+    Column(
+        Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        OutlinedButton(onClick = onBack) { Text("← Maçlara dön") }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth().padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(match.league)
+                Text(
+                    "${match.home}  -  ${match.away}",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
+                    style = MaterialTheme.typography.headlineLarge
+                )
+                Text("${match.status} ${match.minute}")
+            }
+        }
+
+        Text("İlk yarı kalan sürede gol", fontWeight = FontWeight.Bold)
+        PredictionCard(first)
+
+        Text("Maçın kalanında gol", fontWeight = FontWeight.Bold)
+        PredictionCard(remaining)
+
+        Text("Maç istatistikleri", fontWeight = FontWeight.Bold)
+        StatisticsDataCard(analysis)
+
+        if (analysis == null) {
+            Text("Analiz yükleniyor veya sunucuda henüz analiz bulunmuyor.")
+        }
+
+        Button(
+            onClick = onRefresh,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Analizi yenile")
+        }
+
+        Text(
             "Bu uygulamadaki analiz ve tahminler bilgilendirme amaçlıdır. " +
-                "Yatırım tavsiyesi değildir. Kesin sonuç garantisi vermez.",
-            12f,
-            muted
-        )
-
-        val liveMatches = matches.filter {
-            it.isLive && !it.isFinished
-        }
-
-        val upcomingMatches = matches.filter {
-            !it.isLive &&
-                !it.isFinished &&
-                it.status != MatchStatus.CANCELLED &&
-                it.status != MatchStatus.POSTPONED
-        }
-
-        val finishedMatches = matches.filter {
-            it.isFinished || it.status == MatchStatus.FINISHED
-        }
-
-        if (loading && matches.isEmpty()) {
-            addText("Maçlar yükleniyor...", 15f, muted)
-            return
-        }
-
-        lastError?.let {
-            addText("Sunucu: $it", 13f, red)
-            addButton("Tekrar dene") { loadMatches() }
-        }
-
-        addSectionTitle("🔴 CANLI MAÇLAR (${liveMatches.size})")
-
-        if (liveMatches.isEmpty()) {
-            addText("Şu anda canlı maç bulunmuyor.", 13f, muted)
-        } else {
-            liveMatches.forEach { addMatchCard(it) }
-        }
-
-        addSectionTitle("BAŞLAYACAK MAÇLAR (${upcomingMatches.size})")
-
-        if (upcomingMatches.isEmpty()) {
-            addText("Başlayacak maç bulunamadı.", 13f, muted)
-        } else {
-            upcomingMatches.forEach { addMatchCard(it) }
-        }
-
-        addSectionTitle("BİTEN MAÇLAR (${finishedMatches.size})")
-
-        finishedMatches.take(10).forEach {
-            addMatchCard(it)
-        }
-
-        addButton("↻ Maçları yenile") {
-            loadMatches()
-        }
-    }
-
-    private fun addMatchCard(match: Match) {
-        val card = createCard()
-
-        val country = match.league.country.orEmpty()
-        val league = match.league.name.orEmpty()
-
-        val leagueName = if (country.isNotBlank()) {
-            "$country • $league"
-        } else {
-            league
-        }
-
-        card.addView(textView(leagueName, 12f, muted))
-
-        val statusText = when {
-            match.isLive ->
-                "CANLI • ${match.minute ?: 0}'" +
-                    (match.addedTime?.let { "+$it" } ?: "")
-
-            match.isFinished -> "MAÇ BİTTİ"
-
-            else -> formatKickoff(match.kickoff)
-        }
-
-        card.addView(
-            textView(
-                statusText,
-                12f,
-                if (match.isLive) green else muted
-            )
-        )
-
-        card.addView(
-            textView(
-                "${match.homeTeam.name}  " +
-                    "${match.score.home ?: "-"} : " +
-                    "${match.score.away ?: "-"}  " +
-                    "${match.awayTeam.name}",
-                16f,
-                white,
-                true
-            )
-        )
-
-        if (match.isLive) {
-            addPrediction(
-                card,
-                "İLK YARIDA KALAN SÜREDE GOL",
-                match.firstHalfPrediction?.prediction?.yesPercentage,
-                match.firstHalfPrediction?.prediction?.noPercentage
-            )
-
-            addPrediction(
-                card,
-                "MAÇIN KALANINDA GOL",
-                match.remainingMatchPrediction?.prediction?.yesPercentage,
-                match.remainingMatchPrediction?.prediction?.noPercentage
-            )
-        } else if (!match.isFinished) {
-            card.addView(
-                textView(
-                    "Maç başladığında canlı analiz yapılacak.",
-                    12f,
-                    muted
-                )
-            )
-        }
-
-        card.addView(
-            button("Maç detayını aç") {
-                openMatch(match.id)
-            }
-        )
-
-        content.addView(card)
-    }
-
-    private fun addPrediction(
-        card: LinearLayout,
-        title: String,
-        yes: Double?,
-        no: Double?
-    ) {
-        card.addView(textView(title, 12f, white, true))
-
-        if (yes == null || no == null) {
-            card.addView(
-                textView(
-                    "Analiz verisi henüz bulunmuyor.",
-                    12f,
-                    muted
-                )
-            )
-            return
-        }
-
-        val yesValue = yes.coerceIn(0.0, 100.0)
-        val noValue = no.coerceIn(0.0, 100.0)
-
-        card.addView(
-            textView(
-                "OLUR  ${yesValue.toInt()}%",
-                14f,
-                green,
-                true
-            )
-        )
-
-        card.addView(
-            textView(
-                "OLMAZ  ${noValue.toInt()}%",
-                14f,
-                red,
-                true
-            )
-        )
-
-        val bar = ProgressBar(
-            this,
-            null,
-            android.R.attr.progressBarStyleHorizontal
-        ).apply {
-            max = 100
-            progress = yesValue.toInt()
-            progressTintList =
-                android.content.res.ColorStateList.valueOf(green)
-        }
-
-        card.addView(
-            bar,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                12
-            )
+                "Kesin sonuç garantisi vermez.",
+            style = MaterialTheme.typography.bodySmall
         )
     }
+}
 
-    // --------------------------------------------------
-    // MAÇ DETAYI VE ANALİZ
-    // --------------------------------------------------
-
-    private fun openMatch(matchId: String) {
-        val match = matches.firstOrNull {
-            it.id == matchId
+@Composable
+private fun PredictionCard(data: JSONObject?) {
+    if (data == null) {
+        Card(Modifier.fillMaxWidth()) {
+            Text(
+                "Bu tahmin için henüz sunucudan veri gelmedi.",
+                Modifier.padding(16.dp)
+            )
         }
-
-        if (match != null) {
-            selectedMatch = match
-            showMatchDetail(match)
-            return
-        }
-
-        currentPage = "detail"
-        pageTitle.text = "Maç detayı"
-        content.removeAllViews()
-        addText("Maç bilgileri yükleniyor...", 15f, muted)
-
-        activityScope.launch {
-            try {
-                val result = repository.loadMatchDetail(matchId)
-
-                if (result.success && result.data != null) {
-                    selectedMatch = result.data
-
-                    matches = matches.filterNot {
-                        it.id == matchId
-                    } + result.data
-
-                    showMatchDetail(result.data)
-                } else {
-                    content.removeAllViews()
-                    addText(
-                        result.message ?: "Maç bulunamadı.",
-                        14f,
-                        red
-                    )
-                    addButton("Maçlara dön") { showMatches() }
-                }
-            } catch (e: Exception) {
-                content.removeAllViews()
-                addText(
-                    e.localizedMessage ?: "Maç alınamadı.",
-                    14f,
-                    red
-                )
-                addButton("Maçlara dön") { showMatches() }
-            }
-        }
+        return
     }
 
-    private fun showMatchDetail(match: Match) {
-        currentPage = "detail"
-        selectedMatch = match
-        pageTitle.text = "Maç analizi"
-        content.removeAllViews()
+    val prediction = data.optJSONObject("prediction") ?: data
+    val yes = prediction.optDouble(
+        "yesPercentage",
+        prediction.optDouble("yes", Double.NaN)
+    )
+    val no = prediction.optDouble(
+        "noPercentage",
+        prediction.optDouble("no", Double.NaN)
+    )
 
-        addSectionTitle(match.league.name.orEmpty())
-
-        addText(
-            "${match.homeTeam.name}  " +
-                "${match.score.home ?: "-"} : " +
-                "${match.score.away ?: "-"}  " +
-                "${match.awayTeam.name}",
-            20f,
-            white,
-            true
-        )
-
-        addText(
-            if (match.isLive) {
-                "CANLI • ${match.minute ?: 0}'"
-            } else if (match.isFinished) {
-                "MAÇ TAMAMLANDI"
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            if (yes.isNaN() || no.isNaN()) {
+                Text("Tahmin yüzdeleri sunucu yanıtında bulunamadı.")
             } else {
-                formatKickoff(match.kickoff)
-            },
-            13f,
-            green
-        )
-
-        addSectionTitle("İLK YARI TAHMİNİ")
-
-        addPrediction(
-            content,
-            "İlk yarının kalan bölümünde gol",
-            match.firstHalfPrediction?.prediction?.yesPercentage,
-            match.firstHalfPrediction?.prediction?.noPercentage
-        )
-
-        addSectionTitle("MAÇIN KALANI TAHMİNİ")
-
-        addPrediction(
-            content,
-            "Maçın kalanında gol",
-            match.remainingMatchPrediction?.prediction?.yesPercentage,
-            match.remainingMatchPrediction?.prediction?.noPercentage
-        )
-
-        addSectionTitle("MAÇ İSTATİSTİKLERİ")
-
-        val stats = match.statistics
-
-        if (stats == null) {
-            addText("İstatistik verisi henüz bulunmuyor.", 13f, muted)
-        } else {
-            addStat("Topla oynama", stats.homePossession, stats.awayPossession, "%")
-            addStat("Şut", stats.homeShots, stats.awayShots)
-            addStat("İsabetli şut", stats.homeShotsOnTarget, stats.awayShotsOnTarget)
-            addStat("Korner", stats.homeCorners, stats.awayCorners)
-            addStat("Tehlikeli atak", stats.homeDangerousAttacks, stats.awayDangerousAttacks)
-            addStat("Atak", stats.homeAttacks, stats.awayAttacks)
-            addStat("Sarı kart", stats.homeYellowCards, stats.awayYellowCards)
-            addStat("Kırmızı kart", stats.homeRedCards, stats.awayRedCards)
-        }
-
-        addButton("Analizi yenile") {
-            refreshMatchAnalysis(match.id)
-        }
-
-        addButton("Bu maçı yapay zekâya sor") {
-            showAiChat(match)
-        }
-
-        addButton("Maç listesine dön") {
-            showMatches()
+                Text(
+                    if (yes >= 50) "OLUR" else "OLMAZ",
+                    color = if (yes >= 50)
+                        MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text("Gol olur: ${yes.toInt()}%")
+                LinearProgressIndicator(
+                    progress = { (yes / 100.0).toFloat().coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("Gol olmaz: ${no.toInt()}%")
+                LinearProgressIndicator(
+                    progress = { (no / 100.0).toFloat().coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Text(
+                "Güncelleme: ${data.stringAny("updatedAt", "calculatedAt")}",
+                style = MaterialTheme.typography.labelSmall
+            )
         }
     }
+}
 
-    private fun refreshMatchAnalysis(matchId: String) {
-        content.removeAllViews()
-        addText("Analiz yenileniyor...", 14f, muted)
+@Composable
+private fun StatisticsDataCard(analysis: JSONObject?) {
+    val stats = analysis?.optJSONObject("statistics")
+    if (stats == null) {
+        Text("İstatistik verisi henüz mevcut değil.")
+        return
+    }
 
-        activityScope.launch {
-            try {
-                val result = repository.loadMatchAnalysis(matchId)
+    val rows = listOf(
+        "Topa sahip olma" to "possession",
+        "Şut" to "shots",
+        "İsabetli şut" to "shotsOnTarget",
+        "Korner" to "corners",
+        "Tehlikeli atak" to "dangerousAttacks",
+        "Atak" to "attacks"
+    )
 
-                if (result.success && result.data != null) {
-                    // Analiz cevabı alındı. Yeni analiz alanlarının
-                    // Match modeline aktarılması repository/model
-                    // eşleştirmesi gerektirir.
-                    openMatch(matchId)
-                } else {
-                    content.removeAllViews()
-                    addText(
-                        result.message ?: "Analiz alınamadı.",
-                        14f,
-                        red
-                    )
-                    addButton("Tekrar dene") {
-                        refreshMatchAnalysis(matchId)
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            rows.forEach { (label, key) ->
+                val value = stats.opt(key)
+                if (value != null && value != JSONObject.NULL) {
+                    Text("$label: $value")
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatisticsScreen(
+    history: JSONObject?,
+    onRefresh: () -> Unit
+) {
+    val total = history?.optInt("total", 0) ?: 0
+    val correct = history?.optInt("correct", 0) ?: 0
+    val rate = StatisticsService.percentage(correct, total)
+
+    Column(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Tahmin başarı oranı", style = MaterialTheme.typography.titleLarge)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Text("$rate%", style = MaterialTheme.typography.displayMedium)
+                Text("Doğru tahmin: $correct")
+                Text("Toplam sonuç: $total")
+                Text(
+                    "Başarı oranı yalnızca sunucudan gelen sonuçlarla hesaplanır."
+                )
+            }
+        }
+        Button(onClick = onRefresh) { Text("Verileri yenile") }
+        Text(
+            "Henüz yeterli sonuç kaydı yoksa başarı oranı %0 görünür. " +
+                "Bu, modelin başarısız olduğu anlamına gelmez."
+        )
+    }
+}
+
+@Composable
+private fun HistoryScreen(history: JSONObject?) {
+    val array = history?.optJSONArray("history")
+        ?: history?.optJSONArray("predictions")
+        ?: JSONArray()
+
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Tahmin geçmişi", style = MaterialTheme.typography.titleLarge)
+        if (array.length() == 0) {
+            EmptyScreen("Henüz kayıtlı tahmin geçmişi bulunmuyor.")
+        } else {
+            LazyColumn {
+                items(array.length()) { index ->
+                    val item = array.optJSONObject(index)
+                    if (item != null) {
+                        Card(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        ) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(item.stringAny("homeTeam", "home"))
+                                Text(item.stringAny("awayTeam", "away"))
+                                Text(item.stringAny("result", "status"))
+                                Text(item.stringAny("predictedAt", "createdAt"))
+                            }
+                        }
                     }
                 }
-            } catch (e: Exception) {
-                content.removeAllViews()
-                addText(
-                    e.localizedMessage ?: "Analiz bağlantı hatası.",
-                    14f,
-                    red
-                )
-                addButton("Geri dön") {
-                    selectedMatch?.let { showMatchDetail(it) }
-                        ?: showMatches()
-                }
             }
         }
     }
+}
 
-    private fun addStat(
-        label: String,
-        home: Number?,
-        away: Number?,
-        suffix: String = ""
+@Composable
+private fun AiScreen() {
+    var message by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf("") }
+
+    Column(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        val left = home?.let { "$it$suffix" } ?: "-"
-        val right = away?.let { "$it$suffix" } ?: "-"
-        addText("$label:  $left  -  $right", 13f, white)
-    }
-
-    // --------------------------------------------------
-    // GERÇEK TAHMİN GEÇMİŞİ VE İSTATİSTİK
-    // --------------------------------------------------
-
-    private fun showStatistics() {
-        currentPage = "stats"
-        pageTitle.text = "Tahmin istatistikleri"
-        content.removeAllViews()
-
-        addSectionTitle("MAÇ VERİLERİ")
-
-        val liveCount = matches.count {
-            it.isLive && !it.isFinished
-        }
-
-        val finishedCount = matches.count {
-            it.isFinished
-        }
-
-        val upcomingCount = matches.count {
-            !it.isLive && !it.isFinished
-        }
-
-        addStat("Toplam maç", matches.size, null)
-        addStat("Canlı maç", liveCount, null)
-        addStat("Başlayacak maç", upcomingCount, null)
-        addStat("Tamamlanan maç", finishedCount, null)
-
-        addSectionTitle("TAHMİN GEÇMİŞİ")
-
-        addButton("Tahmin geçmişini yükle") {
-            loadPredictionHistory()
-        }
-
-        if (predictionHistory.isEmpty()) {
-            addText(
-                "Tahmin geçmişi henüz yüklenmedi veya kayıt bulunmuyor.",
-                13f,
-                muted
-            )
-            return
-        }
-
-        val completed = predictionHistory.filter {
-            it.result == PredictionResult.CORRECT ||
-                it.result == PredictionResult.INCORRECT
-        }
-
-        val correct = completed.count {
-            it.result == PredictionResult.CORRECT
-        }
-
-        val incorrect = completed.count {
-            it.result == PredictionResult.INCORRECT
-        }
-
-        val successRate = if (completed.isNotEmpty()) {
-            correct * 100.0 / completed.size
-        } else {
-            null
-        }
-
-        addStat("Sonuçlanan tahmin", completed.size, null)
-        addStat("Doğru tahmin", correct, null)
-        addStat("Yanlış tahmin", incorrect, null)
-
-        addText(
-            "Gerçek başarı oranı: " +
-                (successRate?.let {
-                    String.format(Locale.US, "%.1f%%", it)
-                } ?: "Henüz hesaplanamıyor"),
-            17f,
-            green,
-            true
+        Text("Yapay zekâ asistanı", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Bu ekranın gerçek cevap üretebilmesi için backend üzerinde " +
+                "AI sohbet servisi ve güvenli API anahtarı yapılandırılmalıdır."
         )
-
-        predictionHistory.forEach { item ->
-            val card = createCard()
-
-            card.addView(
-                textView(
-                    "${item.homeTeam} - ${item.awayTeam}",
-                    14f,
-                    white,
-                    true
-                )
-            )
-
-            card.addView(
-                textView(
-                    "Tahmin: ${item.predictedYesPercentage.toInt()}% OLUR / " +
-                        "${item.predictedNoPercentage.toInt()}% OLMAZ",
-                    12f,
-                    muted
-                )
-            )
-
-            val resultText = when (item.result) {
-                PredictionResult.CORRECT -> "DOĞRU"
-                PredictionResult.INCORRECT -> "YANLIŞ"
-                PredictionResult.PENDING -> "BEKLEMEDE"
-                PredictionResult.VOID -> "GEÇERSİZ"
-                else -> "BİLİNMİYOR"
-            }
-
-            val resultColor = when (item.result) {
-                PredictionResult.CORRECT -> green
-                PredictionResult.INCORRECT -> red
-                else -> muted
-            }
-
-            card.addView(
-                textView(resultText, 13f, resultColor, true)
-            )
-
-            content.addView(card)
-        }
-    }
-
-    private fun loadPredictionHistory() {
-        content.removeAllViews()
-        addText("Tahmin geçmişi yükleniyor...", 14f, muted)
-
-        activityScope.launch {
-            try {
-                val result = repository.loadPredictionHistory()
-
-                if (result.success && result.data != null) {
-                    predictionHistory = result.data
-                    showStatistics()
-                } else {
-                    content.removeAllViews()
-                    addText(
-                        result.message ?: "Tahmin geçmişi alınamadı.",
-                        14f,
-                        red
-                    )
-                    addButton("Tekrar dene") {
-                        loadPredictionHistory()
-                    }
-                }
-            } catch (e: Exception) {
-                content.removeAllViews()
-                addText(
-                    e.localizedMessage ?: "Geçmiş yüklenemedi.",
-                    14f,
-                    red
-                )
-            }
-        }
-    }
-
-    // --------------------------------------------------
-    // YARDIM VE YAPAY ZEKÂ
-    // --------------------------------------------------
-
-    private fun showHelp() {
-        currentPage = "help"
-        pageTitle.text = "Yardım ve destek"
-        content.removeAllViews()
-
-        addSectionTitle("GOL PUSULA YARDIM")
-
-        addText(
-            "Maçlar, tahminler ve uygulamanın kullanımı hakkında yardım alabilirsin.",
-            14f,
-            white
+        OutlinedTextField(
+            value = message,
+            onValueChange = { message = it },
+            label = { Text("Mesajını yaz") },
+            modifier = Modifier.fillMaxWidth()
         )
-
-        addButton("Yapay zekâ ile sohbet et") {
-            showAiChat(null)
-        }
-
-        addButton("Destek talebi oluştur") {
-            showSupport()
-        }
-
-        addButton("Sık sorulan sorular") {
-            showFaq()
-        }
-
-        addButton("Maçlara dön") {
-            showMatches()
-        }
-    }
-
-    private fun showAiChat(match: Match?) {
-        currentPage = "ai"
-        pageTitle.text = "Yapay zekâ asistanı"
-        content.removeAllViews()
-
-        addSectionTitle("GOL PUSULA ASİSTANI")
-
-        addText(
-            "Sorularını yazabilirsin. Yapay zekâ bağlantısı sunucuda etkinleştirilmediği sürece gerçek AI cevabı üretilemez.",
-            12f,
-            muted
-        )
-
-        val conversationBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        aiConversation.forEach { message ->
-            val isUser = message.role == AiMessageRole.USER
-            conversationBox.addView(
-                textView(
-                    (if (isUser) "SEN: " else "ASİSTAN: ") +
-                        message.content,
-                    13f,
-                    if (isUser) blue else white
-                )
-            )
-        }
-
-        content.addView(conversationBox)
-
-        val input = EditText(this).apply {
-            hint = "Sorunu veya sorunu yaz..."
-            setTextColor(white)
-            setHintTextColor(muted)
-            setPadding(12, 12, 12, 12)
-            setBackgroundColor(panel)
-        }
-
-        content.addView(input)
-
-        addButton("Gönder") {
-            val message = input.text.toString().trim()
-
-            if (message.isBlank()) {
-                toast("Lütfen bir mesaj yaz.")
-            } else {
-                sendAiMessage(message, match)
-            }
-        }
-
-        addButton("Destek talebi oluştur") {
-            showSupport()
-        }
-
-        addButton("Yardım ekranına dön") {
-            showHelp()
-        }
-    }
-
-    private fun sendAiMessage(message: String, match: Match?) {
-        aiConversation.add(
-            AiMessage(AiMessageRole.USER, message)
-        )
-
-        currentPage = "ai"
-        content.removeAllViews()
-        addText("Asistan yanıtı bekleniyor...", 14f, muted)
-
-        activityScope.launch {
-            try {
-                val result = aiService.sendMessage(
-                    message = message,
-                    matchId = match?.id,
-                    conversation = aiConversation.toList()
-                )
-
-                if (result.success && result.answer.isNotBlank()) {
-                    aiConversation.add(
-                        AiMessage(
-                            AiMessageRole.ASSISTANT,
-                            result.answer
-                        )
-                    )
-                } else {
-                    aiConversation.add(
-                        AiMessage(
-                            AiMessageRole.ASSISTANT,
-                            result.error
-                                ?: "Yapay zekâ bağlantısı şu anda etkin değil. Destek talebi oluşturabilirsin."
-                        )
-                    )
-                }
-            } catch (e: Exception) {
-                aiConversation.add(
-                    AiMessage(
-                        AiMessageRole.ASSISTANT,
-                        e.localizedMessage ?: "Asistan bağlantı hatası."
-                    )
-                )
-            }
-
-            showAiChat(match)
-        }
-    }
-
-    private fun showFaq() {
-        currentPage = "faq"
-        pageTitle.text = "Sık sorulan sorular"
-        content.removeAllViews()
-
-        addSectionTitle("SIK SORULAN SORULAR")
-
-        addFaqItem(
-            "Tahminler kesin midir?",
-            "Hayır. Tahminler istatistiksel olasılıklardır. Kesin sonuç garantisi vermez."
-        )
-
-        addFaqItem(
-            "OLUR ve OLMAZ ne anlama gelir?",
-            "OLUR kalan sürede gol olma, OLMAZ ise gol olmama olasılığını gösterir."
-        )
-
-        addFaqItem(
-            "Tahminler ne zaman güncellenir?",
-            "Sunucudan yeni canlı maç verisi alındığında güncellenmesi hedeflenir."
-        )
-
-        addFaqItem(
-            "Premium üyelik ne sağlar?",
-            "Premium paket henüz ödeme ve üyelik sunucusuna bağlanmamıştır."
-        )
-
-        addButton("Yardım ekranına dön") {
-            showHelp()
-        }
-    }
-
-    private fun addFaqItem(question: String, answer: String) {
-        val card = createCard()
-        card.addView(textView(question, 14f, white, true))
-        card.addView(textView(answer, 13f, muted))
-        content.addView(card)
-    }
-
-    // --------------------------------------------------
-    // DESTEK TALEBİ
-    // --------------------------------------------------
-
-    private fun showSupport() {
-        currentPage = "support"
-        pageTitle.text = "Destek talebi"
-        content.removeAllViews()
-
-        addSectionTitle("BİZE ULAŞ")
-
-        addText(
-            "Sorunu ve iletişim bilgilerini yaz. Bu ekran şu an talebi yerel olarak hazırlar; sunucuya gönderim endpoint'i henüz mevcut değil.",
-            13f,
-            muted
-        )
-
-        val subject = createInput("Konu")
-        val email = createInput("E-posta adresin")
-        val message = createInput("Sorunun açıklaması", true)
-
-        content.addView(subject)
-        content.addView(email)
-        content.addView(message)
-
-        addButton("Talep metnini hazırla") {
-            val subjectText = subject.text.toString().trim()
-            val emailText = email.text.toString().trim()
-            val messageText = message.text.toString().trim()
-
-            if (subjectText.isBlank() || messageText.isBlank()) {
-                toast("Konu ve açıklama alanlarını doldur.")
-            } else {
-                val draft =
-                    "Konu: $subjectText\n" +
-                    "E-posta: $emailText\n" +
-                    "Açıklama: $messageText"
-
-                val clipboard =
-                    getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-
-                clipboard.setPrimaryClip(
-                    android.content.ClipData.newPlainText(
-                        "Gol Pusula destek talebi",
-                        draft
-                    )
-                )
-
-                toast("Talep metni kopyalandı. Sunucu gönderimi henüz etkin değil.")
-            }
-        }
-
-        addButton("Yardım ekranına dön") {
-            showHelp()
-        }
-    }
-
-    // --------------------------------------------------
-    // PROFİL, KAYIT VE ÜYELİK
-    // --------------------------------------------------
-
-    private fun showProfile() {
-        currentPage = "profile"
-        pageTitle.text = "Profil"
-        content.removeAllViews()
-
-        addSectionTitle("HESABIM")
-
-        val savedName = preferences.getString("profile_name", "") ?: ""
-        val savedEmail = preferences.getString("profile_email", "") ?: ""
-
-        addText(
-            if (savedName.isBlank()) "Misafir kullanıcı" else savedName,
-            18f,
-            white,
-            true
-        )
-
-        addText(
-            if (savedEmail.isBlank()) {
-                "Henüz hesap bağlantısı yapılmadı."
-            } else {
-                savedEmail
+        Button(
+            onClick = {
+                answer = "Yapay zekâ sunucu bağlantısı henüz etkin değil. " +
+                    "Mesajın gönderilmedi."
             },
-            13f,
-            muted
-        )
-
-        addButton("Giriş yap") {
-            showLogin()
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Gönder")
         }
-
-        addButton("Yeni hesap oluştur") {
-            showRegister()
-        }
-
-        addButton("Profil bilgilerini düzenle") {
-            showEditProfile()
-        }
-
-        addButton("Üyelik ve Premium") {
-            showMembership()
-        }
-
-        addButton("Bildirim ve uygulama ayarları") {
-            showSettings()
-        }
-
-        addText(
-            "Hesap bilgileri şu an cihazda tutulur. Güvenli sunucu hesabı henüz bağlanmamıştır.",
-            12f,
-            muted
-        )
+        if (answer.isNotBlank()) Text(answer)
     }
+}
 
-    private fun showLogin() {
-        currentPage = "login"
-        pageTitle.text = "Giriş yap"
-        content.removeAllViews()
-
-        addSectionTitle("HESABINA GİRİŞ")
-
-        val email = createInput("E-posta")
-        val password = createInput("Şifre")
-
-        password.inputType =
-            android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-
-        content.addView(email)
-        content.addView(password)
-
-        addButton("Giriş bilgilerini kontrol et") {
-            if (
-                email.text.toString().isBlank() ||
-                password.text.toString().isBlank()
-            ) {
-                toast("E-posta ve şifre gerekli.")
-            } else {
-                toast("Giriş sunucusu henüz bağlanmadı.")
-            }
-        }
-
-        addButton("Kayıt ekranı") {
-            showRegister()
-        }
-
-        addButton("Profil ekranına dön") {
-            showProfile()
-        }
-    }
-
-    private fun showRegister() {
-        currentPage = "register"
-        pageTitle.text = "Kayıt ol"
-        content.removeAllViews()
-
-        addSectionTitle("YENİ HESAP")
-
-        val name = createInput("Ad soyad")
-        val email = createInput("E-posta")
-        val password = createInput("Şifre")
-
-        password.inputType =
-            android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-
-        content.addView(name)
-        content.addView(email)
-        content.addView(password)
-
-        addButton("Hesap oluştur") {
-            if (
-                name.text.toString().isBlank() ||
-                email.text.toString().isBlank() ||
-                password.text.toString().length < 6
-            ) {
-                toast("Bilgileri kontrol et. Şifre en az 6 karakter olmalı.")
-            } else {
-                toast("Kayıt sunucusu henüz bağlanmadı.")
-            }
-        }
-
-        addButton("Giriş ekranına dön") {
-            showLogin()
-        }
-    }
-
-    private fun showEditProfile() {
-        currentPage = "edit_profile"
-        pageTitle.text = "Profil düzenle"
-        content.removeAllViews()
-
-        addSectionTitle("PROFİL BİLGİLERİ")
-
-        val name = createInput("Ad soyad")
-        val email = createInput("E-posta")
-
-        name.setText(
-            preferences.getString("profile_name", "")
-        )
-
-        email.setText(
-            preferences.getString("profile_email", "")
-        )
-
-        content.addView(name)
-        content.addView(email)
-
-        addButton("Bilgileri cihazıma kaydet") {
-            preferences.edit()
-                .putString("profile_name", name.text.toString().trim())
-                .putString("profile_email", email.text.toString().trim())
-                .apply()
-
-            toast("Profil bilgileri bu cihaza kaydedildi.")
-            showProfile()
-        }
-
-        addText(
-            "Bu kayıt henüz çevrim içi hesabınla eşitlenmez.",
-            12f,
-            muted
-        )
-    }
-
-    private fun showMembership() {
-        currentPage = "membership"
-        pageTitle.text = "Üyelik"
-        content.removeAllViews()
-
-        addSectionTitle("ÜCRETSİZ ÜYELİK")
-
-        addText(
-            "Temel maç listesi ve mevcut analiz özellikleri.",
-            14f,
-            white
-        )
-
-        addText(
-            "Mevcut üyelik: Ücretsiz",
-            15f,
-            green,
-            true
-        )
-
-        addSectionTitle("PREMIUM ÜYELİK")
-
-        addText(
-            "Premium üyelik sistemi ileride ödeme, hesap ve abonelik altyapısıyla etkinleştirilecektir.",
-            13f,
-            muted
-        )
-
-        addText(
-            "Şu anda ödeme alınmaz ve Premium üyelik başlatılmaz.",
-            13f,
-            red
-        )
-
-        addButton("Profil ekranına dön") {
-            showProfile()
-        }
-    }
-
-    // --------------------------------------------------
-    // BİLDİRİM VE UYGULAMA AYARLARI
-    // --------------------------------------------------
-
-    private fun showSettings() {
-        currentPage = "settings"
-        pageTitle.text = "Ayarlar"
-        content.removeAllViews()
-
-        addSectionTitle("BİLDİRİM AYARLARI")
-
-        val allNotifications = addSettingSwitch(
-            "Tüm tahmin bildirimleri",
-            "all_predictions",
-            true
-        )
-
-        val liveNotifications = addSettingSwitch(
-            "Canlı maç bildirimleri",
-            "live_notifications",
-            true
-        )
-
-        val goalNotifications = addSettingSwitch(
-            "Gol olduğunda bildirim",
-            "goal_notifications",
-            true
-        )
-
-        val soundNotifications = addSettingSwitch(
-            "Bildirim sesi",
-            "sound_enabled",
-            true
-        )
-
-        addSectionTitle("DİL")
-
-        val languageOptions = arrayOf(
-            "Türkçe",
-            "English"
-        )
-
-        val languageSpinner = Spinner(this)
-
-        languageSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            languageOptions
-        )
-
-        languageSpinner.setSelection(
-            if (
-                preferences.getString("language", "Türkçe") == "English"
-            ) 1 else 0
-        )
-
-        content.addView(languageSpinner)
-
-        addButton("Ayarları kaydet") {
-            preferences.edit()
-                .putBoolean("all_predictions", allNotifications.isChecked)
-                .putBoolean("live_notifications", liveNotifications.isChecked)
-                .putBoolean("goal_notifications", goalNotifications.isChecked)
-                .putBoolean("sound_enabled", soundNotifications.isChecked)
-                .putString(
-                    "language",
-                    languageSpinner.selectedItem.toString()
-                )
-                .apply()
-
-            toast("Ayarlar cihaza kaydedildi.")
-        }
-
-        addText(
-            "Bu tercihler cihazda saklanır. Sunucu üzerinden bildirim gönderimi ayrıca etkinleştirilmelidir.",
-            12f,
-            muted
-        )
-
-        addButton("Profil ekranına dön") {
-            showProfile()
-        }
-    }
-
-    private fun addSettingSwitch(
-        label: String,
-        key: String,
-        defaultValue: Boolean
-    ): Switch {
-        val control = Switch(this).apply {
-            text = label
-            textSize = 14f
-            setTextColor(white)
-            isChecked = preferences.getBoolean(key, defaultValue)
-            setPadding(4, 10, 4, 10)
-        }
-
-        content.addView(control)
-        return control
-    }
-
-    // --------------------------------------------------
-    // ORTAK ARAYÜZ YARDIMCILARI
-    // --------------------------------------------------
-
-    private fun createInput(
-        hintText: String,
-        multiline: Boolean = false
-    ): EditText {
-        return EditText(this).apply {
-            hint = hintText
-            setTextColor(white)
-            setHintTextColor(muted)
-            setPadding(12, 12, 12, 12)
-            setBackgroundColor(panel)
-
-            if (multiline) {
-                minLines = 4
-                gravity = Gravity.TOP
-                inputType =
-                    android.text.InputType.TYPE_CLASS_TEXT or
-                        android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            }
-
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                setMargins(0, 6, 0, 8)
-            }
-        }
-    }
-
-    private fun createCard(): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(14, 14, 14, 14)
-
-            background = GradientDrawable().apply {
-                setColor(panel)
-                cornerRadius = 18f
-            }
-
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                setMargins(0, 8, 0, 8)
-            }
-        }
-    }
-
-    private fun addSectionTitle(value: String) {
-        val view = textView(value, 16f, white, true)
-        view.setPadding(0, 18, 0, 8)
-        content.addView(view)
-    }
-
-    private fun addText(
-        value: String,
-        size: Float,
-        color: Int,
-        bold: Boolean = false
+@Composable
+private fun HelpScreen(onAi: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        content.addView(
-            textView(value, size, color, bold)
+        Text("Yardım ve destek", style = MaterialTheme.typography.titleLarge)
+        Text("Maçlar ekranından bir karşılaşma seçerek analiz detaylarına ulaşabilirsin.")
+        Text("OLUR / OLMAZ göstergeleri modelin hesapladığı olasılığı ifade eder.")
+        Text("Tahminler kesin sonuç veya kazanç garantisi vermez.")
+        Button(
+            onClick = onAi,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Yapay zekâ yardım ekranı")
+        }
+        Text(
+            "Destek talebi gönderme özelliği için backend üzerinde " +
+                "/api/support servisi etkinleştirilmelidir."
         )
     }
+}
 
-    private fun textView(
-        value: String,
-        size: Float,
-        color: Int,
-        bold: Boolean = false
-    ): TextView {
-        return TextView(this).apply {
-            text = value
-            textSize = size
-            setTextColor(color)
-            setPadding(2, 5, 2, 5)
+@Composable
+private fun LoginScreen(
+    name: String,
+    email: String,
+    onSave: (String, String) -> Unit
+) {
+    var newName by remember { mutableStateOf(name) }
+    var newEmail by remember { mutableStateOf(email) }
 
-            if (bold) {
-                typeface = Typeface.DEFAULT_BOLD
-            }
-        }
-    }
-
-    private fun button(
-        label: String,
-        action: () -> Unit
-    ): Button {
-        return Button(this).apply {
-            text = label
-            isAllCaps = false
-            setTextColor(white)
-            setOnClickListener { action() }
-
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                setMargins(0, 5, 0, 5)
-            }
-        }
-    }
-
-    private fun addButton(
-        label: String,
-        action: () -> Unit
+    Column(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        content.addView(button(label, action))
-    }
-
-    private fun toast(message: String) {
-        Toast.makeText(
-            this,
-            message,
-            Toast.LENGTH_LONG
-        ).show()
-    }
-
-    private fun formatKickoff(value: String?): String {
-        if (value.isNullOrBlank()) {
-            return "Başlama saati bekleniyor"
-        }
-
-        return try {
-            val formats = listOf(
-                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
-                "yyyy-MM-dd'T'HH:mm:ssXXX",
-                "yyyy-MM-dd'T'HH:mm:ss",
-                "yyyy-MM-dd HH:mm:ss"
-            )
-
-            var parsed: Date? = null
-
-            for (pattern in formats) {
-                try {
-                    parsed = SimpleDateFormat(
-                        pattern,
-                        Locale.US
-                    ).parse(value)
-
-                    if (parsed != null) break
-                } catch (_: Exception) {
-                    // Sonraki tarih biçimini dene.
+        Text("Giriş / Kayıt", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(
+            value = newName,
+            onValueChange = { newName = it },
+            label = { Text("Ad soyad") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = newEmail,
+            onValueChange = { newEmail = it },
+            label = { Text("E-posta") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            onClick = {
+                if (newName.isNotBlank() && newEmail.contains("@")) {
+                    onSave(newName.trim(), newEmail.trim())
                 }
-            }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Bilgileri kaydet")
+        }
+        Text(
+            "Bu sürüm yerel profil bilgisi kaydeder; gerçek hesap açma ve " +
+                "oturum açma için backend kimlik doğrulaması gerekir."
+        )
+    }
+}
 
-            if (parsed == null) {
-                value
-            } else {
-                SimpleDateFormat(
-                    "dd.MM.yyyy HH:mm",
-                    Locale("tr", "TR")
-                ).format(parsed)
+@Composable
+private fun ProfileScreen(
+    name: String,
+    email: String,
+    premium: Boolean,
+    onLogin: () -> Unit,
+    onPremium: () -> Unit,
+    onHistory: () -> Unit,
+    onSettings: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Profil", style = MaterialTheme.typography.titleLarge)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text(name.ifBlank { "Misafir kullanıcı" })
+                Text(email.ifBlank { "Hesap bilgisi eklenmedi" })
+                Text(if (premium) "Premium" else "Ücretsiz üyelik")
             }
-        } catch (_: Exception) {
-            value
+        }
+        Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) {
+            Text("Giriş / Kayıt")
+        }
+        OutlinedButton(onClick = onPremium, modifier = Modifier.fillMaxWidth()) {
+            Text("Premium üyelik")
+        }
+        OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) {
+            Text("Tahmin geçmişim")
+        }
+        OutlinedButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) {
+            Text("Uygulama ayarları")
         }
     }
+}
 
-    override fun onDestroy() {
-        refreshHandler.removeCallbacks(refreshRunnable)
-        activityScope.cancel()
-        super.onDestroy()
+@Composable
+private fun PremiumScreen(onBack: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Premium üyelik", style = MaterialTheme.typography.titleLarge)
+        Text("Premium paketler ileride etkinleştirilecektir.")
+        Text("Şu anda bu ekrandan ödeme alınmaz ve üyelik satılmaz.")
+        Text("Ödeme sistemi, sunucu doğrulaması ve Google Play Billing entegrasyonu gerekir.")
+        Button(onClick = onBack) { Text("Geri dön") }
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    notifications: Boolean,
+    darkMode: Boolean,
+    onNotifications: (Boolean) -> Unit,
+    onDarkMode: (Boolean) -> Unit,
+    onPermission: () -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    Column(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text("Uygulama ayarları", style = MaterialTheme.typography.titleLarge)
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Bildirim tercihleri")
+            Switch(
+                checked = notifications,
+                onCheckedChange = onNotifications
+            )
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Koyu tema")
+            Switch(
+                checked = darkMode,
+                onCheckedChange = onDarkMode
+            )
+        }
+
+        Button(
+            onClick = {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    !PermissionManager.hasNotificationPermission(context)
+                ) {
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                onPermission()
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Bildirim iznini etkinleştir")
+        }
+
+        Text(
+            if (PermissionManager.hasNotificationPermission(context))
+                "Bildirim izni verilmiş."
+            else
+                "Bildirim izni verilmemiş veya Android sürümünde ayrıca istenmesi gerekiyor."
+        )
+
+        OutlinedButton(onClick = onBack) { Text("Geri dön") }
+    }
+}
+
+@Composable
+private fun EmptyScreen(message: String) {
+    Box(
+        Modifier.fillMaxWidth().padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(message)
     }
 }
