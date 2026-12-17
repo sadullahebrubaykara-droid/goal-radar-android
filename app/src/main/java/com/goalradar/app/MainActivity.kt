@@ -1958,6 +1958,9 @@ private fun AiScreen(match: MatchItem? = null) {
                             messages.removeAt(messages.lastIndex)
                         }
                         val answer = if (response?.optBoolean("success") == true) {
+                            if (response.optString("mode") == "local_fallback") {
+                                serviceStatus = "Yerel yardımcı mod aktif; OpenAI bağlantısı kullanılamıyor."
+                            }
                             response.optString("answer")
                         } else {
                             response?.stringAny("error")
