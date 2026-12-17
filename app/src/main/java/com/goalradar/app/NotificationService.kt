@@ -16,9 +16,12 @@ import androidx.core.content.ContextCompat
 class NotificationService(
     private val context: Context
 ) {
+
     companion object {
         private const val CHANNEL_ID = "gol_pusula_predictions"
         private const val CHANNEL_NAME = "Gol Pusula Tahminleri"
+        const val EXTRA_MATCH_ID = "gol_pusula_match_id"
+        const val EXTRA_NOTIFICATION_TYPE = "gol_pusula_notification_type"
     }
 
     init {
@@ -32,7 +35,7 @@ class NotificationService(
                 CHANNEL_NAME,
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Maç analizleri ve tahmin bildirimleri"
+                description = "Gol, maç analizi ve tahmin bildirimleri"
             }
 
             val manager = context.getSystemService(
@@ -46,8 +49,15 @@ class NotificationService(
     fun showPrediction(
         title: String,
         message: String,
-        notificationId: Int = System.currentTimeMillis().toInt()
+        notificationId: Int = System.currentTimeMillis().toInt(),
+        matchId: String? = null,
+        notificationType: String = "prediction"
     ): Boolean {
+
+        if (title.isBlank() || message.isBlank()) {
+            return false
+        }
+
         if (
             Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(
@@ -58,38 +68,57 @@ class NotificationService(
             return false
         }
 
-        val intent = Intent(
-            context,
-            MainActivity::class.java
-        )
+        return try {
+            val intent = Intent(
+                context,
+                MainActivity::class.java
+            ).apply {
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
 
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            notificationId,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                PendingIntent.FLAG_IMMUTABLE
-        )
+                matchId?.let {
+                    putExtra(EXTRA_MATCH_ID, it)
+                }
 
-        val notification = NotificationCompat.Builder(
-            context,
-            CHANNEL_ID
-        )
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(title)
-            .setContentText(message)
-            .setStyle(
-                NotificationCompat.BigTextStyle()
-                    .bigText(message)
+                putExtra(
+                    EXTRA_NOTIFICATION_TYPE,
+                    notificationType
+                )
+            }
+
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                notificationId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
             )
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
-            .build()
 
-        NotificationManagerCompat.from(context)
-            .notify(notificationId, notification)
+            val notification = NotificationCompat.Builder(
+                context,
+                CHANNEL_ID
+            )
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(message)
+                .setStyle(
+                    NotificationCompat.BigTextStyle()
+                        .bigText(message)
+                )
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .build()
 
-        return true
+            NotificationManagerCompat.from(context)
+                .notify(notificationId, notification)
+
+            true
+
+        } catch (e: SecurityException) {
+            false
+        } catch (e: Exception) {
+            false
+        }
     }
 }
