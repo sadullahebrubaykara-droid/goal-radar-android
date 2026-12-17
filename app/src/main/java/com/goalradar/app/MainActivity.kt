@@ -1729,13 +1729,13 @@ private fun SettingsScreen(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Tahmin kalibrasyonu")
+                    Text("Kalibrasyon performansını göster")
                     Switch(
                         checked = showCalibrationDetails,
                         onCheckedChange = onCalibrationDetails
                     )
                 }
-                Text("Kalibrasyon açıkken geçmiş sonuçlarla benzer olasılıklar karşılaştırılır. Yeterli örnek yoksa tahmin değiştirilmez.")
+                Text("Sunucudaki otomatik kalibrasyon, geçmiş sonuçları benzer olasılıklarla karşılaştırır. Bu anahtar yalnızca performans bilgisini gösterir veya gizler.")
                 if (showCalibrationDetails) {
                     Text(calibrationText, style = MaterialTheme.typography.bodySmall)
                     Text("Hedef: %80 doğruluk. Bu bir hedef değeridir; gerçekleşmiş doğruluk garantisi değildir.",
