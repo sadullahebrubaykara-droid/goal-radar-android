@@ -927,10 +927,11 @@ private fun CompactGoalPrediction(match: MatchItem) {
         while (true) {
             Backend.get("/api/analysis/$id") { response ->
                 val nested = response?.optJSONObject("analysis")
-                prediction = response?.optJSONObject("remainingMatch")
-                    ?: response?.optJSONObject("remainingMatchPrediction")
-                    ?: nested?.optJSONObject("remainingMatch")
-                    ?: nested?.optJSONObject("remainingMatchPrediction")
+                val minute = match.minute.substringBefore("+").toIntOrNull() ?: 0
+                val half = if (minute >= 46) "secondHalf" else "firstHalf"
+                val halfData = response?.optJSONObject(half)
+                    ?: nested?.optJSONObject(half)
+                prediction = halfData?.optJSONObject("total")
             }
             delay(60_000L)
         }
