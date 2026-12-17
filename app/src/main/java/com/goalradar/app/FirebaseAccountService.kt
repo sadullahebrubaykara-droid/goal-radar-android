@@ -1,11 +1,13 @@
 package com.goalradar.app
 
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.UserProfileChangeRequest
 
 /**
  * Firebase Email/Password authentication.
- * The Firebase project must have Email/Password sign-in enabled in Console.
+ * Firebase Console > Authentication > Sign-in method bölümünde
+ * Email/Password sağlayıcısı etkin olmalıdır.
  */
 object FirebaseAccountService {
     private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
@@ -13,6 +15,40 @@ object FirebaseAccountService {
     fun currentEmail(): String? = auth.currentUser?.email
     fun currentName(): String = auth.currentUser?.displayName.orEmpty()
     fun isSignedIn(): Boolean = auth.currentUser != null
+
+    private fun readableAuthError(error: Exception?, action: String): String {
+        val firebaseError = error as? FirebaseAuthException
+        val code = firebaseError?.errorCode.orEmpty()
+        val detail = error?.message.orEmpty().lowercase()
+
+        return when {
+            code == "ERROR_EMAIL_ALREADY_IN_USE" ->
+                "Bu e-posta adresiyle zaten hesap var. Giriş yapmayı dene."
+            code == "ERROR_INVALID_EMAIL" ->
+                "E-posta adresi geçersiz. Kontrol edip tekrar dene."
+            code == "ERROR_WEAK_PASSWORD" ->
+                "Şifre çok zayıf. En az 8 karakterli, daha güçlü bir şifre kullan."
+            code == "ERROR_OPERATION_NOT_ALLOWED" ||
+                detail.contains("configuration_not_found") ||
+                detail.contains("configuration not found") ->
+                "Firebase kayıt ayarı kapalı. Firebase Console > Authentication > Sign-in method bölümünden Email/Password seçeneğini etkinleştir."
+            code == "ERROR_TOO_MANY_REQUESTS" ->
+                "Çok fazla deneme yapıldı. Bir süre bekleyip tekrar dene."
+            code == "ERROR_NETWORK_REQUEST_FAILED" ->
+                "İnternet bağlantısı kurulamadı. Bağlantını kontrol et."
+            code == "ERROR_USER_DISABLED" ->
+                "Bu hesap devre dışı bırakılmış. Destek ekibiyle iletişime geç."
+            code == "ERROR_USER_NOT_FOUND" || code == "ERROR_WRONG_PASSWORD" ||
+                code == "ERROR_INVALID_CREDENTIAL" ->
+                "E-posta veya şifre hatalı."
+            detail.contains("internal error") ->
+                "Firebase kimlik doğrulama yapılandırması tamamlanmamış olabilir. Firebase Console'da Email/Password girişini etkinleştir ve tekrar dene."
+            !code.isBlank() ->
+                "$action başarısız oldu (Firebase: $code)."
+            else ->
+                error?.localizedMessage ?: "$action işlemi tamamlanamadı."
+        }
+    }
 
     fun register(
         name: String,
@@ -27,7 +63,7 @@ object FirebaseAccountService {
         auth.createUserWithEmailAndPassword(email.trim(), password)
             .addOnCompleteListener { task ->
                 if (!task.isSuccessful) {
-                    callback(false, task.exception?.localizedMessage ?: "Kayıt oluşturulamadı.")
+                    callback(false, readableAuthError(task.exception, "Kayıt"))
                     return@addOnCompleteListener
                 }
                 val profile = UserProfileChangeRequest.Builder()
@@ -58,7 +94,7 @@ object FirebaseAccountService {
                 callback(
                     task.isSuccessful,
                     if (task.isSuccessful) "Giriş başarılı."
-                    else task.exception?.localizedMessage ?: "Giriş yapılamadı."
+                    else readableAuthError(task.exception, "Giriş")
                 )
             }
     }
