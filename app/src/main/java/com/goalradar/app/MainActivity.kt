@@ -1544,12 +1544,15 @@ private fun MatchContextDetailsCard(match: MatchItem, details: JSONObject?) {
         value.lowercase(Locale.ROOT)
             .replace(Regex("[^\\p{L}\\p{N}]"), "")
 
-    fun findTeamRow(rows: JSONArray?, teamName: String): JSONObject? {
+    fun findTeamRow(rows: JSONArray?, teamName: String, teamId: String): JSONObject? {
         if (rows == null) return null
         val target = normalized(teamName)
         for (index in 0 until rows.length()) {
             val row = rows.optJSONObject(index) ?: continue
             val team = row.optJSONObject("team")
+            val rowTeamId = team?.stringAny("id")
+                ?: row.stringAny("team_id", "teamId")
+            if (teamId.isNotBlank() && rowTeamId == teamId) return row
             val name = team?.stringAny("name", "title")
                 ?: row.stringAny("teamName", "team_name", "name")
             if (normalized(name) == target && target.isNotBlank()) return row
@@ -1588,10 +1591,13 @@ private fun MatchContextDetailsCard(match: MatchItem, details: JSONObject?) {
 
     val standingsRows = arrayFrom(details?.opt("standings"), "standings", "table", "rows")
     val formRows = arrayFrom(details?.opt("form"), "form", "standings", "rows")
-    val homeStanding = findTeamRow(standingsRows, match.home)
-        ?: findTeamRow(formRows, match.home)
-    val awayStanding = findTeamRow(standingsRows, match.away)
-        ?: findTeamRow(formRows, match.away)
+    val goalTeamIds = details?.optJSONObject("providerTeamIds")?.optJSONObject("goal")
+    val homeGoalId = goalTeamIds?.stringAny("home").orEmpty()
+    val awayGoalId = goalTeamIds?.stringAny("away").orEmpty()
+    val homeStanding = findTeamRow(standingsRows, match.home, homeGoalId)
+        ?: findTeamRow(formRows, match.home, homeGoalId)
+    val awayStanding = findTeamRow(standingsRows, match.away, awayGoalId)
+        ?: findTeamRow(formRows, match.away, awayGoalId)
     val homePlayers = players(homeLineup)
     val awayPlayers = players(awayLineup)
 
