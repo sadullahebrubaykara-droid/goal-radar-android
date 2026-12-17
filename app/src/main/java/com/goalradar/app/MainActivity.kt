@@ -1019,23 +1019,40 @@ private fun CompactGoalPrediction(match: MatchItem) {
         }
     }
 
+    val status = normalizedStatus(match.status)
+    val minute = Regex("\\d+").find(match.minute)?.value?.toIntOrNull() ?: 0
+    val backendHalf = analysis?.optInt("currentHalf", -99) ?: -99
+    val activeHalf = when {
+        backendHalf == 1 || backendHalf == 2 -> backendHalf
+        status in setOf("1h", "first_half", "firsthalf") -> 1
+        status in setOf("ht", "half_time", "halftime", "break") -> 0
+        status in setOf("2h", "second_half", "secondhalf") -> 2
+        live && minute >= 46 -> 2
+        live -> 1
+        else -> 0
+    }
+
     Column(
         Modifier.fillMaxWidth().padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text("GOL OLASILIKLARI", fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.labelMedium)
-        if (!live) {
-            Text("Canlı tahminler maç başladığında hesaplanacak.",
+        when {
+            !live -> Text("Canlı tahminler maç başladığında hesaplanacak.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else if (analysis == null) {
-            Text("Tahmin verileri yükleniyor veya henüz hazır değil.",
+            analysis == null -> Text("Tahmin verileri yükleniyor veya henüz hazır değil.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            activeHalf == 1 -> HalfPredictionTable(
+                "İLK YARI • 45 + UZATMALAR", analysis?.optJSONObject("firstHalf"))
+            activeHalf == 2 -> HalfPredictionTable(
+                "İKİNCİ YARI • 90 + UZATMALAR", analysis?.optJSONObject("secondHalf"))
+            else -> Text("Devre arası: ikinci yarı başlayınca yeni tahminler açılacak.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        HalfPredictionTable("İLK YARI", analysis?.optJSONObject("firstHalf"))
-        HalfPredictionTable("İKİNCİ YARI", analysis?.optJSONObject("secondHalf"))
     }
 }
 
