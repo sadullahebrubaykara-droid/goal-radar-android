@@ -1009,13 +1009,19 @@ private fun StatisticsScreen(
     }
     val rate = StatisticsService.percentage(correct, resolved)
     val failed = (resolved - correct).coerceAtLeast(0)
+    val classifiedPredictions = (0 until predictions.length()).count { index ->
+        val item = predictions.optJSONObject(index) ?: return@count false
+        val raw = item.optDouble("probability", Double.NaN)
+        val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
+        !percent.isNaN() && percent in 0.0..100.0
+    }
     val goalYes = (0 until predictions.length()).count { index ->
         val item = predictions.optJSONObject(index) ?: return@count false
         val raw = item.optDouble("probability", Double.NaN)
         val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
-        !percent.isNaN() && percent >= 50.0
+        !percent.isNaN() && percent in 50.0..100.0
     }
-    val goalNo = (total - goalYes).coerceAtLeast(0)
+    val goalNo = (classifiedPredictions - goalYes).coerceAtLeast(0)
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
