@@ -28,10 +28,8 @@ object FirebaseAccountService {
                 "E-posta adresi geçersiz. Kontrol edip tekrar dene."
             code == "ERROR_WEAK_PASSWORD" ->
                 "Şifre çok zayıf. En az 8 karakterli, daha güçlü bir şifre kullan."
-            code == "ERROR_OPERATION_NOT_ALLOWED" ||
-                detail.contains("configuration_not_found") ||
-                detail.contains("configuration not found") ->
-                "Firebase kayıt ayarı kapalı. Firebase Console > Authentication > Sign-in method bölümünden Email/Password seçeneğini etkinleştir."
+            code == "ERROR_OPERATION_NOT_ALLOWED" ->
+                "Firebase e-posta/şifre sağlayıcısı bu uygulama için etkin değil. Firebase Console'daki sağlayıcı ayarını ve Android uygulama kaydını kontrol et."
             code == "ERROR_TOO_MANY_REQUESTS" ->
                 "Çok fazla deneme yapıldı. Bir süre bekleyip tekrar dene."
             code == "ERROR_NETWORK_REQUEST_FAILED" ->
