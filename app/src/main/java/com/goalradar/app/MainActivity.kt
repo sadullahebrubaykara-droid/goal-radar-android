@@ -995,18 +995,62 @@ private fun StatisticsScreen(
         }
     }
     val rate = StatisticsService.percentage(correct, resolved)
+    val failed = (resolved - correct).coerceAtLeast(0)
+    val goalYes = (0 until predictions.length()).count { index ->
+        val item = predictions.optJSONObject(index) ?: return@count false
+        val raw = item.optDouble("probability", Double.NaN)
+        val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
+        !percent.isNaN() && percent >= 50.0
+    }
+    val goalNo = (total - goalYes).coerceAtLeast(0)
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Tahmin başarı oranı", style = MaterialTheme.typography.titleLarge)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Card(Modifier.weight(1f)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("$correct", style = MaterialTheme.typography.headlineMedium, color = Color(0xFF16803C))
+                    Text("Başarılı")
+                }
+            }
+            Card(Modifier.weight(1f)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("$failed", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFDC2626))
+                    Text("Başarısız")
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Card(Modifier.weight(1f)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("$goalYes", style = MaterialTheme.typography.headlineMedium)
+                    Text("Gol olur")
+                }
+            }
+            Card(Modifier.weight(1f)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("$goalNo", style = MaterialTheme.typography.headlineMedium)
+                    Text("Gol olmaz")
+                }
+            }
+        }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp)) {
                 if (resolved > 0) {
                     Text("$rate%", style = MaterialTheme.typography.displayMedium)
-                    Text("Doğru tahmin (%50 eşiği): $correct")
+                    Text("Başarılı tahmin: $correct")
+                    Text("Başarısız tahmin: $failed")
                     Text("Sonuçlanmış tahmin: $resolved")
+                    Text("Gol olur tahmini: $goalYes • Gol olmaz tahmini: $goalNo")
                 } else {
                     Text(
                         "Henüz sonuçlanmış tahmin yok.",
