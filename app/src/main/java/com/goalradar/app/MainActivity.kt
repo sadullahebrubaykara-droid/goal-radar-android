@@ -1093,9 +1093,14 @@ private fun HistoryScreen(history: JSONObject?) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Tahmin geçmişi", style = MaterialTheme.typography.titleLarge)
         if (array.length() == 0) {
-            EmptyScreen("Henüz kayıtlı tahmin geçmişi bulunmuyor.")
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                EmptyScreen("Henüz kayıtlı tahmin geçmişi bulunmuyor.")
+            }
         } else {
-            LazyColumn {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 items(array.length()) { index ->
                     val item = array.optJSONObject(index)
                     if (item != null) {
