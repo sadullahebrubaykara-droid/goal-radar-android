@@ -702,7 +702,7 @@ fun GoalPusulaApp(
                         selected = page == Page.AI,
                         onClick = { navigateTo(Page.AI) },
                         icon = { Text("✦") },
-                        label = { Text("Yapay Zekâ") }
+                        label = { Text("Sohbet") }
                     )
                     NavigationBarItem(
                         selected = page == Page.HELP,
@@ -767,7 +767,7 @@ fun GoalPusulaApp(
 
                     Page.HISTORY -> HistoryScreen(history)
 
-                    Page.AI -> AiScreen(selectedMatch, analysis)
+                    Page.AI -> AiScreen(selectedMatch, analysis) { navigateTo(Page.PREMIUM) }
 
                     Page.HELP -> HelpScreen(
                         initialName = name,
@@ -1942,7 +1942,8 @@ private fun localAssistantReply(
 }
 
 @Composable
-private fun AiScreen(match: MatchItem? = null, currentAnalysis: JSONObject? = null) {
+private fun AiScreen(match: MatchItem? = null, currentAnalysis: JSONObject? = null, onPremiumRequired: () -> Unit = {}) {
+    val context = LocalContext.current
     val messages = remember { mutableStateListOf<Pair<String, String>>() }
     var message by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
@@ -1967,7 +1968,7 @@ private fun AiScreen(match: MatchItem? = null, currentAnalysis: JSONObject? = nu
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Yapay zekâ asistanı", style = MaterialTheme.typography.titleLarge)
+        Text("Sohbet asistanı", style = MaterialTheme.typography.titleLarge)
         if (match != null) {
             Text(
                 "Seçili maç: ${match.home} - ${match.away}",
@@ -2017,8 +2018,12 @@ private fun AiScreen(match: MatchItem? = null, currentAnalysis: JSONObject? = nu
         )
         Button(
             onClick = {
-                val question = message.trim()
-                if (question.isNotEmpty() && !sending) {
+                if (!MembershipService.isPremium(context)) {
+                    serviceStatus = "Mesaj göndermek için Premium üyelik gerekiyor."
+                    onPremiumRequired()
+                } else {
+                    val question = message.trim()
+                    if (question.isNotEmpty() && !sending) {
                     val history = JSONArray()
                     messages.takeLast(12).forEach { item ->
                         if (item.first == "user" || item.first == "assistant") {
@@ -2054,6 +2059,7 @@ private fun AiScreen(match: MatchItem? = null, currentAnalysis: JSONObject? = nu
                             localAssistantReply(question, match, currentAnalysis)
                         }
                         messages.add("assistant" to answer)
+                    }
                     }
                 }
             },
