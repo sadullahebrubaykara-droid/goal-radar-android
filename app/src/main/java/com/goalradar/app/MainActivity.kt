@@ -48,6 +48,7 @@ private const val SERVER_URL = "https://goal-radar-backend.onrender.com"
 
 class MainActivity : ComponentActivity() {
     private val pendingNotificationMatchId = mutableStateOf<String?>(null)
+    private val resumeTick = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,10 +59,16 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 GoalPusulaApp(
                     notificationMatchId = pendingNotificationMatchId.value,
+                    resumeTick = resumeTick.intValue,
                     onNotificationHandled = { pendingNotificationMatchId.value = null }
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumeTick.intValue += 1
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -449,7 +456,6 @@ private fun matchTimeLabel(match: MatchItem): String {
 
 private enum class Page(val label: String) {
     MATCHES("Maçlar"),
-    LIVE_CHAT("Canlı Sohbet"),
     STATISTICS("İstatistik"),
     HISTORY("Geçmiş"),
     HELP("Yardım"),
@@ -466,6 +472,7 @@ private enum class Page(val label: String) {
 @Composable
 fun GoalPusulaApp(
     notificationMatchId: String? = null,
+    resumeTick: Int = 0,
     onNotificationHandled: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -577,6 +584,15 @@ fun GoalPusulaApp(
         loadHistory()
     }
 
+    // Refresh automatically when returning from background.
+    LaunchedEffect(resumeTick) {
+        if (resumeTick > 0) {
+            loadMatches()
+            loadHistory()
+            if (page == Page.DETAIL) selectedMatch?.let { loadAnalysis(it) }
+        }
+    }
+
     LaunchedEffect(Unit) {
         delay(1800)
         showSplash = false
@@ -686,22 +702,11 @@ fun GoalPusulaApp(
                         loading = loading,
                         error = error,
                         onRefresh = { loadMatches() },
-                        onLiveChat = { page = Page.LIVE_CHAT },
                         onSelect = {
                             selectedMatch = it
                             page = Page.DETAIL
                             loadAnalysis(it)
                         }
-                    )
-
-                    Page.LIVE_CHAT -> LiveChatLobbyScreen(
-                        matches = matches.filter { it.live || isLiveStatus(it.status) },
-                        onSelect = {
-                            selectedMatch = it
-                            page = Page.DETAIL
-                            loadAnalysis(it)
-                        },
-                        onRefresh = { loadMatches() }
                     )
 
                     Page.DETAIL -> {
@@ -893,10 +898,9 @@ private fun MatchListScreen(
     loading: Boolean,
     error: String,
     onRefresh: () -> Unit,
-    onLiveChat: () -> Unit,
     onSelect: (MatchItem) -> Unit
 ) {
-    var filter by remember { mutableStateOf("Tümü") }
+    var filter by remember { mutableStateOf("Bülten") }
     val visible = matches.filter { match ->
         when (filter) {
             "Canlı" -> match.live || isLiveStatus(match.status)
@@ -910,18 +914,13 @@ private fun MatchListScreen(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("Canlı", "Yaklaşan", "Tümü").forEach {
+            listOf("Bülten", "Canlı", "Yaklaşan").forEach {
                 FilterChip(
                     selected = filter == it,
                     onClick = { filter = it },
                     label = { Text(it) }
                 )
             }
-            FilterChip(
-                selected = false,
-                onClick = onLiveChat,
-                label = { Text("Canlı Sohbet") }
-            )
         }
 
         if (loading) {
@@ -1184,6 +1183,9 @@ private fun MatchDetailScreen(
 
         Text("MAÇA AİT İSTATİSTİKLER", fontWeight = FontWeight.Bold)
         StatisticsDataCard(nestedAnalysis)
+        HorizontalDivider()
+        Text("CANLI MAÇ SOHBETİ", fontWeight = FontWeight.Bold)
+        MatchChatScreen(match)
 
         if (analysis == null) {
             Text("Analiz yükleniyor veya sunucuda henüz analiz bulunmuyor.")
@@ -1444,7 +1446,18 @@ private fun StatisticsScreen(
     history: JSONObject?,
     onRefresh: () -> Unit
 ) {
-    val predictions = history?.optJSONArray("predictions") ?: JSONArray()
+    val groups = history?.optJSONArray("matches")
+        ?: history?.optJSONArray("predictions") ?: JSONArray()
+    val predictions = JSONArray()
+    for (groupIndex in 0 until groups.length()) {
+        val group = groups.optJSONObject(groupIndex) ?: continue
+        val nested = group.optJSONArray("predictions")
+        if (nested != null) {
+            for (predictionIndex in 0 until nested.length()) {
+                nested.optJSONObject(predictionIndex)?.let { predictions.put(it) }
+            }
+        } else if (group.has("probability")) predictions.put(group)
+    }
     val total = predictions.length()
     // Başarı oranında yalnızca sonucu belli ve geçerli olasılığı bulunan
     // tahminleri değerlendir. Eksik/bozuk olasılık yanlış tahmin sayılmaz.
