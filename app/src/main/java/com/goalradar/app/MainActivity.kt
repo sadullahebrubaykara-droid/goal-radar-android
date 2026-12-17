@@ -991,8 +991,9 @@ private fun HistoryScreen(history: JSONObject?) {
 
 @Composable
 private fun AiScreen() {
+    val messages = remember { mutableStateListOf<Pair<String, String>>() }
     var message by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize().padding(16.dp),
@@ -1000,28 +1001,84 @@ private fun AiScreen() {
     ) {
         Text("Yapay zekâ asistanı", style = MaterialTheme.typography.titleLarge)
         Text(
-            "Bu ekranın gerçek cevap üretebilmesi için backend üzerinde " +
-                "AI sohbet servisi ve güvenli API anahtarı yapılandırılmalıdır."
+            "Gol Pusula ve futbol hakkında sorularını sorabilirsin. " +
+                "Asistan gerçek zamanlı maç verisi paylaşılmadıysa skor uydurmaz."
         )
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(messages) { item ->
+                val isUser = item.first == "user"
+                Surface(
+                    color = if (isUser) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(
+                            if (isUser) "Sen" else "Gol Pusula AI",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(item.second)
+                    }
+                }
+            }
+        }
         OutlinedTextField(
             value = message,
-            onValueChange = { message = it },
+            onValueChange = { if (it.length <= 4000) message = it },
             label = { Text("Mesajını yaz") },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !sending,
+            maxLines = 4
         )
         Button(
             onClick = {
-                answer = "Yapay zekâ sunucu bağlantısı henüz etkin değil. " +
-                    "Mesajın gönderilmedi."
+                val question = message.trim()
+                if (question.isNotEmpty() && !sending) {
+                    val history = JSONArray()
+                    messages.takeLast(12).forEach { item ->
+                        if (item.first == "user" || item.first == "assistant") {
+                            history.put(
+                                JSONObject()
+                                    .put("role", item.first)
+                                    .put("content", item.second)
+                            )
+                        }
+                    }
+                    messages.add("user" to question)
+                    messages.add("assistant" to "Yanıt hazırlanıyor...")
+                    message = ""
+                    sending = true
+                    Backend.post(
+                        "/api/ai/chat",
+                        JSONObject()
+                            .put("message", question)
+                            .put("history", history)
+                    ) { response ->
+                        sending = false
+                        if (messages.lastOrNull()?.second == "Yanıt hazırlanıyor...") {
+                            messages.removeAt(messages.lastIndex)
+                        }
+                        val answer = if (response?.optBoolean("success") == true) {
+                            response.optString("answer")
+                        } else {
+                            response?.stringAny("error")
+                                ?: "Sunucuya ulaşılamadı. Lütfen tekrar dene."
+                        }
+                        messages.add("assistant" to answer)
+                    }
+                }
             },
+            enabled = message.isNotBlank() && !sending,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Gönder")
+            Text(if (sending) "Yanıt hazırlanıyor..." else "Gönder")
         }
-        if (answer.isNotBlank()) Text(answer)
     }
 }
-
 @Composable
 private fun HelpScreen(
     initialName: String,
