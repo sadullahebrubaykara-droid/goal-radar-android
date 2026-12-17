@@ -1005,17 +1005,16 @@ private fun CompactGoalPrediction(match: MatchItem) {
         Text("GOL OLASILIKLARI", fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.labelMedium)
         if (!live) {
-            Text("Canlı tahminler maç başladığında güncellenecek.",
+            Text("Canlı tahminler maç başladığında hesaplanacak.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else if (analysis == null) {
             Text("Tahmin verileri yükleniyor veya henüz hazır değil.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            HalfPredictionTable("İLK YARI", analysis?.optJSONObject("firstHalf"))
-            HalfPredictionTable("İKİNCİ YARI", analysis?.optJSONObject("secondHalf"))
         }
+        HalfPredictionTable("İLK YARI", analysis?.optJSONObject("firstHalf"))
+        HalfPredictionTable("İKİNCİ YARI", analysis?.optJSONObject("secondHalf"))
     }
 }
 
