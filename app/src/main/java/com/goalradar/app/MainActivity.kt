@@ -1703,7 +1703,26 @@ private fun MatchContextDetailsCard(match: MatchItem, details: JSONObject?) {
                         )
                         for (index in 0 until minOf(squad.length(), 11)) {
                             val player = squad.optJSONObject(index) ?: continue
-                            Text(playerLine(player), style = MaterialTheme.typography.bodySmall)
+                            val playerObject = player.optJSONObject("player") ?: player
+                            val photo = playerObject.stringAny(
+                                "image_url", "image", "photo", "photoUrl", "picture"
+                            ).ifBlank {
+                                player.stringAny("image_url", "image", "photo", "photoUrl", "picture")
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (photo.startsWith("http")) {
+                                    AsyncImage(
+                                        model = photo,
+                                        contentDescription = playerName(player),
+                                        modifier = Modifier.size(32.dp),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                }
+                                Text(playerLine(player), style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
