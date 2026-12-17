@@ -301,9 +301,11 @@ private fun kickoffTimeMillis(value: String): Long? {
 }
 
 private fun isUpcomingMatch(match: MatchItem): Boolean {
-    if (!isScheduledStatus(match.status)) return false
-    val kickoff = kickoffTimeMillis(match.kickoff) ?: return true
-    return kickoff >= System.currentTimeMillis()
+    if (match.live || isLiveStatus(match.status) || isFinishedStatus(match.status)) return false
+    val kickoff = kickoffTimeMillis(match.kickoff)
+    if (kickoff != null) return kickoff >= System.currentTimeMillis()
+    return isScheduledStatus(match.status) ||
+        normalizedStatus(match.status) in setOf("pending", "notstarted", "not_yet_started", "created")
 }
 
 private fun parseMatches(
@@ -373,7 +375,7 @@ private fun parseMatches(
                 status = item.stringAny("status", "state"),
                 minute = item.stringAny("minute", "elapsed", "time"),
                 live = forceLive || item.optBoolean("live", false) || isLiveStatus(item.stringAny("status", "state")),
-                kickoff = item.stringAny("kickoff", "time_utc", "start_time"),
+                kickoff = item.stringAny("kickoff", "time_utc", "start_time", "date", "datetime"),
                 country = countryName,
                 countryCode = countryCode
             )
@@ -886,7 +888,7 @@ private fun MatchListScreen(
     onLiveChat: () -> Unit,
     onSelect: (MatchItem) -> Unit
 ) {
-    var filter by remember { mutableStateOf("Canlı") }
+    var filter by remember { mutableStateOf("Tümü") }
     val visible = matches.filter { match ->
         when (filter) {
             "Canlı" -> match.live || isLiveStatus(match.status)
@@ -1077,6 +1079,10 @@ private fun MatchDetailScreen(
                 Text(matchTimeLabel(match))
             }
         }
+
+        Text("GOL TAHMİNLERİ", fontWeight = FontWeight.Bold)
+        HalfPredictionTable("İLK YARI", analysis?.optJSONObject("firstHalf"))
+        HalfPredictionTable("İKİNCİ YARI", analysis?.optJSONObject("secondHalf"))
 
         Text("MAÇ İSTATİSTİKLERİ", fontWeight = FontWeight.Bold)
         StatisticsDataCard(analysis)
