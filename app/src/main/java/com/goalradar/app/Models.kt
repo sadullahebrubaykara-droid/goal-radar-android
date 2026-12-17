@@ -771,3 +771,43 @@ class MatchRepository(
         return null
     }
 }
+// ============================================
+// GOL PUSULA - EKSİK MODEL SINIFLARI
+// ============================================
+
+data class Match(
+    val id: String = "",
+    val homeTeam: Team = Team(),
+    val awayTeam: Team = Team(),
+    val league: League = League(),
+    val score: MatchScore = MatchScore(),
+    val status: MatchStatus = MatchStatus.NOT_STARTED,
+    val minute: Int? = null,
+    val addedTime: Int? = null,
+    val kickoff: String? = null,
+    val isLive: Boolean = false,
+    val isFinished: Boolean = false,
+    val statistics: MatchStatistics? = null,
+    val firstHalfPrediction: FirstHalfPrediction? = null,
+    val remainingMatchPrediction: RemainingMatchPrediction? = null,
+    val updatedAt: String? = null
+)
+
+data class AnalysisResponse(
+    val success: Boolean = false,
+    val matchId: String = "",
+    val firstHalfPrediction: FirstHalfPrediction? = null,
+    val remainingMatchPrediction: RemainingMatchPrediction? = null,
+    val statistics: MatchStatistics? = null,
+    val calculatedAt: String? = null,
+    val modelVersion: String? = null,
+    val error: String? = null
+)
+
+data class UserAccount(
+    val id: String = "",
+    val email: String = "",
+    val name: String = "",
+    val profile: UserProfile? = null,
+    val membership: Membership? = null
+)
