@@ -297,7 +297,8 @@ class MatchRepository(
 
         val leagueName = item.stringValue(
             "league_name",
-            "competition"
+            "competition",
+            "league"
         ).ifBlank {
             leagueObject?.stringValue("name") ?: ""
         }
@@ -315,7 +316,9 @@ class MatchRepository(
 
         val addedTime = item.intValue(
             "added_time",
-            "addedTime"
+            "addedTime",
+            "addedMinute",
+            "added_minute"
         )
 
         val statisticsObject = item.objectValue(
@@ -331,14 +334,16 @@ class MatchRepository(
             homeTeam = Team(
                 id = homeObject?.stringValue("id") ?: "",
                 name = homeName.ifBlank { "Ev sahibi" },
-                logo = homeObject?.stringValue("logo"),
+                logo = homeObject?.stringValue("logo")
+                ?: item.stringValue("homeImage", "home_image").ifBlank { null },
                 country = countryName,
                 countryCode = countryObject?.stringValue("code")
             ),
             awayTeam = Team(
                 id = awayObject?.stringValue("id") ?: "",
                 name = awayName.ifBlank { "Deplasman" },
-                logo = awayObject?.stringValue("logo"),
+                logo = awayObject?.stringValue("logo")
+                ?: item.stringValue("awayImage", "away_image").ifBlank { null },
                 country = countryName,
                 countryCode = countryObject?.stringValue("code")
             ),
@@ -580,28 +585,41 @@ class MatchRepository(
         item: JsonObject,
         fallbackMatchId: String = ""
     ): AnalysisResponse {
+        // /api/analysis returns each match with its prediction fields
+        // nested under "analysis"; /api/analysis/{id} also returns
+        // an outer wrapper. Support both response shapes.
+        val payload = item.objectValue("analysis") ?: item
+
         return AnalysisResponse(
-            success = item.booleanValue("success"),
+            success = item.booleanValue("success") ||
+                payload.booleanValue("success") ||
+                payload.has("firstHalf") ||
+                payload.has("remainingMatch"),
             matchId = item.stringValue(
                 "match_id",
                 "matchId",
                 "id"
-            ).ifBlank { fallbackMatchId },
-            firstHalfPrediction = parseFirstHalf(item),
-            remainingMatchPrediction = parseRemaining(item),
-            statistics = item.objectValue(
+            ).ifBlank {
+                payload.stringValue("match_id", "matchId", "id")
+                    .ifBlank { fallbackMatchId }
+            },
+            firstHalfPrediction = parseFirstHalf(payload),
+            remainingMatchPrediction = parseRemaining(payload),
+            statistics = payload.objectValue(
                 "statistics",
                 "stats"
             )?.let { parseStatistics(it) },
-            calculatedAt = item.stringValue(
+            calculatedAt = payload.stringValue(
                 "calculated_at",
-                "calculatedAt"
+                "calculatedAt",
+                "updatedAt",
+                "updated_at"
             ).ifBlank { null },
-            modelVersion = item.stringValue(
+            modelVersion = payload.stringValue(
                 "model_version",
                 "modelVersion"
             ).ifBlank { null },
-            error = item.stringValue("error").ifBlank { null }
+            error = payload.stringValue("error").ifBlank { null }
         )
     }
 
