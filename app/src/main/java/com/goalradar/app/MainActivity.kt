@@ -43,7 +43,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 
-private const val SERVER_URL = "https://goal-radar-backend-ont2.onrender.com"
+private const val SERVER_URL = "https://goal-radar-backend.onrender.com"
 
 class MainActivity : ComponentActivity() {
     private val pendingNotificationMatchId = mutableStateOf<String?>(null)
