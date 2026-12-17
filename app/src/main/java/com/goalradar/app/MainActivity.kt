@@ -165,8 +165,24 @@ private object Backend {
                     connection.errorStream
                 }
 
+                val statusCode = connection.responseCode
                 val body = stream?.bufferedReader()?.use { it.readText() }
-                if (!body.isNullOrBlank()) result = JSONObject(body)
+                if (!body.isNullOrBlank()) {
+                    result = try {
+                        JSONObject(body)
+                    } catch (_: Exception) {
+                        JSONObject()
+                            .put("success", false)
+                            .put(
+                                "error",
+                                if (statusCode == 404) {
+                                    "İstenen API endpoint bulunamadı (HTTP 404). Sunucu güncellemesi kontrol edilmeli."
+                                } else {
+                                    "Sunucu HTTP $statusCode döndürdü: " + body.take(240)
+                                }
+                            )
+                    }
+                }
                 connection.disconnect()
             } catch (_: Exception) {
                 result = null
@@ -1219,12 +1235,32 @@ private fun AiScreen() {
     val messages = remember { mutableStateListOf<Pair<String, String>>() }
     var message by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
+    var serviceStatus by remember { mutableStateOf("Yapay zekâ bağlantısı kontrol ediliyor...") }
+
+    LaunchedEffect(Unit) {
+        Backend.get("/api/ai/health") { response ->
+            serviceStatus = when {
+                response?.optBoolean("success") == true &&
+                    response.optBoolean("configured") -> "Yapay zekâ servisi hazır."
+                response?.optBoolean("success") == true ->
+                    "AI endpoint bulundu; Render ortamında OPENAI_API_KEY eksik."
+                else -> response?.stringAny("error")
+                    ?: "AI endpoint bulunamadı. Backend güncellemesini kontrol et."
+            }
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Yapay zekâ asistanı", style = MaterialTheme.typography.titleLarge)
+        Text(
+            serviceStatus,
+            color = if (serviceStatus.contains("hazır")) Color(0xFF19D98B)
+                else MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.labelMedium
+        )
         Text(
             "Gol Pusula ve futbol hakkında sorularını sorabilirsin. " +
                 "Asistan gerçek zamanlı maç verisi paylaşılmadıysa skor uydurmaz."
