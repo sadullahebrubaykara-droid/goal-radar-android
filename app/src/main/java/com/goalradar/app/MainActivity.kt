@@ -1119,9 +1119,6 @@ private fun MatchDetailScreen(
         Text("MAÇA AİT İSTATİSTİKLER", fontWeight = FontWeight.Bold)
         StatisticsDataCard(analysis)
 
-        Text("MAÇA ÖZEL CANLI SOHBET", fontWeight = FontWeight.Bold)
-        MatchChatScreen(match = match)
-
         if (analysis == null) {
             Text("Analiz yükleniyor veya sunucuda henüz analiz bulunmuyor.")
         }
@@ -1147,11 +1144,11 @@ private fun HalfPredictionTable(title: String, data: JSONObject?) {
         Text(title, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PredictionMarketLine("Herhangi bir takım gol atar", data?.optJSONObject("total"))
+                PredictionMarketLine("Bu yarıda gol olur", data?.optJSONObject("total"))
                 HorizontalDivider()
-                PredictionMarketLine("Ev sahibi gol atar", data?.optJSONObject("home"))
+                PredictionMarketLine("Ev sahibi bu yarıda gol atar", data?.optJSONObject("home"))
                 HorizontalDivider()
-                PredictionMarketLine("Deplasman gol atar", data?.optJSONObject("away"))
+                PredictionMarketLine("Deplasman bu yarıda gol atar", data?.optJSONObject("away"))
             }
         }
     }
