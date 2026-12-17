@@ -56,7 +56,8 @@ data class MatchItem(
     val homeScore: String,
     val awayScore: String,
     val status: String,
-    val minute: String
+    val minute: String,
+    val live: Boolean = false
 )
 
 data class GoalPrediction(
@@ -212,7 +213,8 @@ private fun parseMatches(json: JSONObject?): List<MatchItem> {
                 homeScore = homeScore,
                 awayScore = awayScore,
                 status = item.stringAny("status", "state"),
-                minute = item.stringAny("minute", "elapsed", "time")
+                minute = item.stringAny("minute", "elapsed", "time"),
+                live = item.optBoolean("live", false)
             )
         )
     }
@@ -283,7 +285,7 @@ fun GoalPusulaApp() {
 
     val hasLiveMatches = matches.any { match ->
         val status = match.status.lowercase().replace('-', '_').replace(' ', '_')
-        status in listOf("live", "started", "in_play", "inplay", "in_progress", "1h", "2h", "first_half", "second_half", "firsthalf", "secondhalf", "halftime", "half_time", "ht", "break") ||
+        match.live || status in listOf("live", "started", "in_play", "inplay", "in_progress", "1h", "2h", "first_half", "second_half", "firsthalf", "secondhalf", "halftime", "half_time", "ht", "break") ||
             status.contains("live") || status.contains("in_play")
     }
 
@@ -451,7 +453,7 @@ private fun MatchListScreen(
     val visible = matches.filter {
         val s = it.status.lowercase().replace('-', '_').replace(' ', '_')
         val finished = s in listOf("ft", "full_time", "finished", "ended", "after_extra_time", "aet", "cancelled", "canceled")
-        val live = s in listOf("live", "started", "in_play", "inplay", "in_progress", "1h", "2h", "first_half", "second_half", "firsthalf", "secondhalf", "halftime", "half_time", "ht", "break") ||
+        val live = it.live || s in listOf("live", "started", "in_play", "inplay", "in_progress", "1h", "2h", "first_half", "second_half", "firsthalf", "secondhalf", "halftime", "half_time", "ht", "break") ||
             s.contains("live") || s.contains("in_play")
         if (finished) false else when (filter) {
             "Canlı" -> live
