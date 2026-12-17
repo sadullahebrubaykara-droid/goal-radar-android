@@ -1261,6 +1261,7 @@ private fun CompactSingleMarketLine(
 }
 
 @Composable
+@Composable
 private fun MatchDetailScreen(
     match: MatchItem,
     analysis: JSONObject?,
@@ -1270,65 +1271,53 @@ private fun MatchDetailScreen(
     onAi: () -> Unit,
     onPremiumRequired: () -> Unit
 ) {
+    var selectedModule by remember(match.id) { mutableIntStateOf(0) }
+    val moduleNames = listOf("İstatistik", "Puan durumu", "Kadrolar", "Son 5 maç", "Sohbet")
     Column(
-        Modifier.fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         OutlinedButton(onClick = onBack) { Text("← Maçlara dön") }
-
         Card(Modifier.fillMaxWidth()) {
-            Column(
-                Modifier.fillMaxWidth().padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    match.league.ifBlank { "Lig bilgisi yok" },
-                    style = MaterialTheme.typography.labelLarge
-                )
-                Text(
-                    "${countryFlag(match.countryCode, match.country)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
-                    style = MaterialTheme.typography.labelMedium
-                )
-                Text(
-                    "${match.home}  -  ${match.away}",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
-                    style = MaterialTheme.typography.headlineLarge
-                )
+            Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(match.league.ifBlank { "Lig bilgisi yok" }, style = MaterialTheme.typography.labelLarge)
+                Text("${countryFlag(match.countryCode, match.country)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
+                    style = MaterialTheme.typography.labelMedium)
+                Text("${match.home}  -  ${match.away}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
+                    style = MaterialTheme.typography.headlineLarge)
                 Text(matchTimeLabel(match))
             }
         }
-
-        val nestedAnalysis = analysis?.optJSONObject("analysis") ?: analysis
-
-        Text("MAÇA AİT İSTATİSTİKLER", fontWeight = FontWeight.Bold)
-        StatisticsDataCard(nestedAnalysis)
-        MatchContextDetailsCard(match, details)
-        HorizontalDivider()
-        Text("CANLI MAÇ SOHBETİ", fontWeight = FontWeight.Bold)
-        MatchChatScreen(match, onPremiumRequired)
-
-        if (analysis == null) {
-            Text("Analiz yükleniyor veya sunucuda henüz analiz bulunmuyor.")
-        }
-
-        Button(
-            onClick = onRefresh,
+        MatchEventsPanel(match, details)
+        ScrollableTabRow(
+            selectedTabIndex = selectedModule,
+            edgePadding = 0.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Analizi yenile")
+            moduleNames.forEachIndexed { index, label ->
+                Tab(
+                    selected = selectedModule == index,
+                    onClick = { selectedModule = index },
+                    text = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                )
+            }
         }
-
-        Text(
-            "Bu uygulamadaki analiz ve tahminler bilgilendirme amaçlıdır. " +
-                "Kesin sonuç garantisi vermez.",
-            style = MaterialTheme.typography.bodySmall
-        )
+        val nestedAnalysis = analysis?.optJSONObject("analysis") ?: analysis
+        when (selectedModule) {
+            0 -> StatisticsDataCard(nestedAnalysis, match)
+            1 -> MatchStandingsModule(match, details)
+            2 -> MatchSquadsModule(match, details)
+            3 -> MatchRecentMatchesModule(match, details)
+            4 -> {
+                Text("MAÇ SOHBETİ", fontWeight = FontWeight.Bold)
+                MatchChatScreen(match, onPremiumRequired)
+            }
+        }
+        if (analysis == null) Text("Analiz yükleniyor veya sunucuda henüz analiz bulunmuyor.")
+        Button(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) { Text("Analizi yenile") }
+        Text("Bu uygulamadaki analiz ve tahminler bilgilendirme amaçlıdır. Kesin sonuç garantisi vermez.",
+            style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -1504,71 +1493,68 @@ private fun PreMatchDataCard(data: JSONObject?) {
 }
 
 @Composable
-private fun StatisticsDataCard(analysis: JSONObject?) {
+@Composable
+private fun StatisticsDataCard(analysis: JSONObject?, match: MatchItem) {
     val stats = analysis?.optJSONObject("statistics")
     if (stats == null) {
         Text("İstatistik verisi henüz mevcut değil.")
         return
     }
-
     val rows = listOf(
-        "Şut" to "shots",
-        "İsabetli şut" to "shotsOnTarget",
-        "Topa sahip olma" to "possession",
-        "Korner" to "corners",
-        "Toplam atak" to "attacks",
-        "Tehlikeli atak" to "dangerousAttacks",
-        "Sarı kart" to "yellowCards",
-        "Kırmızı kart" to "redCards",
-        "Faul" to "fouls",
-        "Kaleci kurtarışı" to "saves",
-        "Beklenen gol (xG)" to "xg"
+        "Şut" to "shots", "İsabetli şut" to "shotsOnTarget",
+        "Topa sahip olma" to "possession", "Korner" to "corners",
+        "Toplam atak" to "attacks", "Tehlikeli atak" to "dangerousAttacks",
+        "Sarı kart" to "yellowCards", "Kırmızı kart" to "redCards",
+        "Faul" to "fouls", "Kaleci kurtarışı" to "saves", "Beklenen gol (xG)" to "xg"
     )
-    fun hasValue(value: Any?): Boolean = value != null && value != JSONObject.NULL
-
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp)) {
-            Row(Modifier.fillMaxWidth()) {
-                Text("İSTATİSTİK", Modifier.weight(1.5f), fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.labelSmall)
-                Text("EV SAHİBİ", Modifier.weight(1f), fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary)
-                Text("DEPLASMAN", Modifier.weight(1f), fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary)
-            }
-            HorizontalDivider()
-            var visibleRows = 0
-            rows.forEach { (label, key) ->
-                val home = stats.opt(key + "Home")
-                val away = stats.opt(key + "Away")
-                val total = stats.opt(key)
-                val hasHome = hasValue(home)
-                val hasAway = hasValue(away)
-                val hasTotal = hasValue(total)
-                if (hasHome || hasAway || hasTotal) {
-                    visibleRows++
-                    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
-                        Text(label, Modifier.weight(1.5f),
-                            style = MaterialTheme.typography.bodySmall)
-                        Text(if (hasHome) home.toString() else "—",
-                            Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                        Text(if (hasAway) away.toString() else "—",
-                            Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+    fun valid(v: Any?) = v != null && v != JSONObject.NULL && v.toString().isNotBlank()
+    @Composable
+    fun teamPanel(title: String, keySuffix: String, tint: Color) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.09f))
+        ) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text(title, color = tint, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                rows.forEach { (label, key) ->
+                    val value = stats.opt(key + keySuffix)
+                    if (valid(value)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(label, style = MaterialTheme.typography.labelSmall)
+                                Text(value.toString(), color = tint, fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                            val number = value.toString().replace("%", "").replace(",", ".")
+                                .toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                            val max = when (key) {
+                                "possession" -> 100.0
+                                "shots", "shotsOnTarget", "corners", "yellowCards", "redCards", "fouls", "saves" -> 25.0
+                                "xg" -> 5.0
+                                else -> maxOf(number, 1.0)
+                            }
+                            LinearProgressIndicator(
+                                progress = { (number / max).coerceIn(0.0, 1.0).toFloat() },
+                                modifier = Modifier.fillMaxWidth().height(5.dp),
+                                color = tint,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        }
                     }
-                    if ((!hasHome || !hasAway) && hasTotal) {
-                        Text("Maç toplamı: $total",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    HorizontalDivider()
                 }
             }
-            if (visibleRows == 0) {
-                Text("Bu maç için henüz istatistik verisi gelmedi.")
-            }
         }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top) {
+        Box(Modifier.weight(1f)) { teamPanel(match.home, "Home", Color(0xFF16A34A)) }
+        Box(Modifier.weight(1f)) { teamPanel(match.away, "Away", Color(0xFF2563EB)) }
+    }
+    val hasHome = rows.any { valid(stats.opt(it.second + "Home")) }
+    val hasAway = rows.any { valid(stats.opt(it.second + "Away")) }
+    if (!hasHome && !hasAway) {
+        Text("Sağlayıcı ev/deplasman ayrıntısını sunmadığı için karşılaştırmalı değerler henüz yok.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -1748,6 +1734,185 @@ private fun MatchContextDetailsCard(match: MatchItem, details: JSONObject?) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+@Composable
+private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
+    val events = details?.optJSONArray("events")
+    fun eventSide(item: JSONObject): String {
+        val team = item.optJSONObject("team")
+        val side = item.stringAny("side", "teamSide", "team_side", "participant")
+        if (side.equals("home", true) || side.equals("1", true)) return "home"
+        if (side.equals("away", true) || side.equals("2", true)) return "away"
+        val teamName = team?.stringAny("name") ?: item.stringAny("teamName", "team_name")
+        return when {
+            teamName.equals(match.home, true) -> "home"
+            teamName.equals(match.away, true) -> "away"
+            else -> ""
+        }
+    }
+    @Composable
+    fun sidePanel(team: String, side: String, tint: Color) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.08f))) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(team, color = tint, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                var count = 0
+                if (events != null) {
+                    for (i in 0 until events.length()) {
+                        val item = events.optJSONObject(i) ?: continue
+                        if (eventSide(item) != side) continue
+                        count++
+                        val minute = item.stringAny("minute", "time", "elapsed", "elapsed_time")
+                        val player = item.optJSONObject("player")?.stringAny("name")
+                            ?: item.stringAny("playerName", "player_name", "player", "name")
+                        val assist = item.optJSONObject("assist")?.stringAny("name")
+                            ?: item.stringAny("assistName", "assist_name")
+                        val type = item.stringAny("type", "kind", "incident", "detail").lowercase(Locale.ROOT)
+                        val symbol = when {
+                            type.contains("goal") || type.contains("gol") -> "⚽"
+                            type.contains("red") || type.contains("kırmızı") -> "🟥"
+                            type.contains("yellow") || type.contains("sarı") -> "🟨"
+                            type.contains("sub") || type.contains("change") || type.contains("değiş") -> "🔁"
+                            else -> "•"
+                        }
+                        Text(buildString {
+                            append(symbol).append(" ").append(minute.ifBlank { "—" }).append("'")
+                            if (player.isNotBlank()) append("  ").append(player)
+                            if (assist.isNotBlank() && (type.contains("goal") || type.contains("gol"))) append(" (").append(assist).append(")")
+                            if (type.isNotBlank()) append("\n").append(type.replaceFirstChar { it.uppercase() })
+                        }, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (count == 0) Text("Bu takım için olay verisi henüz yok.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("MAÇ OLAYLARI", fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+            Box(Modifier.weight(1f)) { sidePanel(match.home, "home", Color(0xFF16A34A)) }
+            Box(Modifier.weight(1f)) { sidePanel(match.away, "away", Color(0xFF2563EB)) }
+        }
+    }
+}
+
+@Composable
+private fun MatchStandingsModule(match: MatchItem, details: JSONObject?) {
+    val rows = details?.optJSONObject("standings")?.optJSONArray("standings")
+        ?: details?.optJSONObject("standings")?.optJSONArray("table")
+        ?: details?.optJSONArray("standings")
+        ?: details?.optJSONObject("standings")?.optJSONArray("rows")
+    val ids = details?.optJSONObject("providerTeamIds")?.optJSONObject("goal")
+    fun norm(s: String) = s.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
+    fun find(name: String, id: String): JSONObject? {
+        if (rows == null) return null
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val team = row.optJSONObject("team")
+            val rowId = team?.stringAny("id") ?: row.stringAny("team_id", "teamId")
+            val rowName = team?.stringAny("name") ?: row.stringAny("teamName", "team_name", "name")
+            if ((id.isNotBlank() && rowId == id) || norm(rowName) == norm(name)) return row
+        }
+        return null
+    }
+    @Composable
+    fun team(name: String, row: JSONObject?, tint: Color) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.08f))) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(name, color = tint, fontWeight = FontWeight.Bold)
+                if (row == null) Text("Puan durumu verisi bulunamadı.", style = MaterialTheme.typography.bodySmall)
+                else {
+                    Text("Sıra: " + row.stringAny("overallLeaguePosition", "position", "rank").ifBlank { "—" })
+                    Text("Puan: " + row.stringAny("overallLeaguePTS", "points", "pts").ifBlank { "—" })
+                    Text("Oynanan: " + row.stringAny("overallLeaguePlayed", "played", "matches").ifBlank { "—" })
+                }
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("LİG PUAN DURUMU", fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) { team(match.home, find(match.home, ids?.stringAny("home").orEmpty()), Color(0xFF16A34A)) }
+            Box(Modifier.weight(1f)) { team(match.away, find(match.away, ids?.stringAny("away").orEmpty()), Color(0xFF2563EB)) }
+        }
+    }
+}
+
+@Composable
+private fun MatchSquadsModule(match: MatchItem, details: JSONObject?) {
+    val lineups = details?.optJSONObject("lineups")
+    val home = lineups?.optJSONObject("home") ?: lineups?.optJSONObject("homeTeam")
+    val away = lineups?.optJSONObject("away") ?: lineups?.optJSONObject("awayTeam")
+    fun squad(side: JSONObject?): JSONArray? = side?.optJSONArray("starters")
+        ?: side?.optJSONArray("startingXI") ?: side?.optJSONArray("starting_xi")
+        ?: side?.optJSONArray("players")
+    @Composable
+    fun team(name: String, data: JSONObject?, tint: Color) {
+        val players = squad(data)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.07f))) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(name, color = tint, fontWeight = FontWeight.Bold)
+                Text("İlk 11 / açıklanan futbolcular", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
+                if (players == null || players.length() == 0) Text("Kadro henüz yayımlanmadı.", style = MaterialTheme.typography.bodySmall)
+                else for (i in 0 until players.length()) {
+                    val p = players.optJSONObject(i) ?: continue
+                    val player = p.optJSONObject("player") ?: p
+                    val number = p.stringAny("shirt_number", "shirtNumber", "number")
+                    val nameText = player.stringAny("name", "playerName").ifBlank { "Futbolcu" }
+                    Text((if (number.isNotBlank()) "$number • " else "") + nameText, style = MaterialTheme.typography.bodySmall)
+                }
+                val bench = data?.optJSONArray("substitutes") ?: data?.optJSONArray("bench")
+                if (bench != null && bench.length() > 0) {
+                    HorizontalDivider()
+                    Text("Yedekler", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
+                    for (i in 0 until bench.length()) {
+                        val p = bench.optJSONObject(i) ?: continue
+                        val player = p.optJSONObject("player") ?: p
+                        Text(player.stringAny("name", "playerName").ifBlank { "Futbolcu" }, style = MaterialTheme.typography.bodySmall)
+                    }
+                } else Text("Yedek kadro sağlayıcıdan gelmedi.", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("TAKIM KADROLARI", fontWeight = FontWeight.Bold)
+        team(match.home, home, Color(0xFF16A34A))
+        team(match.away, away, Color(0xFF2563EB))
+    }
+}
+
+@Composable
+private fun MatchRecentMatchesModule(match: MatchItem, details: JSONObject?) {
+    val form = details?.optJSONObject("form")
+    @Composable
+    fun team(name: String, color: Color, keys: List<String>) {
+        val row = form?.optJSONArray("standings")?.let { arr ->
+            (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                .firstOrNull { (it.optJSONObject("team")?.stringAny("name") ?: it.stringAny("teamName", "team_name", "name")).equals(name, true) }
+        } ?: form?.optJSONArray("rows")?.let { arr ->
+            (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                .firstOrNull { (it.optJSONObject("team")?.stringAny("name") ?: it.stringAny("teamName", "team_name", "name")).equals(name, true) }
+        }
+        val raw = row?.let { r -> keys.firstNotNullOfOrNull { k -> r.opt(k)?.takeIf { it != JSONObject.NULL } } }
+        val text = when (raw) {
+            is JSONArray -> (0 until raw.length()).joinToString("  ") { raw.optString(it) }
+            is JSONObject -> raw.stringAny("form", "guide", "results")
+            else -> raw?.toString().orEmpty()
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.08f))) {
+            Column(Modifier.padding(12.dp)) {
+                Text(name, color = color, fontWeight = FontWeight.Bold)
+                Text(if (text.isNotBlank()) "Son maç formu: $text" else "Son 5 maçın skor ve rakip bilgileri sağlayıcıdan gelmedi.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("SON 5 KARŞILAŞMA", fontWeight = FontWeight.Bold)
+        team(match.home, Color(0xFF16A34A), listOf("formGuide", "form", "recentForm", "recent_form"))
+        team(match.away, Color(0xFF2563EB), listOf("formGuide", "form", "recentForm", "recent_form"))
     }
 }
 
