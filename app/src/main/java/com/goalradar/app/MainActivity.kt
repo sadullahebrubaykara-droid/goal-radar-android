@@ -596,6 +596,9 @@ private fun MatchDetailScreen(
         Text("Maçın kalanında gol", fontWeight = FontWeight.Bold)
         PredictionCard(remaining)
 
+        Text("Maç öncesi geçmiş analiz", fontWeight = FontWeight.Bold)
+        PreMatchDataCard(analysis?.optJSONObject("preMatchAnalysis"))
+
         Text("Maç istatistikleri", fontWeight = FontWeight.Bold)
         StatisticsDataCard(analysis)
 
@@ -674,6 +677,43 @@ private fun PredictionCard(data: JSONObject?) {
             }
             Text(
                 "Güncelleme: ${data.stringAny("updatedAt", "calculatedAt")}",
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreMatchDataCard(data: JSONObject?) {
+    if (data == null) {
+        Text("Geçmiş karşılaşma analizi hazırlanıyor.")
+        return
+    }
+
+    if (!data.optBoolean("available", false)) {
+        Text(data.stringAny("reason").ifBlank {
+            "Bu eşleşme için yeterli geçmiş karşılaşma verisi yok."
+        })
+        return
+    }
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("İncelenen maç: ${data.optInt("sampleSize")}")
+            Text(
+                "Galibiyet / beraberlik / mağlubiyet: " +
+                    "${data.optInt("homeWins")} / ${data.optInt("draws")} / " +
+                    "${data.optInt("awayWins")}"
+            )
+            Text("Ortalama toplam gol: ${data.optDouble("averageGoals", 0.0)}")
+            Text("1,5 üst görülen maç: %${data.optDouble("over15Percent", 0.0).toInt()}")
+            Text("2,5 üst görülen maç: %${data.optDouble("over25Percent", 0.0).toInt()}")
+            Text("Karşılıklı gol görülen maç: %${data.optDouble("bothTeamsScoredPercent", 0.0).toInt()}")
+            Text(
+                "Bu bölüm geçmiş eşleşmelerin özetidir; kesin sonuç veya kalibre edilmiş tahmin değildir.",
                 style = MaterialTheme.typography.labelSmall
             )
         }
