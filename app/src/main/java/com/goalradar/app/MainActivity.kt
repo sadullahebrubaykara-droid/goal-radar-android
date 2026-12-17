@@ -501,6 +501,7 @@ fun GoalPusulaApp(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .imePadding()
             ) {
                 when (page) {
                     Page.MATCHES -> MatchListScreen(
@@ -958,7 +959,7 @@ private fun StatisticsScreen(
     val rate = StatisticsService.percentage(correct, resolved)
 
     Column(
-        Modifier.fillMaxSize().padding(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Tahmin başarı oranı", style = MaterialTheme.typography.titleLarge)
@@ -1281,7 +1282,7 @@ private fun ProfileScreen(
     onSignOut: () -> Unit
 ) {
     Column(
-        Modifier.fillMaxSize().padding(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Profil", style = MaterialTheme.typography.titleLarge)
@@ -1315,7 +1316,7 @@ private fun ProfileScreen(
 @Composable
 private fun PremiumScreen(onBack: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Premium üyelik", style = MaterialTheme.typography.titleLarge)
