@@ -706,7 +706,8 @@ fun GoalPusulaApp(
                                 match = match,
                                 analysis = analysis,
                                 onBack = { page = Page.MATCHES },
-                                onRefresh = { loadAnalysis(match) }
+                                onRefresh = { loadAnalysis(match) },
+                                onAi = { page = Page.AI }
                             )
                         }
                     }
@@ -718,7 +719,7 @@ fun GoalPusulaApp(
 
                     Page.HISTORY -> HistoryScreen(history)
 
-                    Page.AI -> AiScreen()
+                    Page.AI -> AiScreen(selectedMatch)
 
                     Page.HELP -> HelpScreen(
                         initialName = name,
@@ -1090,7 +1091,8 @@ private fun MatchDetailScreen(
     match: MatchItem,
     analysis: JSONObject?,
     onBack: () -> Unit,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onAi: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize()
@@ -1160,6 +1162,10 @@ private fun MatchDetailScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+
+        OutlinedButton(onClick = onAi, modifier = Modifier.fillMaxWidth()) {
+            Text("Bu maçı yapay zekâya analiz ettir")
         }
 
         Text("MAÇA AİT İSTATİSTİKLER", fontWeight = FontWeight.Bold)
@@ -1590,7 +1596,7 @@ private fun HistoryScreen(history: JSONObject?) {
 }
 
 @Composable
-private fun AiScreen() {
+private fun AiScreen(match: MatchItem? = null) {
     val messages = remember { mutableStateListOf<Pair<String, String>>() }
     var message by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
@@ -1614,6 +1620,13 @@ private fun AiScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Yapay zekâ asistanı", style = MaterialTheme.typography.titleLarge)
+        if (match != null) {
+            Text(
+                "Seçili maç: ${match.home} - ${match.away}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
         Text(
             serviceStatus,
             color = if (serviceStatus.contains("hazır")) Color(0xFF19D98B)
@@ -1677,6 +1690,7 @@ private fun AiScreen() {
                         JSONObject()
                             .put("message", question)
                             .put("history", history)
+                            .put("matchId", match?.id)
                     ) { response ->
                         sending = false
                         if (messages.lastOrNull()?.second == "Yanıt hazırlanıyor...") {
