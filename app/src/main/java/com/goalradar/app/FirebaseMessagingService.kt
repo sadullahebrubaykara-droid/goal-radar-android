@@ -22,7 +22,9 @@ class FirebaseMessagingService : FirebaseMessagingService() {
             .putString(TOKEN_KEY, token)
             .apply()
 
-        FcmTokenRegistrar.register(token)
+        val enabled = getSharedPreferences("goal_pusula_settings", MODE_PRIVATE)
+            .getBoolean("notifications_enabled", true)
+        FcmTokenRegistrar.register(token, enabled)
         Log.d(TAG, "Yeni Firebase cihaz token'ı kaydedildi.")
     }
 
@@ -76,15 +78,20 @@ object FcmTokenRegistrar {
     private const val SERVER_URL =
         "https://goal-radar-backend-ont2.onrender.com"
 
-    fun fetchAndRegister() {
+    fun fetchAndRegister(context: android.content.Context) {
+        val enabled = context.getSharedPreferences(
+            "goal_pusula_settings",
+            android.content.Context.MODE_PRIVATE
+        ).getBoolean("notifications_enabled", true)
+
         FirebaseMessaging.getInstance().token
-            .addOnSuccessListener { token -> register(token) }
+            .addOnSuccessListener { token -> register(token, enabled) }
             .addOnFailureListener { error ->
                 Log.w("GolPusulaFCM", "Firebase cihaz tokenı alınamadı.", error)
             }
     }
 
-    fun register(token: String) {
+    fun register(token: String, enabled: Boolean = true) {
         if (token.isBlank()) return
         Thread {
             var connection: java.net.HttpURLConnection? = null
@@ -99,7 +106,10 @@ object FcmTokenRegistrar {
                     setRequestProperty("Content-Type", "application/json")
                     setRequestProperty("Accept", "application/json")
                 }
-                val payload = org.json.JSONObject().put("token", token).toString()
+                val payload = org.json.JSONObject()
+                    .put("token", token)
+                    .put("enabled", enabled)
+                    .toString()
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 if (code in 200..299) {
