@@ -1006,9 +1006,6 @@ private fun MatchDetailScreen(
     onBack: () -> Unit,
     onRefresh: () -> Unit
 ) {
-    val remaining = analysis?.optJSONObject("remainingMatch")
-        ?: analysis?.optJSONObject("remainingMatchPrediction")
-
     Column(
         Modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
@@ -1043,8 +1040,8 @@ private fun MatchDetailScreen(
             }
         }
 
-        Text("CANLI GOL OLUR / OLMAZ", fontWeight = FontWeight.Bold)
-        PredictionCard(remaining)
+        HalfPredictionTable("İLK 45 DAKİKA", analysis?.optJSONObject("firstHalf"))
+        HalfPredictionTable("İKİNCİ 45 DAKİKA", analysis?.optJSONObject("secondHalf"))
 
         Text("MAÇ İSTATİSTİKLERİ", fontWeight = FontWeight.Bold)
         StatisticsDataCard(analysis)
@@ -1065,6 +1062,42 @@ private fun MatchDetailScreen(
                 "Kesin sonuç garantisi vermez.",
             style = MaterialTheme.typography.bodySmall
         )
+    }
+}
+
+@Composable
+private fun HalfPredictionTable(title: String, data: JSONObject?) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PredictionMarketLine("Herhangi bir takım gol atar", data?.optJSONObject("total"))
+                HorizontalDivider()
+                PredictionMarketLine("Ev sahibi gol atar", data?.optJSONObject("home"))
+                HorizontalDivider()
+                PredictionMarketLine("Deplasman gol atar", data?.optJSONObject("away"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PredictionMarketLine(label: String, data: JSONObject?) {
+    val available = data?.optBoolean("available", false) == true
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(label, fontWeight = FontWeight.SemiBold)
+        if (!available) {
+            Text(data?.stringAny("reason") ?: "Bu yarı için veri bekleniyor.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            val yes = data.optDouble("olur", 0.0)
+            val no = data.optDouble("olmaz", 100.0)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("OLUR %${yes.toInt()}", color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)
+                Text("OLMAZ %${no.toInt()}", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 
@@ -1316,12 +1349,15 @@ private fun StatisticsScreen(
 
 @Composable
 private fun HistoryScreen(history: JSONObject?) {
-    val array = history?.optJSONArray("history")
+    val array = history?.optJSONArray("matches")
         ?: history?.optJSONArray("predictions")
+        ?: history?.optJSONArray("history")
         ?: JSONArray()
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Tahmin geçmişi", style = MaterialTheme.typography.titleLarge)
+        Text("Her maç tek kartta; ilk ve ikinci yarı pazarları birlikte gösterilir.",
+            style = MaterialTheme.typography.bodySmall)
         if (array.length() == 0) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 EmptyScreen("Henüz kayıtlı tahmin geçmişi bulunmuyor.")
@@ -1329,44 +1365,64 @@ private fun HistoryScreen(history: JSONObject?) {
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(array.length()) { index ->
-                    val item = array.optJSONObject(index)
-                    if (item != null) {
-                        Card(
-                            Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                        ) {
-                            Column(Modifier.padding(12.dp)) {
+                    val match = array.optJSONObject(index)
+                    if (match != null) {
+                        val predictions = match.optJSONArray("predictions") ?: JSONArray()
+                        val resolved = (0 until predictions.length()).mapNotNull {
+                            predictions.optJSONObject(it)
+                        }.filter { !it.isNull("outcome") }
+                        val allResolved = predictions.length() > 0 && resolved.size == predictions.length()
+                        val allCorrect = allResolved && resolved.all {
+                            (it.optDouble("probability", 0.0) >= 50.0) == it.optBoolean("outcome")
+                        }
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(match.stringAny("home", "homeTeam") + " - " +
+                                    match.stringAny("away", "awayTeam"), fontWeight = FontWeight.Bold)
+                                Text(match.stringAny("league"), style = MaterialTheme.typography.labelSmall)
                                 Text(
-                                    item.stringAny("home", "homeTeam") + " - " +
-                                        item.stringAny("away", "awayTeam"),
-                                    fontWeight = FontWeight.Bold
+                                    when {
+                                        !allResolved -> "Maç sonucu: Tahminler bekliyor"
+                                        allCorrect -> "Maç sonucu: Tüm tahminler doğru"
+                                        else -> "Maç sonucu: Bazı tahminler tutmadı"
+                                    },
+                                    color = when {
+                                        !allResolved -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        allCorrect -> Color(0xFF22C55E)
+                                        else -> Color(0xFFEF4444)
+                                    },
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                                val predictionType = when (item.stringAny("predictionType")) {
-                                    "first_half" -> "İlk yarı"
-                                    "second_half" -> "İkinci yarı"
-                                    "remaining_match" -> "Maçın kalanı"
-                                    else -> "Gol tahmini"
+                                for (pIndex in 0 until predictions.length()) {
+                                    val item = predictions.optJSONObject(pIndex) ?: continue
+                                    val market = when (item.stringAny("predictionType")) {
+                                        "first_half_total" -> "İlk yarı • Gol olur"
+                                        "first_half_home" -> "İlk yarı • Ev sahibi gol atar"
+                                        "first_half_away" -> "İlk yarı • Deplasman gol atar"
+                                        "second_half_total" -> "İkinci yarı • Gol olur"
+                                        "second_half_home" -> "İkinci yarı • Ev sahibi gol atar"
+                                        "second_half_away" -> "İkinci yarı • Deplasman gol atar"
+                                        else -> item.stringAny("predictionType")
+                                    }
+                                    val happened = item.optBoolean("outcome")
+                                    val correct = !item.isNull("outcome") &&
+                                        ((item.optDouble("probability", 0.0) >= 50.0) == happened)
+                                    val result = if (item.isNull("outcome")) "Bekliyor"
+                                        else if (correct) "Doğru" else "Yanlış"
+                                    Text(
+                                        "$market • OLUR %${item.optDouble("probability", 0.0).toInt()} • $result",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = when (result) {
+                                            "Doğru" -> Color(0xFF22C55E)
+                                            "Yanlış" -> Color(0xFFEF4444)
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
                                 }
-                                val outcome = if (item.isNull("outcome")) {
-                                    "Bekliyor"
-                                } else if (item.optBoolean("outcome")) {
-                                    "Gol oldu"
-                                } else {
-                                    "Gol olmadı"
-                                }
-                                Text(
-                                    "$predictionType • ${item.stringAny("minute")}’ • " +
-                                        item.stringAny("score")
-                                )
-                                Text(
-                                    "Gol olur: %${item.optDouble("probability", 0.0).toInt()} • $outcome"
-                                )
-                                Text(
-                                    item.stringAny("createdAt"),
-                                    style = MaterialTheme.typography.labelSmall
-                                )
+                                Text(match.stringAny("createdAt"), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
