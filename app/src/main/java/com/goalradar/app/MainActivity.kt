@@ -1898,7 +1898,7 @@ private fun AiScreen(match: MatchItem? = null) {
         }
         Text(
             serviceStatus,
-            color = if (serviceStatus.contains("hazır")) Color(0xFF19D98B)
+            color = if (serviceStatus.contains("hazır") || serviceStatus.contains("aktif")) Color(0xFF19D98B)
                 else MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.labelMedium
         )
