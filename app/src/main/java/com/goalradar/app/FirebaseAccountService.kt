@@ -41,8 +41,11 @@ object FirebaseAccountService {
             code == "ERROR_USER_NOT_FOUND" || code == "ERROR_WRONG_PASSWORD" ||
                 code == "ERROR_INVALID_CREDENTIAL" ->
                 "E-posta veya şifre hatalı."
+            detail.contains("configuration_not_found") ||
+                detail.contains("configuration not found") ->
+                "Firebase projesinde e-posta/şifre sağlayıcısı uygulamaya doğru bağlanamıyor (CONFIGURATION_NOT_FOUND). Proje kimliğini ve Android uygulama kaydını kontrol et."
             detail.contains("internal error") ->
-                "Firebase kimlik doğrulama yapılandırması tamamlanmamış olabilir. Firebase Console'da Email/Password girişini etkinleştir ve tekrar dene."
+                "Firebase kayıt sırasında iç hata verdi (kod: ${code.ifBlank { "INTERNAL_ERROR" }}). Ayrıntı: ${error?.message?.take(180) ?: "bilinmiyor"}. Firebase proje yapılandırması kontrol edilmeli."
             !code.isBlank() ->
                 "$action başarısız oldu (Firebase: $code)."
             else ->
