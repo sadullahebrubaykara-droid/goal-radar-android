@@ -905,20 +905,20 @@ private fun MatchListScreen(
     val visible = matches.filter { match ->
         when (filter) {
             "Canlı" -> match.live || isLiveStatus(match.status)
-            "Yaklaşan" -> isUpcomingMatch(match)
-            else -> !isFinishedStatus(match.status)
+            else -> isUpcomingMatch(match)
         }
     }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("Bülten", "Canlı", "Yaklaşan").forEach {
+            listOf("Bülten", "Canlı").forEach {
                 FilterChip(
                     selected = filter == it,
                     onClick = { filter = it },
+                    modifier = Modifier.weight(1f),
                     label = { Text(it) }
                 )
             }
