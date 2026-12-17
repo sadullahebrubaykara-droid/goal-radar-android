@@ -755,7 +755,8 @@ fun GoalPusulaApp(
                                     loadAnalysis(match)
                                     loadMatchDetails(match)
                                 },
-                                onAi = { navigateTo(Page.AI) }
+                                onAi = { navigateTo(Page.AI) },
+                                onPremiumRequired = { navigateTo(Page.PREMIUM) }
                             )
                         }
                     }
@@ -1207,7 +1208,8 @@ private fun MatchDetailScreen(
     details: JSONObject?,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onAi: () -> Unit
+    onAi: () -> Unit,
+    onPremiumRequired: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize()
@@ -1250,7 +1252,7 @@ private fun MatchDetailScreen(
         MatchContextDetailsCard(match, details)
         HorizontalDivider()
         Text("CANLI MAÇ SOHBETİ", fontWeight = FontWeight.Bold)
-        MatchChatScreen(match)
+        MatchChatScreen(match, onPremiumRequired)
 
         if (analysis == null) {
             Text("Analiz yükleniyor veya sunucuda henüz analiz bulunmuyor.")
