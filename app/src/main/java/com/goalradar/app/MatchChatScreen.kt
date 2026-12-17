@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.google.firebase.auth.FirebaseAuth
@@ -27,7 +28,9 @@ private data class MatchChatMessage(
 )
 
 @Composable
-fun MatchChatScreen(match: MatchItem) {
+fun MatchChatScreen(match: MatchItem, onPremiumRequired: () -> Unit = {}) {
+    val context = LocalContext.current
+    val premium = MembershipService.isPremium(context)
     val user = FirebaseAuth.getInstance().currentUser
     val db = remember { FirebaseFirestore.getInstance() }
     val messages = remember(match.id) { mutableStateListOf<MatchChatMessage>() }
@@ -126,7 +129,10 @@ fun MatchChatScreen(match: MatchItem) {
                     enabled = draft.isNotBlank() && !sending,
                     onClick = {
                         val text = draft.trim()
-                        if (text.isNotEmpty()) {
+                        if (text.isNotEmpty() && !premium) {
+                            status = "Mesaj göndermek için Premium üyelik gerekiyor."
+                            onPremiumRequired()
+                        } else if (text.isNotEmpty()) {
                             sending = true
                             status = ""
                             val payload = hashMapOf(
