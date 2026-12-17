@@ -691,9 +691,18 @@ private fun StatisticsScreen(
     history: JSONObject?,
     onRefresh: () -> Unit
 ) {
-    val total = history?.optInt("total", 0) ?: 0
-    val correct = history?.optInt("correct", 0) ?: 0
-    val rate = StatisticsService.percentage(correct, total)
+    val predictions = history?.optJSONArray("predictions") ?: JSONArray()
+    val total = history?.optInt("total", predictions.length()) ?: predictions.length()
+    val resolved = (0 until predictions.length()).count { index ->
+        val item = predictions.optJSONObject(index)
+        item != null && item.has("outcome") && !item.isNull("outcome")
+    }
+    val correct = (0 until predictions.length()).count { index ->
+        val item = predictions.optJSONObject(index)
+        item != null && item.has("outcome") &&
+            !item.isNull("outcome") && item.optBoolean("outcome")
+    }
+    val rate = StatisticsService.percentage(correct, resolved)
 
     Column(
         Modifier.fillMaxSize().padding(16.dp),
@@ -702,11 +711,19 @@ private fun StatisticsScreen(
         Text("Tahmin başarı oranı", style = MaterialTheme.typography.titleLarge)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp)) {
-                Text("$rate%", style = MaterialTheme.typography.displayMedium)
-                Text("Doğru tahmin: $correct")
-                Text("Toplam sonuç: $total")
+                if (resolved > 0) {
+                    Text("$rate%", style = MaterialTheme.typography.displayMedium)
+                    Text("Doğru tahmin: $correct")
+                    Text("Sonuçlanmış tahmin: $resolved")
+                } else {
+                    Text(
+                        "Henüz sonuçlanmış tahmin yok.",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                Text("Kaydedilmiş tahmin: $total")
                 Text(
-                    "Başarı oranı yalnızca sunucudan gelen sonuçlarla hesaplanır."
+                    "Başarı oranı yalnızca sonucu belli olan tahminlerden hesaplanır."
                 )
             }
         }
