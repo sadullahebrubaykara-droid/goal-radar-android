@@ -229,6 +229,37 @@ private fun JSONObject.matchArray(): JSONArray {
     return JSONArray()
 }
 
+private fun normalizedStatus(value: String): String =
+    value.trim().lowercase(Locale.ROOT)
+        .replace('-', '_')
+        .replace(' ', '_')
+
+private fun isFinishedStatus(value: String): Boolean =
+    normalizedStatus(value) in setOf(
+        "ft", "full_time", "finished", "ended", "aet",
+        "after_extra_time", "pen", "after_penalties",
+        "cancelled", "canceled", "canc", "abandoned", "abd",
+        "walkover", "wo"
+    )
+
+private fun isLiveStatus(value: String): Boolean {
+    val status = normalizedStatus(value)
+    return status in setOf(
+        "live", "started", "in_play", "inplay", "in_progress",
+        "1h", "2h", "first_half", "second_half", "firsthalf",
+        "secondhalf", "halftime", "half_time", "ht", "break",
+        "et", "extra_time", "extra_time_first_half",
+        "extra_time_second_half", "penalties", "penalty_shootout",
+        "penalty"
+    ) || status.contains("live") || status.contains("in_play")
+}
+
+private fun isScheduledStatus(value: String): Boolean =
+    normalizedStatus(value) in setOf(
+        "ns", "not_started", "scheduled", "fixture",
+        "tbd", "to_be_determined", "upcoming"
+    )
+
 private fun parseMatches(json: JSONObject?): List<MatchItem> {
     if (json == null) return emptyList()
     val array = json.matchArray()
@@ -266,12 +297,12 @@ private fun parseMatches(json: JSONObject?): List<MatchItem> {
                 awayScore = awayScore,
                 status = item.stringAny("status", "state"),
                 minute = item.stringAny("minute", "elapsed", "time"),
-                live = item.optBoolean("live", false),
+                live = item.optBoolean("live", false) || isLiveStatus(item.stringAny("status", "state")),
                 kickoff = item.stringAny("kickoff", "time_utc", "start_time")
             )
         )
     }
-    return output
+    return output.filterNot { isFinishedStatus(it.status) }
 }
 
 private fun formatKickoff(value: String): String {
@@ -293,13 +324,12 @@ private fun formatKickoff(value: String): String {
 }
 
 private fun matchTimeLabel(match: MatchItem): String {
-    val status = match.status.lowercase().replace('-', '_').replace(' ', '_')
-    val live = match.live || status in listOf(
-        "live", "started", "in_play", "inplay", "in_progress",
-        "1h", "2h", "first_half", "second_half", "halftime", "half_time", "ht", "break"
-    )
-    if (live) return "CANLI • ${match.minute}"
-    if (status in listOf("not_started", "scheduled", "fixture")) {
+    if (isFinishedStatus(match.status)) return "BİTTİ"
+    if (match.live || isLiveStatus(match.status)) {
+        val minute = match.minute.takeIf { it.isNotBlank() } ?: "Canlı"
+        return "CANLI • $minute"
+    }
+    if (isScheduledStatus(match.status)) {
         val time = formatKickoff(match.kickoff)
         return if (time.isBlank()) "Başlayacak" else "Başlayacak • $time"
     }
@@ -627,15 +657,11 @@ private fun MatchListScreen(
     onSelect: (MatchItem) -> Unit
 ) {
     var filter by remember { mutableStateOf("Tümü") }
-    val visible = matches.filter {
-        val s = it.status.lowercase().replace('-', '_').replace(' ', '_')
-        val finished = s in listOf("ft", "full_time", "finished", "ended", "after_extra_time", "aet", "cancelled", "canceled")
-        val live = it.live || s in listOf("live", "started", "in_play", "inplay", "in_progress", "1h", "2h", "first_half", "second_half", "firsthalf", "secondhalf", "halftime", "half_time", "ht", "break") ||
-            s.contains("live") || s.contains("in_play")
-        if (finished) false else when (filter) {
-            "Canlı" -> live
-            "Başlayacak" -> !live
-            else -> true
+    val visible = matches.filter { match ->
+        when (filter) {
+            "Canlı" -> match.live || isLiveStatus(match.status)
+            "Başlayacak" -> isScheduledStatus(match.status)
+            else -> !isFinishedStatus(match.status)
         }
     }
 
