@@ -1080,11 +1080,43 @@ private fun MatchDetailScreen(
             }
         }
 
-        Text("GOL TAHMİNLERİ", fontWeight = FontWeight.Bold)
-        HalfPredictionTable("İLK YARI", analysis?.optJSONObject("firstHalf"))
-        HalfPredictionTable("İKİNCİ YARI", analysis?.optJSONObject("secondHalf"))
+        val nestedAnalysis = analysis?.optJSONObject("analysis")
+        val backendHalf = nestedAnalysis?.optInt("currentHalf", -99) ?: -99
+        val normalizedMatchStatus = match.status.trim().lowercase(Locale.ROOT)
+            .replace('-', '_').replace(' ', '_')
+        val minuteNumber = Regex("\\d+").find(match.minute)?.value?.toIntOrNull() ?: 0
+        val activeHalf = when {
+            backendHalf == 1 || backendHalf == 2 -> backendHalf
+            normalizedMatchStatus in setOf("1h", "first_half", "firsthalf") -> 1
+            normalizedMatchStatus in setOf("2h", "second_half", "secondhalf") -> 2
+            normalizedMatchStatus in setOf("ht", "half_time", "halftime", "break") -> 0
+            match.live && minuteNumber >= 46 -> 2
+            match.live -> 1
+            else -> 0
+        }
 
-        Text("MAÇ İSTATİSTİKLERİ", fontWeight = FontWeight.Bold)
+        Text("GOL TAHMİNLERİ", fontWeight = FontWeight.Bold)
+        when (activeHalf) {
+            1 -> HalfPredictionTable(
+                "İLK YARI • 45 + UZATMALAR",
+                analysis?.optJSONObject("firstHalf")
+            )
+            2 -> HalfPredictionTable(
+                "İKİNCİ YARI • 90 + UZATMALAR",
+                analysis?.optJSONObject("secondHalf")
+            )
+            else -> Text(
+                if (match.live) {
+                    "İlk yarı tamamlandı. İkinci yarı başlayınca ikinci yarı tahminleri burada gösterilecek."
+                } else {
+                    "Maç başladığında yalnızca oynanan devrenin tahminleri gösterilecek."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Text("MAÇA AİT İSTATİSTİKLER", fontWeight = FontWeight.Bold)
         StatisticsDataCard(analysis)
 
         Text("MAÇA ÖZEL CANLI SOHBET", fontWeight = FontWeight.Bold)
