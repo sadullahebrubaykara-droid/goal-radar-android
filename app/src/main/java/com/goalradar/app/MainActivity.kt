@@ -429,31 +429,20 @@ private fun MatchListScreen(
 ) {
     var filter by remember { mutableStateOf("Tümü") }
     val visible = matches.filter {
-        when (filter) {
-            "Canlı" -> {
-                val s = it.status.lowercase()
-                s.contains("live") || s.contains("1h") ||
-                    s.contains("2h") || s.contains("half") ||
-                    it.minute.isNotBlank()
-            }
-            "Biten" -> {
-                val s = it.status.lowercase()
-                s.contains("ft") || s.contains("finished") ||
-                    s.contains("ended")
-            }
-            "Başlayacak" -> {
-                val s = it.status.lowercase()
-                !(s.contains("live") || s.contains("1h") ||
-                    s.contains("2h") || s.contains("half") ||
-                    s.contains("ft") || s.contains("finished"))
-            }
+        val s = it.status.lowercase().replace('-', '_').replace(' ', '_')
+        val finished = s in listOf("ft", "full_time", "finished", "ended", "after_extra_time", "aet", "cancelled", "canceled")
+        val live = s in listOf("live", "started", "in_play", "inplay", "in_progress", "1h", "2h", "first_half", "second_half", "firsthalf", "secondhalf", "halftime", "half_time", "ht", "break") ||
+            s.contains("live") || s.contains("in_play")
+        if (finished) false else when (filter) {
+            "Canlı" -> live
+            "Başlayacak" -> !live
             else -> true
         }
     }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Tümü", "Canlı", "Başlayacak", "Biten").forEach {
+            listOf("Tümü", "Canlı", "Başlayacak").forEach {
                 FilterChip(
                     selected = filter == it,
                     onClick = { filter = it },
@@ -699,8 +688,12 @@ private fun StatisticsScreen(
     }
     val correct = (0 until predictions.length()).count { index ->
         val item = predictions.optJSONObject(index)
-        item != null && item.has("outcome") &&
-            !item.isNull("outcome") && item.optBoolean("outcome")
+        if (item == null || !item.has("outcome") || item.isNull("outcome")) {
+            false
+        } else {
+            val predictedGoal = item.optDouble("probability", 0.0) >= 50.0
+            predictedGoal == item.optBoolean("outcome")
+        }
     }
     val rate = StatisticsService.percentage(correct, resolved)
 
@@ -713,7 +706,7 @@ private fun StatisticsScreen(
             Column(Modifier.padding(18.dp)) {
                 if (resolved > 0) {
                     Text("$rate%", style = MaterialTheme.typography.displayMedium)
-                    Text("Doğru tahmin: $correct")
+                    Text("Doğru tahmin (%50 eşiği): $correct")
                     Text("Sonuçlanmış tahmin: $resolved")
                 } else {
                     Text(
@@ -723,7 +716,7 @@ private fun StatisticsScreen(
                 }
                 Text("Kaydedilmiş tahmin: $total")
                 Text(
-                    "Başarı oranı yalnızca sonucu belli olan tahminlerden hesaplanır."
+                    "Doğruluk, tahmin olasılığının %50 eşiğine göre gerçek sonuçla karşılaştırılmasıyla hesaplanır."
                 )
             }
         }
