@@ -56,7 +56,7 @@ fun LiveChatLobbyScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(match.league, style = MaterialTheme.typography.labelSmall)
                                 Text("${match.home} - ${match.away}", style = MaterialTheme.typography.titleSmall)
-                                Text(matchTimeLabel(match), style = MaterialTheme.typography.bodySmall)
+                                Text(chatMatchTimeLabel(match), style = MaterialTheme.typography.bodySmall)
                             }
                             Text("Sohbete katıl  ›", color = MaterialTheme.colorScheme.primary)
                         }
@@ -191,5 +191,16 @@ fun MatchChatScreen(match: MatchItem) {
                 ) { Text(if (sending) "..." else "Gönder") }
             }
         }
+    }
+}
+
+private fun chatMatchTimeLabel(match: MatchItem): String {
+    val status = match.status.uppercase(Locale.ROOT)
+    return when {
+        match.live || status in setOf("LIVE", "1H", "2H", "HT", "ET", "P", "INPLAY") ->
+            "CANLI • ${match.minute.ifBlank { "Canlı" }}"
+        status in setOf("FT", "AET", "PEN", "FINISHED") -> "BİTTİ"
+        match.kickoff.isNotBlank() -> "Başlangıç: ${match.kickoff}"
+        else -> match.status.ifBlank { "Durum bekleniyor" }
     }
 }
