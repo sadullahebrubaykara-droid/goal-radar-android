@@ -450,7 +450,31 @@ fun GoalPusulaApp(
             } else {
                 // Gün filtresi boş dönerse tüm maç listesini dene.
                 Backend.get("/api/matches") { allMatches ->
-                    applyResponse(if (parseMatches(allMatches).isNotEmpty()) allMatches else today ?: allMatches)
+                    if (parseMatches(allMatches).isNotEmpty()) {
+                        applyResponse(allMatches)
+                    } else {
+                        // Boş listenin gerçek nedenini sağlık endpointinden al.
+                        Backend.get("/health") { health ->
+                            applyResponse(today ?: allMatches)
+                            if (parseMatches(today).isEmpty() && parseMatches(allMatches).isEmpty()) {
+                                val errors = health?.optJSONObject("errors")
+                                val fixtureError = errors?.optString("fixture").orEmpty()
+                                val apiError = errors?.optString("api").orEmpty()
+                                val detail = listOf(fixtureError, apiError)
+                                    .firstOrNull { it.isNotBlank() && it != "null" }
+                                error = when {
+                                    health == null ->
+                                        "Maç listesi boş. Sunucu sağlık bilgisi alınamadı."
+                                    detail != null ->
+                                        "Maç verisi alınamadı: $detail"
+                                    health.optBoolean("pitchapi_configured") == false ->
+                                        "Render ortamında PITCHAPI_KEY eksik."
+                                    else ->
+                                        "Sunucu çalışıyor ancak şu anda maç döndürmüyor. Biraz sonra tekrar dene."
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
