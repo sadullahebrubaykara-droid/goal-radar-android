@@ -550,7 +550,7 @@ fun GoalPusulaApp(
     }
     MaterialTheme(colorScheme = goalColors) {
       androidx.compose.runtime.CompositionLocalProvider(
-        LocalDensity provides LocalDensity.current.copy(fontScale = 0.90f)
+        LocalDensity provides androidx.compose.ui.unit.Density(LocalDensity.current.density, 0.90f)
       ) {
         Scaffold(
             topBar = {
