@@ -1372,11 +1372,14 @@ private fun HistoryScreen(history: JSONObject?) {
                     val match = array.optJSONObject(index)
                     if (match != null) {
                         val predictions = match.optJSONArray("predictions") ?: JSONArray()
-                        val resolved = (0 until predictions.length()).mapNotNull {
+                        val mainMarkets = (0 until predictions.length()).mapNotNull {
                             predictions.optJSONObject(it)
-                        }.filter { !it.isNull("outcome") }
-                        val allResolved = predictions.length() > 0 && resolved.size == predictions.length()
-                        val allCorrect = allResolved && resolved.all {
+                        }.filter {
+                            it.stringAny("predictionType") in listOf("first_half_total", "second_half_total")
+                        }
+                        val resolvedMain = mainMarkets.filter { !it.isNull("outcome") }
+                        val allResolved = mainMarkets.isNotEmpty() && resolvedMain.size == mainMarkets.size
+                        val allCorrect = allResolved && resolvedMain.all {
                             (it.optDouble("probability", 0.0) >= 50.0) == it.optBoolean("outcome")
                         }
                         Card(Modifier.fillMaxWidth()) {
@@ -1386,9 +1389,9 @@ private fun HistoryScreen(history: JSONObject?) {
                                 Text(match.stringAny("league"), style = MaterialTheme.typography.labelSmall)
                                 Text(
                                     when {
-                                        !allResolved -> "Maç sonucu: Tahminler bekliyor"
-                                        allCorrect -> "Maç sonucu: Tüm tahminler doğru"
-                                        else -> "Maç sonucu: Bazı tahminler tutmadı"
+                                        !allResolved -> "Maç sonucu: Ana gol tahmini bekliyor"
+                                        allCorrect -> "Maç sonucu: Ana gol tahmini doğru"
+                                        else -> "Maç sonucu: Ana gol tahmini tutmadı"
                                     },
                                     color = when {
                                         !allResolved -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -1751,11 +1754,11 @@ private fun SettingsScreen(
         if (showCalibrationDetails) {
             Backend.get("/api/calibration") { response ->
                 val calibration = response?.optJSONObject("calibration")
-                val count = calibration?.optInt("resolvedPredictions", 0) ?: 0
+                val count = calibration?.optInt("evaluatedMatches", 0) ?: 0
                 val accuracy = if (calibration?.isNull("measuredAccuracy") == false)
                     calibration.optDouble("measuredAccuracy").toString() + "%"
                 else "Henüz ölçülemiyor"
-                calibrationText = "Tamamlanan tahmin: $count • Ölçülen doğruluk: $accuracy"
+                calibrationText = "Tekil maç sayısı: $count • Ölçülen doğruluk: $accuracy"
             }
         }
     }
