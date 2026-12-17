@@ -6,7 +6,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -18,7 +17,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -72,7 +70,9 @@ class MainActivity : AppCompatActivity() {
         handleNotificationIntent(intent)
     }
 
-    private fun handleNotificationIntent(intent: android.content.Intent?) {
+    private fun handleNotificationIntent(
+        intent: android.content.Intent?
+    ) {
         val matchId = intent?.getStringExtra(
             NotificationService.EXTRA_MATCH_ID
         ) ?: return
@@ -109,6 +109,7 @@ class MainActivity : AppCompatActivity() {
         header.addView(pageTitle)
 
         val scroll = ScrollView(this)
+
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 8, 0, 20)
@@ -128,6 +129,7 @@ class MainActivity : AppCompatActivity() {
         navigation.addView(navButton("Profil") { showProfile() })
 
         root.addView(header)
+
         root.addView(
             scroll,
             LinearLayout.LayoutParams(
@@ -136,8 +138,8 @@ class MainActivity : AppCompatActivity() {
                 1f
             )
         )
-        root.addView(navigation)
 
+        root.addView(navigation)
         setContentView(root)
     }
 
@@ -206,7 +208,7 @@ class MainActivity : AppCompatActivity() {
         addSectionTitle("GOL PUSULA")
 
         addText(
-            "Tahminler bilgilendirme amaçlıdır. Kesin sonuç garantisi vermez.",
+            "Bu uygulamadaki analiz ve tahminler bilgilendirme amaçlıdır. Yatırım tavsiyesi değildir. Kesin sonuç garantisi vermez.",
             12f,
             muted
         )
@@ -216,14 +218,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         val upcomingMatches = matches.filter {
-            !it.isLive && !it.isFinished &&
+            !it.isLive &&
+                !it.isFinished &&
                 it.status != MatchStatus.CANCELLED &&
                 it.status != MatchStatus.POSTPONED
         }
 
         val finishedMatches = matches.filter {
-            it.isFinished ||
-                it.status == MatchStatus.FINISHED
+            it.isFinished || it.status == MatchStatus.FINISHED
         }
 
         if (loading && matches.isEmpty()) {
@@ -241,9 +243,7 @@ class MainActivity : AppCompatActivity() {
         if (liveMatches.isEmpty()) {
             addText("Şu anda canlı maç bulunmuyor.", 13f, muted)
         } else {
-            liveMatches.forEach { match ->
-                addMatchCard(match)
-            }
+            liveMatches.forEach { addMatchCard(it) }
         }
 
         addSectionTitle("BAŞLAYACAK MAÇLAR (${upcomingMatches.size})")
@@ -251,16 +251,12 @@ class MainActivity : AppCompatActivity() {
         if (upcomingMatches.isEmpty()) {
             addText("Başlayacak maç bulunamadı.", 13f, muted)
         } else {
-            upcomingMatches.forEach { match ->
-                addMatchCard(match)
-            }
+            upcomingMatches.forEach { addMatchCard(it) }
         }
 
         addSectionTitle("BİTEN MAÇLAR (${finishedMatches.size})")
 
-        finishedMatches.take(10).forEach { match ->
-            addMatchCard(match)
-        }
+        finishedMatches.take(10).forEach { addMatchCard(it) }
 
         addButton("↻ Maçları yenile") {
             loadMatches()
@@ -270,19 +266,16 @@ class MainActivity : AppCompatActivity() {
     private fun addMatchCard(match: Match) {
         val card = createCard()
 
-        val leagueName = buildString {
-            append(match.league.country)
-            if (match.league.country.isNotBlank()) append(" • ")
-            append(match.league.name)
+        val country = match.league.country.orEmpty()
+        val league = match.league.name.orEmpty()
+
+        val leagueName = if (country.isNotBlank()) {
+            "$country • $league"
+        } else {
+            league
         }
 
-        card.addView(
-            textView(
-                leagueName,
-                12f,
-                muted
-            )
-        )
+        card.addView(textView(leagueName, 12f, muted))
 
         val statusText = when {
             match.isLive -> {
@@ -335,11 +328,12 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        val detailButton = button("Maç detayını aç") {
-            openMatch(match.id)
-        }
+        card.addView(
+            button("Maç detayını aç") {
+                openMatch(match.id)
+            }
+        )
 
-        card.addView(detailButton)
         content.addView(card)
     }
 
@@ -349,9 +343,7 @@ class MainActivity : AppCompatActivity() {
         yes: Double?,
         no: Double?
     ) {
-        card.addView(
-            textView(title, 12f, white, true)
-        )
+        card.addView(textView(title, 12f, white, true))
 
         if (yes == null || no == null) {
             card.addView(
@@ -413,42 +405,43 @@ class MainActivity : AppCompatActivity() {
         if (match != null) {
             selectedMatch = match
             showMatchDetail(match)
-        } else {
-            currentPage = "detail"
-            pageTitle.text = "Maç detayı"
-            content.removeAllViews()
-            addText("Maç bilgileri yükleniyor...", 15f, muted)
+            return
+        }
 
-            activityScope.launch {
-                try {
-                    val result = repository.loadMatchDetail(matchId)
+        currentPage = "detail"
+        pageTitle.text = "Maç detayı"
+        content.removeAllViews()
+        addText("Maç bilgileri yükleniyor...", 15f, muted)
 
-                    if (result.success && result.data != null) {
-                        selectedMatch = result.data
-                        matches = matches.filterNot {
-                            it.id == matchId
-                        } + result.data
+        activityScope.launch {
+            try {
+                val result = repository.loadMatchDetail(matchId)
 
-                        showMatchDetail(result.data)
-                    } else {
-                        content.removeAllViews()
-                        addText(
-                            result.message ?: "Maç bulunamadı.",
-                            14f,
-                            red
-                        )
-                        addButton("Maçlara dön") {
-                            showMatches()
-                        }
-                    }
-                } catch (e: Exception) {
+                if (result.success && result.data != null) {
+                    selectedMatch = result.data
+
+                    matches = matches.filterNot {
+                        it.id == matchId
+                    } + result.data
+
+                    showMatchDetail(result.data)
+                } else {
                     content.removeAllViews()
                     addText(
-                        e.localizedMessage ?: "Maç alınamadı.",
+                        result.message ?: "Maç bulunamadı.",
                         14f,
                         red
                     )
+                    addButton("Maçlara dön") { showMatches() }
                 }
+            } catch (e: Exception) {
+                content.removeAllViews()
+                addText(
+                    e.localizedMessage ?: "Maç alınamadı.",
+                    14f,
+                    red
+                )
+                addButton("Maçlara dön") { showMatches() }
             }
         }
     }
@@ -459,7 +452,7 @@ class MainActivity : AppCompatActivity() {
         pageTitle.text = "Maç analizi"
         content.removeAllViews()
 
-        addSectionTitle(match.league.name)
+        addSectionTitle(match.league.name.orEmpty())
 
         addText(
             "${match.homeTeam.name}  ${match.score.home ?: "-"} : " +
@@ -574,11 +567,7 @@ class MainActivity : AppCompatActivity() {
         val left = home?.let { "$it$suffix" } ?: "-"
         val right = away?.let { "$it$suffix" } ?: "-"
 
-        addText(
-            "$label:  $left  -  $right",
-            13f,
-            white
-        )
+        addText("$label:  $left  -  $right", 13f, white)
     }
 
     private fun showStatistics() {
@@ -608,7 +597,7 @@ class MainActivity : AppCompatActivity() {
         addSectionTitle("TAHMİN GEÇMİŞİ")
 
         addText(
-            "Gerçekleşen tahminlerin başarı oranı, sunucuda doğrulanmış tahmin geçmişi ve maç sonuçlarıyla hesaplanmalıdır. Şu anda doğrulanmış geçmiş verisi bulunmadığı için başarı yüzdesi gösterilmiyor.",
+            "Doğrulanmış tahmin geçmişi bulunmadığı için başarı yüzdesi henüz gösterilmiyor.",
             13f,
             muted
         )
@@ -632,7 +621,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         addText(
-            "Yapay zekâ sohbeti ve destek talebi için sunucu bağlantısı henüz tamamlanmadı. Bu ekranda henüz gönderilmiş bir destek talebi veya aktif AI bağlantısı bulunmuyor.",
+            "Yapay zekâ sohbeti ve destek taleplerinin sunucu bağlantısı henüz tamamlanmadı.",
             13f,
             muted
         )
@@ -657,16 +646,12 @@ class MainActivity : AppCompatActivity() {
         )
 
         addText(
-            "Kayıt, giriş, profil düzenleme ve Premium üyelik işlemleri için sunucu kimlik doğrulama sistemi henüz tamamlanmadı.",
+            "Kayıt, giriş, profil düzenleme ve Premium üyelik işlemleri henüz sunucuya bağlanmadı.",
             13f,
             muted
         )
 
-        addText(
-            "Üyelik: Ücretsiz temel sürüm",
-            14f,
-            green
-        )
+        addText("Üyelik: Ücretsiz temel sürüm", 14f, green)
 
         addButton("Maçlara dön") {
             showMatches()
@@ -674,7 +659,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun formatKickoff(value: String?): String {
-        if (value.isNullOrBlank()) return "Başlama saati bekleniyor"
+        if (value.isNullOrBlank()) {
+            return "Başlama saati bekleniyor"
+        }
 
         return try {
             val parsed = try {
@@ -689,11 +676,14 @@ class MainActivity : AppCompatActivity() {
                 ).parse(value)
             }
 
-            if (parsed == null) value
-            else SimpleDateFormat(
-                "dd.MM.yyyy HH:mm",
-                Locale("tr", "TR")
-            ).format(parsed)
+            if (parsed == null) {
+                value
+            } else {
+                SimpleDateFormat(
+                    "dd.MM.yyyy HH:mm",
+                    Locale("tr", "TR")
+                ).format(parsed)
+            }
         } catch (_: Exception) {
             value
         }
@@ -709,24 +699,17 @@ class MainActivity : AppCompatActivity() {
                 cornerRadius = 18f
             }
 
-            val params = LinearLayout.LayoutParams(
+            layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-
-            params.setMargins(0, 8, 0, 8)
-            layoutParams = params
+            ).apply {
+                setMargins(0, 8, 0, 8)
+            }
         }
     }
 
     private fun addSectionTitle(value: String) {
-        val view = textView(
-            value,
-            16f,
-            white,
-            true
-        )
-
+        val view = textView(value, 16f, white, true)
         view.setPadding(0, 18, 0, 8)
         content.addView(view)
     }
@@ -737,9 +720,7 @@ class MainActivity : AppCompatActivity() {
         color: Int,
         bold: Boolean = false
     ) {
-        content.addView(
-            textView(value, size, color, bold)
-        )
+        content.addView(textView(value, size, color, bold))
     }
 
     private fun textView(
@@ -752,9 +733,11 @@ class MainActivity : AppCompatActivity() {
             text = value
             textSize = size
             setTextColor(color)
+
             if (bold) {
                 typeface = Typeface.DEFAULT_BOLD
             }
+
             setPadding(0, 5, 0, 5)
         }
     }
