@@ -1046,11 +1046,14 @@ private fun CompactGoalPrediction(match: MatchItem) {
     val status = normalizedStatus(match.status)
     val minute = Regex("\\d+").find(match.minute)?.value?.toIntOrNull() ?: 0
     val backendHalf = analysis?.optInt("currentHalf", -99) ?: -99
+    // Match status takes priority so a stale backend analysis cannot keep 1H
+    // predictions visible after halftime or after the second half has started.
     val activeHalf = when {
-        backendHalf == 1 || backendHalf == 2 -> backendHalf
-        status in setOf("1h", "first_half", "firsthalf") -> 1
         status in setOf("ht", "half_time", "halftime", "break") -> 0
         status in setOf("2h", "second_half", "secondhalf") -> 2
+        status in setOf("1h", "first_half", "firsthalf") -> 1
+        backendHalf == 2 -> 2
+        backendHalf == 1 -> 1
         live && minute >= 46 -> 2
         live -> 1
         else -> 0
@@ -1166,16 +1169,17 @@ private fun MatchDetailScreen(
             }
         }
 
-        val nestedAnalysis = analysis?.optJSONObject("analysis")
+        val nestedAnalysis = analysis?.optJSONObject("analysis") ?: analysis
         val backendHalf = nestedAnalysis?.optInt("currentHalf", -99) ?: -99
-        val normalizedMatchStatus = match.status.trim().lowercase(Locale.ROOT)
-            .replace('-', '_').replace(' ', '_')
+        val normalizedMatchStatus = normalizedStatus(match.status)
         val minuteNumber = Regex("\\d+").find(match.minute)?.value?.toIntOrNull() ?: 0
+        // Explicit HT/2H status overrides stale currentHalf from cached analysis.
         val activeHalf = when {
-            backendHalf == 1 || backendHalf == 2 -> backendHalf
-            normalizedMatchStatus in setOf("1h", "first_half", "firsthalf") -> 1
-            normalizedMatchStatus in setOf("2h", "second_half", "secondhalf") -> 2
             normalizedMatchStatus in setOf("ht", "half_time", "halftime", "break") -> 0
+            normalizedMatchStatus in setOf("2h", "second_half", "secondhalf") -> 2
+            normalizedMatchStatus in setOf("1h", "first_half", "firsthalf") -> 1
+            backendHalf == 2 -> 2
+            backendHalf == 1 -> 1
             match.live && minuteNumber >= 46 -> 2
             match.live -> 1
             else -> 0
@@ -1200,10 +1204,6 @@ private fun MatchDetailScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
-
-        OutlinedButton(onClick = onAi, modifier = Modifier.fillMaxWidth()) {
-            Text("Bu maçı yapay zekâya analiz ettir")
         }
 
         Text("MAÇA AİT İSTATİSTİKLER", fontWeight = FontWeight.Bold)
