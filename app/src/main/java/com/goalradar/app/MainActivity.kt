@@ -260,7 +260,7 @@ fun GoalPusulaApp() {
     fun loadMatches() {
         loading = true
         error = ""
-        Backend.get("/api/matches/today") { json ->
+        Backend.get("/api/matches/today?tz=" + URLEncoder.encode(java.util.TimeZone.getDefault().id, "UTF-8")) { json ->
             loading = false
             if (json == null) {
                 error = "Sunucuya bağlanılamadı. Biraz sonra tekrar deneyin."
