@@ -1168,6 +1168,14 @@ private fun StatisticsDataCard(analysis: JSONObject?) {
     val rows = listOf(
         "Toplam şut" to "shots",
         "İsabetli şut" to "shotsOnTarget",
+        "Topa sahip olma" to "possession",
+        "Korner" to "corners",
+        "Toplam atak" to "attacks",
+        "Tehlikeli atak" to "dangerousAttacks",
+        "Sarı kart" to "yellowCards",
+        "Kırmızı kart" to "redCards",
+        "Faul" to "fouls",
+        "Kaleci kurtarışı" to "saves",
         "Beklenen gol (xG)" to "xg"
     )
 
