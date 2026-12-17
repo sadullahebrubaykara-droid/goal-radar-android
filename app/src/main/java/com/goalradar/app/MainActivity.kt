@@ -1094,6 +1094,11 @@ private fun CompactHalfPrediction(title: String, data: JSONObject?) {
         Text(title, fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary)
+        Text(
+            "Takım yüzdeleri, gol gelirse ev sahibi/deplasman payını gösterir; ikisi toplam %100'dür.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         CompactSingleMarketLine("$period gol olur", data?.optJSONObject("total"), useYes = true, fixedGreen = true)
         CompactSingleMarketLine("$period gol olmaz", data?.optJSONObject("total"), useYes = false, fixedGreen = false)
         CompactSingleMarketLine("$period ev sahibi gol atar", data?.optJSONObject("home"), useYes = true)
