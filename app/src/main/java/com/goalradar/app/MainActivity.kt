@@ -1798,7 +1798,7 @@ private fun SettingsScreen(
                 Text("Sunucudaki otomatik kalibrasyon, geçmiş sonuçları benzer olasılıklarla karşılaştırır. Bu anahtar yalnızca performans bilgisini gösterir veya gizler.")
                 if (showCalibrationDetails) {
                     Text(calibrationText, style = MaterialTheme.typography.bodySmall)
-                    Text("Hedef: %80 doğruluk. Bu bir hedef değeridir; gerçekleşmiş doğruluk garantisi değildir.",
+                    Text("Hedef: %100 doğruluk. Bu bir hedef değeridir; gerçek maç sonuçlarıyla ölçülür, garanti değildir.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary)
                 }
