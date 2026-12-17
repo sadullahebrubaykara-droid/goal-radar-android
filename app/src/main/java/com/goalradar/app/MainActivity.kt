@@ -1261,7 +1261,6 @@ private fun CompactSingleMarketLine(
 }
 
 @Composable
-@Composable
 private fun MatchDetailScreen(
     match: MatchItem,
     analysis: JSONObject?,
@@ -1492,7 +1491,6 @@ private fun PreMatchDataCard(data: JSONObject?) {
     }
 }
 
-@Composable
 @Composable
 private fun StatisticsDataCard(analysis: JSONObject?, match: MatchItem) {
     val stats = analysis?.optJSONObject("statistics")
