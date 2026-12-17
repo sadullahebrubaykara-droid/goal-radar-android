@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -606,25 +607,32 @@ private fun PredictionCard(data: JSONObject?) {
     }
 
     val prediction = data.optJSONObject("prediction") ?: data
+    val available = prediction.optBoolean("available", true)
     val yes = prediction.optDouble(
         "yesPercentage",
-        prediction.optDouble("yes", Double.NaN)
+        prediction.optDouble("yes", prediction.optDouble("olur", Double.NaN))
     )
     val no = prediction.optDouble(
         "noPercentage",
-        prediction.optDouble("no", Double.NaN)
+        prediction.optDouble("no", prediction.optDouble("olmaz", Double.NaN))
     )
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
-            if (yes.isNaN() || no.isNaN()) {
+            if (!available) {
+                Text(
+                    prediction.stringAny("reason").ifBlank {
+                        "Bu dönem için henüz kullanılabilir tahmin yok."
+                    }
+                )
+            } else if (yes.isNaN() || no.isNaN()) {
                 Text("Tahmin yüzdeleri sunucu yanıtında bulunamadı.")
             } else {
                 Text(
                     if (yes >= 50) "OLUR" else "OLMAZ",
                     color = if (yes >= 50)
-                        MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.error,
+                        Color(0xFF16803C)
+                    else Color(0xFFDC2626),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
