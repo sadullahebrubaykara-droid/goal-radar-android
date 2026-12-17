@@ -34,7 +34,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.Executors
 
-private const val SERVER_URL = "https://goal-radar-backend.onrender.com"
+private const val SERVER_URL = "https://goal-radar-backend-ont2.onrender.com"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
