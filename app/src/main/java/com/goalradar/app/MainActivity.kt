@@ -40,6 +40,7 @@ private const val SERVER_URL = "https://goal-radar-backend-ont2.onrender.com"
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FcmTokenRegistrar.fetchAndRegister()
         setContent {
             MaterialTheme {
                 GoalPusulaApp()
