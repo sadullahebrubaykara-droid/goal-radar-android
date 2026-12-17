@@ -62,25 +62,37 @@ class SupportService {
             )
         }
 
+        if (!email.trim().matches(
+                Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+            )
+        ) {
+            return@withContext SupportResult(
+                success = false,
+                message = "Geçerli bir e-posta adresi gir."
+            )
+        }
+
         try {
             val request = JsonObject().apply {
                 addProperty("name", name.trim())
                 addProperty("email", email.trim())
                 addProperty("subject", subject.trim())
                 addProperty("message", message.trim())
-
-                matchId?.let {
+                matchId?.takeIf { it.isNotBlank() }?.let {
                     addProperty("matchId", it)
                 }
             }
 
-            val authorization = token?.let {
-                if (it.startsWith("Bearer ", ignoreCase = true)) {
-                    it
-                } else {
-                    "Bearer $it"
+            val authorization = token
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?.let {
+                    if (it.startsWith("Bearer ", ignoreCase = true)) {
+                        it
+                    } else {
+                        "Bearer $it"
+                    }
                 }
-            }
 
             val response = api.createRequest(
                 authorization,
@@ -90,22 +102,19 @@ class SupportService {
             if (!response.isSuccessful) {
                 return@withContext SupportResult(
                     success = false,
-                    message = "Destek talebi gönderilemedi. HTTP ${response.code()}"
+                    message = "Destek sunucusu isteği kabul etmedi. HTTP ${response.code()}"
                 )
             }
 
             val body = response.body()
-
-            if (body == null) {
-                return@withContext SupportResult(
+                ?: return@withContext SupportResult(
                     success = false,
-                    message = "Sunucudan yanıt alınamadı."
+                    message = "Sunucudan geçerli yanıt alınamadı."
                 )
-            }
 
             val success = body.get("success")
-                ?.takeIf { it.isJsonPrimitive }
-                ?.asBoolean ?: true
+                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }
+                ?.asBoolean ?: false
 
             val ticketId = listOf(
                 "ticketId",
@@ -131,12 +140,11 @@ class SupportService {
             SupportResult(
                 success = success,
                 ticketId = ticketId,
-                message = serverMessage
-                    ?: if (success) {
-                        "Destek talebin gönderildi."
-                    } else {
-                        "Destek talebi oluşturulamadı."
-                    }
+                message = serverMessage ?: if (success) {
+                    "Destek talebin sunucu tarafından kabul edildi."
+                } else {
+                    "Destek talebi oluşturulamadı."
+                }
             )
 
         } catch (e: Exception) {
