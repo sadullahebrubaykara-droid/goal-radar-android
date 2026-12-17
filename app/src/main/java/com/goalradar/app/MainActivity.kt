@@ -1605,9 +1605,9 @@ private fun MatchContextDetailsCard(match: MatchItem, details: JSONObject?) {
                 Text("Bu maçın lig sırası ve form verisi sağlayıcıda henüz bulunamadı.",
                     style = MaterialTheme.typography.bodySmall)
             } else {
-                Text("\${match.home}: \${tableText(homeStanding)}",
+                Text("${match.home}: \${tableText(homeStanding)}",
                     style = MaterialTheme.typography.bodySmall)
-                Text("\${match.away}: \${tableText(awayStanding)}",
+                Text("${match.away}: \${tableText(awayStanding)}",
                     style = MaterialTheme.typography.bodySmall)
             }
             HorizontalDivider()
