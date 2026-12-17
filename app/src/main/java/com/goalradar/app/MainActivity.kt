@@ -937,7 +937,7 @@ private fun MatchListScreen(
         val groupedMatches = visible.groupBy { it.country to it.league }.toList()
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items(groupedMatches) { group ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -952,23 +952,8 @@ private fun MatchListScreen(
                     onClick = { onSelect(match) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(Modifier.padding(14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                match.league.ifBlank { "Lig bilgisi yok" },
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                "${countryFlag(match.countryCode, match.country)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
+                    Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        Spacer(Modifier.height(2.dp))
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -1033,25 +1018,69 @@ private fun CompactGoalPrediction(match: MatchItem) {
     }
 
     Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        Modifier.fillMaxWidth().padding(top = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text("GOL OLASILIKLARI", fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.labelMedium)
         when {
-            !live -> Text("Canlı tahminler maç başladığında hesaplanacak.",
-                style = MaterialTheme.typography.bodySmall,
+            !live -> Text("Tahminler maç başlayınca gösterilir.",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            analysis == null -> Text("Tahmin verileri yükleniyor veya henüz hazır değil.",
-                style = MaterialTheme.typography.bodySmall,
+            analysis == null -> Text("Oranlar yükleniyor…",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            activeHalf == 1 -> HalfPredictionTable(
-                "İLK YARI • 45 + UZATMALAR", analysis?.optJSONObject("firstHalf"))
-            activeHalf == 2 -> HalfPredictionTable(
-                "İKİNCİ YARI • 90 + UZATMALAR", analysis?.optJSONObject("secondHalf"))
-            else -> Text("Devre arası: ikinci yarı başlayınca yeni tahminler açılacak.",
-                style = MaterialTheme.typography.bodySmall,
+            activeHalf == 1 -> CompactHalfPrediction("İLK YARI", analysis?.optJSONObject("firstHalf"))
+            activeHalf == 2 -> CompactHalfPrediction("İKİNCİ YARI", analysis?.optJSONObject("secondHalf"))
+            else -> Text("Devre arası",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun CompactHalfPrediction(title: String, data: JSONObject?) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary)
+        CompactPredictionLine("Gol", data?.optJSONObject("total"))
+        CompactPredictionLine("Ev sahibi", data?.optJSONObject("home"))
+        CompactPredictionLine("Deplasman", data?.optJSONObject("away"))
+    }
+}
+
+@Composable
+private fun CompactPredictionLine(label: String, data: JSONObject?) {
+    val available = data?.optBoolean("available", false) == true
+    if (!available) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.labelSmall)
+            Text("Oran bekleniyor", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+    val rawYes = data?.optDouble("olur", Double.NaN) ?: Double.NaN
+    val rawNo = data?.optDouble("olmaz", Double.NaN) ?: Double.NaN
+    if (!rawYes.isFinite() || !rawNo.isFinite() ||
+        rawYes !in 0.0..100.0 || rawNo !in 0.0..100.0) return
+    val total = (rawYes + rawNo).takeIf { it > 0.0 } ?: 100.0
+    val yes = (rawYes / total * 100.0).toInt().coerceIn(0, 100)
+    val no = 100 - yes
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium)
+            Text("Olur %$yes  •  Olmaz %$no",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold)
+        }
+        Row(Modifier.fillMaxWidth().height(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (yes > 0) Box(Modifier.weight(yes.toFloat()).fillMaxHeight()
+                .background(Color(0xFF16A34A), MaterialTheme.shapes.small))
+            if (no > 0) Box(Modifier.weight(no.toFloat()).fillMaxHeight()
+                .background(Color(0xFFDC2626), MaterialTheme.shapes.small))
         }
     }
 }
