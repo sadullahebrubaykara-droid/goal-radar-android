@@ -158,7 +158,7 @@ object PermissionManager {
 }
 
 private object Backend {
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newFixedThreadPool(6)
 
     fun get(path: String, callback: (JSONObject?) -> Unit) {
         executor.execute {
@@ -538,64 +538,73 @@ fun GoalPusulaApp(
     fun loadMatches() {
         loading = true
         error = ""
+        var allResponse: JSONObject? = null
+        var liveResponse: JSONObject? = null
+        var completedRequests = 0
 
-        // Önce doğrulanmış genel maç listesini al; gün filtresine takılma.
-        Backend.get("/api/matches") { allMatches ->
-            val all = parseMatches(allMatches)
-
-            // Canlı maçları ayrıca çek; genel listede eksik olsa da ekle.
-            Backend.get("/api/matches/live") { liveResponse ->
-                val live = parseMatches(liveResponse, forceLive = true)
-                val mergedByFixture = linkedMapOf<String, MatchItem>()
-                (all + live).forEach { candidate ->
-                    val teamsKey = listOf(candidate.home, candidate.away)
-                        .map { it.trim().lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "") }
-                        .sorted().joinToString("|")
-                    val kickoffKey = candidate.kickoff.take(16)
-                    val key = if (teamsKey.isNotBlank() && kickoffKey.isNotBlank()) {
-                        "$teamsKey|$kickoffKey"
-                    } else candidate.id
-                    val previous = mergedByFixture[key]
-                    if (previous == null) {
-                        mergedByFixture[key] = candidate
-                    } else {
-                        val candidateIsLive = candidate.live || isLiveStatus(candidate.status)
-                        val previousIsLive = previous.live || isLiveStatus(previous.status)
-                        val preferred = if (candidateIsLive && !previousIsLive) candidate else previous
-                        val other = if (preferred === candidate) previous else candidate
-                        mergedByFixture[key] = preferred.copy(
-                            homeLogo = preferred.homeLogo.ifBlank { other.homeLogo },
-                            awayLogo = preferred.awayLogo.ifBlank { other.awayLogo },
-                            country = preferred.country.ifBlank { other.country },
-                            countryCode = preferred.countryCode.ifBlank { other.countryCode }
-                        )
-                    }
-                }
-                val merged = mergedByFixture.values.sortedWith(
-                    compareByDescending<MatchItem> {
-                        it.live || isLiveStatus(it.status)
-                    }.thenBy { it.kickoff }.thenBy { it.league }.thenBy { it.home }
-                )
-
-                loading = false
-                if (merged.isNotEmpty()) {
-                    matches = merged
-                    // Açık maç detayındaki skor/dakika da yeni maç listesiyle eşitlensin.
-                    selectedMatch?.let { selected ->
-                        merged.firstOrNull { it.id == selected.id }?.let { updated ->
-                            selectedMatch = updated
-                        }
-                    }
-                    error = ""
+        fun finishWhenReady() {
+            if (completedRequests < 2) return
+            val all = parseMatches(allResponse)
+            val live = parseMatches(liveResponse, forceLive = true)
+            val mergedByFixture = linkedMapOf<String, MatchItem>()
+            (all + live).forEach { candidate ->
+                val teamsKey = listOf(candidate.home, candidate.away)
+                    .map { it.trim().lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "") }
+                    .sorted().joinToString("|")
+                val kickoffKey = candidate.kickoff.take(16)
+                val key = if (teamsKey.isNotBlank() && kickoffKey.isNotBlank()) {
+                    "$teamsKey|$kickoffKey"
+                } else candidate.id
+                val previous = mergedByFixture[key]
+                if (previous == null) {
+                    mergedByFixture[key] = candidate
                 } else {
-                    error = when {
-                        allMatches == null && liveResponse == null ->
-                            "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
-                        else ->
-                            "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
-                    }
+                    val candidateIsLive = candidate.live || isLiveStatus(candidate.status)
+                    val previousIsLive = previous.live || isLiveStatus(previous.status)
+                    val preferred = if (candidateIsLive && !previousIsLive) candidate else previous
+                    val other = if (preferred === candidate) previous else candidate
+                    mergedByFixture[key] = preferred.copy(
+                        homeLogo = preferred.homeLogo.ifBlank { other.homeLogo },
+                        awayLogo = preferred.awayLogo.ifBlank { other.awayLogo },
+                        country = preferred.country.ifBlank { other.country },
+                        countryCode = preferred.countryCode.ifBlank { other.countryCode }
+                    )
                 }
             }
+            val merged = mergedByFixture.values.sortedWith(
+                compareByDescending<MatchItem> {
+                    it.live || isLiveStatus(it.status)
+                }.thenBy { it.kickoff }.thenBy { it.league }.thenBy { it.home }
+            )
+
+            loading = false
+            if (merged.isNotEmpty()) {
+                matches = merged
+                selectedMatch?.let { selected ->
+                    merged.firstOrNull { it.id == selected.id }?.let { selectedMatch = it }
+                }
+                error = ""
+            } else {
+                error = when {
+                    allResponse == null && liveResponse == null ->
+                        "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
+                    else ->
+                        "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
+                }
+            }
+        }
+
+        // Genel liste ve canlı liste paralel çekilir; genel listenin yavaşlaması
+        // canlı karşılaşmanın ekrana gelmesini engellemez.
+        Backend.get("/api/matches") { response ->
+            allResponse = response
+            completedRequests++
+            finishWhenReady()
+        }
+        Backend.get("/api/matches/live") { response ->
+            liveResponse = response
+            completedRequests++
+            finishWhenReady()
         }
     }
 
