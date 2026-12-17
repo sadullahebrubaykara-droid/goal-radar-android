@@ -42,7 +42,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 
-private const val SERVER_URL = "https://goal-radar-backend-ont2.onrender.com"
+private const val SERVER_URL = "https://goal-radar-backend.onrender.com"
 
 class MainActivity : ComponentActivity() {
     private val pendingNotificationMatchId = mutableStateOf<String?>(null)
@@ -429,51 +429,33 @@ fun GoalPusulaApp(
     fun loadMatches() {
         loading = true
         error = ""
-        val todayPath = "/api/matches/today?tz=" + URLEncoder.encode(java.util.TimeZone.getDefault().id, "UTF-8")
-        fun applyResponse(json: JSONObject?) {
-            loading = false
-            val parsed = parseMatches(json)
-            if (parsed.isNotEmpty()) {
-                matches = parsed
-                error = ""
-            } else {
-                error = if (json == null) {
-                    "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
+
+        // Önce doğrulanmış genel maç listesini al; gün filtresine takılma.
+        Backend.get("/api/matches") { allMatches ->
+            val all = parseMatches(allMatches)
+
+            // Canlı maçları ayrıca çek; genel listede eksik olsa da ekle.
+            Backend.get("/api/matches/live") { liveResponse ->
+                val live = parseMatches(liveResponse)
+                val merged = (all + live)
+                    .associateBy { it.id }
+                    .values
+                    .sortedWith(
+                        compareByDescending<MatchItem> {
+                            it.live || isLiveStatus(it.status)
+                        }.thenBy { it.kickoff }
+                    )
+
+                loading = false
+                if (merged.isNotEmpty()) {
+                    matches = merged
+                    error = ""
                 } else {
-                    "Sunucu cevap verdi ancak maç listesi boş. Veri kaynağı veya tarih filtresi kontrol edilmeli."
-                }
-            }
-        }
-        Backend.get(todayPath) { today ->
-            if (parseMatches(today).isNotEmpty()) {
-                applyResponse(today)
-            } else {
-                // Gün filtresi boş dönerse tüm maç listesini dene.
-                Backend.get("/api/matches") { allMatches ->
-                    if (parseMatches(allMatches).isNotEmpty()) {
-                        applyResponse(allMatches)
-                    } else {
-                        // Boş listenin gerçek nedenini sağlık endpointinden al.
-                        Backend.get("/health") { health ->
-                            applyResponse(today ?: allMatches)
-                            if (parseMatches(today).isEmpty() && parseMatches(allMatches).isEmpty()) {
-                                val errors = health?.optJSONObject("errors")
-                                val fixtureError = errors?.optString("fixture").orEmpty()
-                                val apiError = errors?.optString("api").orEmpty()
-                                val detail = listOf(fixtureError, apiError)
-                                    .firstOrNull { it.isNotBlank() && it != "null" }
-                                error = when {
-                                    health == null ->
-                                        "Maç listesi boş. Sunucu sağlık bilgisi alınamadı."
-                                    detail != null ->
-                                        "Maç verisi alınamadı: $detail"
-                                    health.optBoolean("pitchapi_configured") == false ->
-                                        "Render ortamında PITCHAPI_KEY eksik."
-                                    else ->
-                                        "Sunucu çalışıyor ancak şu anda maç döndürmüyor. Biraz sonra tekrar dene."
-                                }
-                            }
-                        }
+                    error = when {
+                        allMatches == null && liveResponse == null ->
+                            "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
+                        else ->
+                            "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
                     }
                 }
             }
