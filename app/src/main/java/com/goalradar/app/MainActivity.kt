@@ -40,7 +40,7 @@ private const val SERVER_URL = "https://goal-radar-backend-ont2.onrender.com"
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        FcmTokenRegistrar.fetchAndRegister()
+        FcmTokenRegistrar.fetchAndRegister(this)
         setContent {
             MaterialTheme {
                 GoalPusulaApp()
@@ -249,7 +249,12 @@ fun GoalPusulaApp() {
 
     var name by remember { mutableStateOf(ProfileService.name(context)) }
     var email by remember { mutableStateOf(ProfileService.email(context)) }
-    var notificationEnabled by remember { mutableStateOf(true) }
+    var notificationEnabled by remember {
+        mutableStateOf(
+            context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
+                .getBoolean("notifications_enabled", true)
+        )
+    }
     var darkMode by remember { mutableStateOf(false) }
 
     fun loadMatches() {
@@ -427,7 +432,14 @@ fun GoalPusulaApp() {
                     Page.SETTINGS -> SettingsScreen(
                         notifications = notificationEnabled,
                         darkMode = darkMode,
-                        onNotifications = { notificationEnabled = it },
+                        onNotifications = {
+                            notificationEnabled = it
+                            context.getSharedPreferences(
+                                "goal_pusula_settings",
+                                Context.MODE_PRIVATE
+                            ).edit().putBoolean("notifications_enabled", it).apply()
+                            FcmTokenRegistrar.fetchAndRegister(context)
+                        },
                         onDarkMode = { darkMode = it },
                         onPermission = {
                             if (Build.VERSION.SDK_INT >= 33) {
