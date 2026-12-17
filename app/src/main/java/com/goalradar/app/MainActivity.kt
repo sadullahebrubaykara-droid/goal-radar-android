@@ -13,6 +13,7 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
@@ -478,12 +479,21 @@ fun GoalPusulaApp(
 ) {
     val context = LocalContext.current
     var page by remember { mutableStateOf(Page.MATCHES) }
+    var matchFilter by remember { mutableStateOf("Bülten") }
     var matches by remember { mutableStateOf<List<MatchItem>>(emptyList()) }
     var selectedMatch by remember { mutableStateOf<MatchItem?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var analysis by remember { mutableStateOf<JSONObject?>(null) }
     var history by remember { mutableStateOf<JSONObject?>(null) }
+
+    BackHandler(enabled = page != Page.MATCHES) {
+        page = when (page) {
+            Page.DETAIL -> Page.MATCHES
+            Page.AI -> if (selectedMatch != null) Page.DETAIL else Page.MATCHES
+            else -> Page.MATCHES
+        }
+    }
 
     var name by remember {
         mutableStateOf(FirebaseAccountService.currentName().ifBlank { ProfileService.name(context) })
@@ -702,6 +712,8 @@ fun GoalPusulaApp(
                         matches = matches,
                         loading = loading,
                         error = error,
+                        filter = matchFilter,
+                        onFilterChange = { matchFilter = it },
                         onRefresh = { loadMatches() },
                         onSelect = {
                             selectedMatch = it
@@ -898,10 +910,11 @@ private fun MatchListScreen(
     matches: List<MatchItem>,
     loading: Boolean,
     error: String,
+    filter: String,
+    onFilterChange: (String) -> Unit,
     onRefresh: () -> Unit,
     onSelect: (MatchItem) -> Unit
 ) {
-    var filter by remember { mutableStateOf("Bülten") }
     val visible = matches.filter { match ->
         when (filter) {
             "Canlı" -> match.live || isLiveStatus(match.status)
@@ -917,7 +930,7 @@ private fun MatchListScreen(
             listOf("Bülten", "Canlı").forEach {
                 FilterChip(
                     selected = filter == it,
-                    onClick = { filter = it },
+                    onClick = { onFilterChange(it) },
                     modifier = Modifier.weight(1f),
                     label = { Text(it) }
                 )
@@ -942,38 +955,52 @@ private fun MatchListScreen(
             EmptyScreen("Bu kategoride maç bulunamadı.")
         }
 
-        val groupedMatches = visible.groupBy {
-            Triple(it.countryCode, it.country, it.league)
-        }.toList()
+        // Aynı ülke/lig farklı sağlayıcılarda küçük yazım farklarıyla
+        // geldiğinde ayrı başlıklar oluşturma; önce normalize ederek grupla.
+        val groupedMatches = visible
+            .groupBy { match ->
+                val countryKey = match.country.trim().lowercase(Locale.ROOT)
+                    .ifBlank { match.countryCode.trim().lowercase(Locale.ROOT) }
+                val leagueKey = match.league.trim().lowercase(Locale.ROOT)
+                    .ifBlank { "lig bilgisi yok" }
+                "$countryKey|$leagueKey"
+            }
+            .values
+            .sortedWith(compareBy(
+                { it.firstOrNull()?.country.orEmpty().ifBlank { it.firstOrNull()?.countryCode.orEmpty() } },
+                { it.firstOrNull()?.league.orEmpty() },
+                { it.minOfOrNull { item -> item.kickoff } ?: "" }
+            ))
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             items(groupedMatches) { group ->
+                val header = group.first()
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 1.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            countryFlag(group.first.first, group.first.second),
+                            countryFlag(header.countryCode, header.country),
                             style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(Modifier.width(7.dp))
                         Text(
-                            "${group.first.third.ifBlank { "Lig bilgisi yok" }}",
+                            "${header.league.ifBlank { "Lig bilgisi yok" }}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
-                            group.second.size.toString(),
+                            group.size.toString(),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    group.second.forEach { match ->
+                    group.forEach { match ->
                         Card(
                             onClick = { onSelect(match) },
                             modifier = Modifier.fillMaxWidth()
