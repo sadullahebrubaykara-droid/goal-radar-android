@@ -779,10 +779,35 @@ private fun HistoryScreen(history: JSONObject?) {
                             Modifier.fillMaxWidth().padding(vertical = 4.dp)
                         ) {
                             Column(Modifier.padding(12.dp)) {
-                                Text(item.stringAny("homeTeam", "home"))
-                                Text(item.stringAny("awayTeam", "away"))
-                                Text(item.stringAny("result", "status"))
-                                Text(item.stringAny("predictedAt", "createdAt"))
+                                Text(
+                                    item.stringAny("home", "homeTeam") + " - " +
+                                        item.stringAny("away", "awayTeam"),
+                                    fontWeight = FontWeight.Bold
+                                )
+                                val predictionType = when (item.stringAny("predictionType")) {
+                                    "first_half" -> "İlk yarı"
+                                    "second_half" -> "İkinci yarı"
+                                    "remaining_match" -> "Maçın kalanı"
+                                    else -> "Gol tahmini"
+                                }
+                                val outcome = if (item.isNull("outcome")) {
+                                    "Bekliyor"
+                                } else if (item.optBoolean("outcome")) {
+                                    "Gol oldu"
+                                } else {
+                                    "Gol olmadı"
+                                }
+                                Text(
+                                    "$predictionType • \${item.stringAny("minute")}’ • " +
+                                        item.stringAny("score")
+                                )
+                                Text(
+                                    "Gol olur: %\${item.optDouble("probability", 0.0).toInt()} • $outcome"
+                                )
+                                Text(
+                                    item.stringAny("createdAt"),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
                             }
                         }
                     }
