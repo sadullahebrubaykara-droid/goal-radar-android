@@ -15,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -75,7 +76,9 @@ data class MatchItem(
     val status: String,
     val minute: String,
     val live: Boolean = false,
-    val kickoff: String = ""
+    val kickoff: String = "",
+    val country: String = "",
+    val countryCode: String = ""
 )
 
 data class GoalPrediction(
@@ -273,6 +276,16 @@ private fun parseMatches(json: JSONObject?): List<MatchItem> {
             ?: item.optJSONObject("away")
         val score = item.optJSONObject("score")
         val leagueObject = item.optJSONObject("league")
+        val countryObject = item.optJSONObject("country")
+            ?: leagueObject?.optJSONObject("country")
+        val countryName = countryObject?.stringAny("name", "title")
+            ?: item.stringAny("country_name", "countryName", "country")
+            ?: leagueObject?.stringAny("country_name", "countryName", "country")
+            ?: ""
+        val countryCode = countryObject?.stringAny("code", "iso2", "countryCode")
+            ?: item.stringAny("country_code", "countryCode", "country_code_iso2")
+            ?: leagueObject?.stringAny("country_code", "countryCode", "code")
+            ?: ""
 
         val home = homeObject?.stringAny("name", "team", "title")
             ?: item.stringAny("home", "homeTeamName", "home_name")
@@ -298,7 +311,9 @@ private fun parseMatches(json: JSONObject?): List<MatchItem> {
                 status = item.stringAny("status", "state"),
                 minute = item.stringAny("minute", "elapsed", "time"),
                 live = item.optBoolean("live", false) || isLiveStatus(item.stringAny("status", "state")),
-                kickoff = item.stringAny("kickoff", "time_utc", "start_time")
+                kickoff = item.stringAny("kickoff", "time_utc", "start_time"),
+                country = countryName,
+                countryCode = countryCode
             )
         )
     }
@@ -321,6 +336,14 @@ private fun formatKickoff(value: String): String {
     } catch (_: Exception) {
         value
     }
+}
+
+private fun countryFlag(code: String): String {
+    val normalized = code.trim().uppercase(Locale.ROOT)
+    if (normalized.length != 2 || normalized.any { it !in 'A'..'Z' }) return "🌍"
+    return normalized.map { character ->
+        String(Character.toChars(0x1F1E6 + character.code - 'A'.code))
+    }.joinToString("")
 }
 
 private fun matchTimeLabel(match: MatchItem): String {
@@ -667,7 +690,10 @@ private fun MatchListScreen(
     }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             listOf("Tümü", "Canlı", "Başlayacak").forEach {
                 FilterChip(
                     selected = filter == it,
@@ -696,6 +722,7 @@ private fun MatchListScreen(
         }
 
         LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(visible) { match ->
@@ -704,10 +731,21 @@ private fun MatchListScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(14.dp)) {
-                        Text(
-                            match.league.ifBlank { "Lig bilgisi yok" },
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                match.league.ifBlank { "Lig bilgisi yok" },
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                "${countryFlag(match.countryCode)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
                         Spacer(Modifier.height(8.dp))
                         Row(
                             Modifier.fillMaxWidth(),
