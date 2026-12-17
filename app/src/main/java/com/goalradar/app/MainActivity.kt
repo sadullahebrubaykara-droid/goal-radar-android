@@ -803,7 +803,14 @@ private fun MatchDetailScreen(
                 Modifier.fillMaxWidth().padding(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(match.league)
+                Text(
+                    match.league.ifBlank { "Lig bilgisi yok" },
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Text(
+                    "${countryFlag(match.countryCode)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
+                    style = MaterialTheme.typography.labelMedium
+                )
                 Text(
                     "${match.home}  -  ${match.away}",
                     style = MaterialTheme.typography.titleLarge,
