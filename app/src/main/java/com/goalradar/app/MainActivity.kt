@@ -162,21 +162,23 @@ private object Backend {
     fun get(path: String, callback: (JSONObject?) -> Unit) {
         executor.execute {
             var result: JSONObject? = null
+            var connection: HttpURLConnection? = null
             try {
-                val connection = URL(SERVER_URL + path)
-                    .openConnection() as HttpURLConnection
-                connection.requestMethod = "GET"
-                connection.connectTimeout = 15000
-                connection.readTimeout = 15000
-                connection.setRequestProperty("Accept", "application/json")
+                connection = (URL(SERVER_URL + path)
+                    .openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    // Render free service can need extra time to wake after inactivity.
+                    connectTimeout = 20000
+                    readTimeout = 60000
+                    setRequestProperty("Accept", "application/json")
+                }
 
-                val stream = if (connection.responseCode in 200..299) {
+                val statusCode = connection.responseCode
+                val stream = if (statusCode in 200..299) {
                     connection.inputStream
                 } else {
                     connection.errorStream
                 }
-
-                val statusCode = connection.responseCode
                 val body = stream?.bufferedReader()?.use { it.readText() }
                 if (!body.isNullOrBlank()) {
                     result = try {
@@ -194,13 +196,12 @@ private object Backend {
                             )
                     }
                 }
-                connection.disconnect()
             } catch (_: Exception) {
                 result = null
+            } finally {
+                connection?.disconnect()
             }
-            Handler(Looper.getMainLooper()).post {
-                callback(result)
-            }
+            Handler(Looper.getMainLooper()).post { callback(result) }
         }
     }
 
