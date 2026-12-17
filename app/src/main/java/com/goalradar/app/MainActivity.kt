@@ -1240,7 +1240,7 @@ private fun AiScreen() {
     LaunchedEffect(Unit) {
         Backend.get("/api/ai/health") { response ->
             serviceStatus = when {
-                response?.optBoolean("success") == true &&
+                response != null && response.optBoolean("success") &&
                     response.optBoolean("configured") -> "Yapay zekâ servisi hazır."
                 response?.optBoolean("success") == true ->
                     "AI endpoint bulundu; Render ortamında OPENAI_API_KEY eksik."
