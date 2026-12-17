@@ -1037,9 +1037,12 @@ private fun CompactGoalPrediction(match: MatchItem) {
         val id = URLEncoder.encode(match.id, "UTF-8")
         while (true) {
             Backend.get("/api/analysis/$id") { response ->
-                analysis = response?.optJSONObject("analysis") ?: response
+                // Backend yanıtını hem yeni hem eski JSON zarfıyla güvenli oku.
+                analysis = response?.optJSONObject("analysis")
+                    ?: response?.optJSONObject("data")
+                    ?: response
             }
-            delay(60_000L)
+            delay(30_000L)
         }
     }
 
@@ -1070,8 +1073,14 @@ private fun CompactGoalPrediction(match: MatchItem) {
             analysis == null -> Text("Oranlar yükleniyor…",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            activeHalf == 1 -> CompactHalfPrediction("İLK YARI", analysis?.optJSONObject("firstHalf"))
-            activeHalf == 2 -> CompactHalfPrediction("İKİNCİ YARI", analysis?.optJSONObject("secondHalf"))
+            activeHalf == 1 -> CompactHalfPrediction(
+                "İLK YARI • GOL OLASILIKLARI",
+                analysis?.optJSONObject("firstHalf") ?: analysis?.optJSONObject("first_half")
+            )
+            activeHalf == 2 -> CompactHalfPrediction(
+                "İKİNCİ YARI • GOL OLASILIKLARI",
+                analysis?.optJSONObject("secondHalf") ?: analysis?.optJSONObject("second_half")
+            )
             else -> Text("Devre arası",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1393,12 +1402,38 @@ private fun StatisticsDataCard(analysis: JSONObject?) {
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
+            Text(
+                "EV SAHİBİ  •  DEPLASMAN",
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
             rows.forEach { (label, key) ->
-                val value = stats.opt(key)
-                if (value != null && value != JSONObject.NULL) {
+                val home = stats.opt(key + "Home")
+                val away = stats.opt(key + "Away")
+                val total = stats.opt(key)
+                val hasHome = home != null && home != JSONObject.NULL
+                val hasAway = away != null && away != JSONObject.NULL
+                val hasTotal = total != null && total != JSONObject.NULL
+                val value = when {
+                    hasHome && hasAway -> "$home  -  $away"
+                    hasTotal -> total.toString()
+                    else -> null
+                }
+                if (value != null) {
                     Text("$label: $value")
                     HorizontalDivider()
                 }
+            }
+            if (rows.none { (_, key) ->
+                    val home = stats.opt(key + "Home")
+                    val away = stats.opt(key + "Away")
+                    val total = stats.opt(key)
+                    (home != null && home != JSONObject.NULL) ||
+                        (away != null && away != JSONObject.NULL) ||
+                        (total != null && total != JSONObject.NULL)
+                }) {
+                Text("Bu maç için henüz istatistik verisi gelmedi.")
             }
         }
     }
