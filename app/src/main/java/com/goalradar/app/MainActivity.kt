@@ -489,6 +489,12 @@ fun GoalPusulaApp(
                 loading = false
                 if (merged.isNotEmpty()) {
                     matches = merged
+                    // Açık maç detayındaki skor/dakika da yeni maç listesiyle eşitlensin.
+                    selectedMatch?.let { selected ->
+                        merged.firstOrNull { it.id == selected.id }?.let { updated ->
+                            selectedMatch = updated
+                        }
+                    }
                     error = ""
                 } else {
                     error = when {
@@ -544,7 +550,7 @@ fun GoalPusulaApp(
 
     LaunchedEffect(hasLiveMatches, page, selectedMatch?.id) {
         while (true) {
-            delay(if (hasLiveMatches) 60_000L else 300_000L)
+            delay(if (hasLiveMatches) 15_000L else 300_000L)
             loadMatches()
             if (page == Page.DETAIL) {
                 selectedMatch?.let { loadAnalysis(it) }
