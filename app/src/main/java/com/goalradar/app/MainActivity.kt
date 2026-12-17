@@ -284,6 +284,28 @@ private fun isScheduledStatus(value: String): Boolean =
         "tbd", "to_be_determined", "upcoming"
     )
 
+private fun kickoffTimeMillis(value: String): Long? {
+    if (value.isBlank()) return null
+    val normalized = value.replace(
+        Regex("\\.\\d+(?=Z|[+-]\\d{2}:?\\d{2}$)"),
+        ""
+    )
+    return try {
+        SimpleDateFormat(
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            Locale.US
+        ).parse(normalized)?.time
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun isUpcomingMatch(match: MatchItem): Boolean {
+    if (!isScheduledStatus(match.status)) return false
+    val kickoff = kickoffTimeMillis(match.kickoff) ?: return true
+    return kickoff >= System.currentTimeMillis()
+}
+
 private fun parseMatches(json: JSONObject?): List<MatchItem> {
     if (json == null) return emptyList()
     val array = json.matchArray()
@@ -614,12 +636,6 @@ fun GoalPusulaApp(
                         label = { Text("Maçlar") }
                     )
                     NavigationBarItem(
-                        selected = page == Page.LIVE_CHAT,
-                        onClick = { page = Page.LIVE_CHAT },
-                        icon = { Text("💬") },
-                        label = { Text("Canlı Sohbet") }
-                    )
-                    NavigationBarItem(
                         selected = page == Page.STATISTICS,
                         onClick = { page = Page.STATISTICS },
                         icon = { Text("📊") },
@@ -871,7 +887,7 @@ private fun MatchListScreen(
     val visible = matches.filter { match ->
         when (filter) {
             "Canlı" -> match.live || isLiveStatus(match.status)
-            "Yaklaşan" -> isScheduledStatus(match.status)
+            "Yaklaşan" -> isUpcomingMatch(match)
             else -> !isFinishedStatus(match.status)
         }
     }
