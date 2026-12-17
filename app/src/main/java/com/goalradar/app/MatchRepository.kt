@@ -395,17 +395,19 @@ class MatchRepository(
                 "first_half",
                 "firstHalf",
                 "first_half_prediction",
-                "first_half_goal"
+                "first_half_goal",
+                "firstHalfPrediction"
             ) ?: analysis?.objectValue(
                 "first_half",
                 "firstHalf",
-                "first_half_prediction"
+                "first_half_prediction",
+                "firstHalfPrediction"
             ) ?: return null
 
         return FirstHalfPrediction(
             prediction = parsePrediction(
                 predictionObject,
-                item.stringValue("id", "match_id")
+                item.stringValue("id", "match_id", "matchId")
             ),
             period = "FIRST_HALF",
             remainingMinutes = predictionObject.intValue(
@@ -434,12 +436,15 @@ class MatchRepository(
                 "remaining_match",
                 "remaining_prediction",
                 "remaining_goal",
-                "match_remaining"
+                "match_remaining",
+                "remainingMatchPrediction"
             ) ?: analysis?.objectValue(
                 "remaining",
                 "remaining_match",
                 "remaining_prediction",
-                "remaining_goal"
+                "remaining_goal",
+                "remainingMatch",
+                "remainingMatchPrediction"
             ) ?: return null
 
         return RemainingMatchPrediction(
