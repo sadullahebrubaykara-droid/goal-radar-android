@@ -12,7 +12,7 @@ import retrofit2.http.Path
  * Gol Pusula API bağlantı merkezi.
  *
  * Backend:
- * https://goal-radar-backend-ont2.onrender.com/
+ * https://goal-radar-backend.onrender.com/
  *
  * Bu dosyada kullanılan adresler mevcut backend
  * sürümünde tanımlanmış endpoint'lerdir.
@@ -65,7 +65,7 @@ interface ApiService {
 object ApiClient {
 
     private const val BASE_URL =
-        "https://goal-radar-backend-ont2.onrender.com/"
+        "https://goal-radar-backend.onrender.com/"
 
     val service: ApiService by lazy {
 
