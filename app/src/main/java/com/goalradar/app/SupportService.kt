@@ -30,7 +30,7 @@ class SupportService {
 
     companion object {
         private const val BASE_URL =
-            "https://goal-radar-backend.onrender.com/"
+            "https://goal-radar-backend-ont2.onrender.com/"
     }
 
     private val api: SupportApi by lazy {
