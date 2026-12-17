@@ -991,34 +991,40 @@ private fun MatchListScreen(
             items(groupedMatches) { group ->
                 val header = group.first()
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 1.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.medium
                     ) {
-                        Text(
-                            countryFlag(header.countryCode, header.country),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            "${header.league.ifBlank { "Lig bilgisi yok" }}",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            group.size.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                countryFlag(header.countryCode, header.country),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                "${header.league.ifBlank { "Lig bilgisi yok" }}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                group.size.toString() + " maç",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     group.forEach { match ->
                         Card(
                             onClick = { onSelect(match) },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
                         ) {
-                            Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+                            Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
@@ -1619,10 +1625,15 @@ private fun MatchContextDetailsCard(match: MatchItem, details: JSONObject?) {
                 ).forEach { (teamName, lineup, squad) ->
                     if (squad != null) {
                         val formation = lineup?.stringAny("formation").orEmpty()
-                        val confirmed = lineup?.optBoolean("confirmed", false) == true
+                        val confirmed = lineup?.opt("confirmed")
+                        val lineupLabel = when (confirmed) {
+                            true -> " • Resmi 11"
+                            false -> " • Tahmini 11"
+                            else -> ""
+                        }
                         Text(
                             teamName + (if (formation.isNotBlank()) " • $formation" else "") +
-                                if (confirmed) " • Resmi 11" else " • Tahmini / beklenen 11",
+                                lineupLabel,
                             fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.bodySmall
                         )
