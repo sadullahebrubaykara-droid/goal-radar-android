@@ -873,6 +873,7 @@ private fun MatchListScreen(
                                 )
                             }
                         }
+                        CompactGoalPrediction(match)
                         Text(
                             "Detay ve tahminleri aç",
                             style = MaterialTheme.typography.labelSmall,
@@ -880,6 +881,76 @@ private fun MatchListScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactGoalPrediction(match: MatchItem) {
+    val live = match.live || isLiveStatus(match.status)
+    var prediction by remember(match.id) { mutableStateOf<JSONObject?>(null) }
+
+    LaunchedEffect(match.id, live) {
+        if (!live) return@LaunchedEffect
+        val id = URLEncoder.encode(match.id, "UTF-8")
+        while (true) {
+            Backend.get("/api/analysis/$id") { response ->
+                prediction = response?.optJSONObject("remainingMatch")
+                    ?: response?.optJSONObject("remainingMatchPrediction")
+            }
+            delay(60_000L)
+        }
+    }
+
+    if (!live) return
+
+    val data = prediction
+    val available = data?.optBoolean("available", false) == true
+    val yes = data?.optDouble("olur", Double.NaN) ?: Double.NaN
+    val no = data?.optDouble("olmaz", Double.NaN) ?: Double.NaN
+
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        if (!available || yes.isNaN() || no.isNaN()) {
+            Text(
+                "GOL TAHMİNİ • Güncel istatistik bekleniyor",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "GOL TAHMİNİ",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "OLUR %${yes.toInt()}  •  OLMAZ %${no.toInt()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().height(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Box(
+                    Modifier.weight(yes.toFloat().coerceAtLeast(0.1f))
+                        .fillMaxHeight()
+                        .background(Color(0xFF22C55E))
+                )
+                Box(
+                    Modifier.weight(no.toFloat().coerceAtLeast(0.1f))
+                        .fillMaxHeight()
+                        .background(Color(0xFFEF4444))
+                )
             }
         }
     }
