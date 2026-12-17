@@ -27,47 +27,6 @@ private data class MatchChatMessage(
 )
 
 @Composable
-fun LiveChatLobbyScreen(
-    matches: List<MatchItem>,
-    onSelect: (MatchItem) -> Unit,
-    onRefresh: () -> Unit
-) {
-    Column(
-        Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text("Canlı maç sohbetleri", style = MaterialTheme.typography.titleLarge)
-        Text("Her karşılaşmanın kendine ait sohbet odası vardır.")
-        if (matches.isEmpty()) {
-            Text("Şu anda listelenmiş canlı maç yok.")
-            OutlinedButton(onClick = onRefresh) { Text("Maçları yenile") }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(matches, key = { it.id }) { match ->
-                    Card(
-                        onClick = { onSelect(match) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(match.league, style = MaterialTheme.typography.labelSmall)
-                                Text("${match.home} - ${match.away}", style = MaterialTheme.typography.titleSmall)
-                                Text(chatMatchTimeLabel(match), style = MaterialTheme.typography.bodySmall)
-                            }
-                            Text("Sohbete katıl  ›", color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun MatchChatScreen(match: MatchItem) {
     val user = FirebaseAuth.getInstance().currentUser
     val db = remember { FirebaseFirestore.getInstance() }
@@ -191,16 +150,5 @@ fun MatchChatScreen(match: MatchItem) {
                 ) { Text(if (sending) "..." else "Gönder") }
             }
         }
-    }
-}
-
-private fun chatMatchTimeLabel(match: MatchItem): String {
-    val status = match.status.uppercase(Locale.ROOT)
-    return when {
-        match.live || status in setOf("LIVE", "1H", "2H", "HT", "ET", "P", "INPLAY") ->
-            "CANLI • ${match.minute.ifBlank { "Canlı" }}"
-        status in setOf("FT", "AET", "PEN", "FINISHED") -> "BİTTİ"
-        match.kickoff.isNotBlank() -> "Başlangıç: ${match.kickoff}"
-        else -> match.status.ifBlank { "Durum bekleniyor" }
     }
 }
