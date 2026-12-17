@@ -1081,48 +1081,50 @@ private fun CompactGoalPrediction(match: MatchItem) {
 
 @Composable
 private fun CompactHalfPrediction(title: String, data: JSONObject?) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val period = if (title.contains("İKİNCİ")) "İkinci yarı" else "İlk yarı"
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(title, fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary)
-        CompactPredictionLine("Gol", data?.optJSONObject("total"))
-        CompactPredictionLine("Ev sahibi", data?.optJSONObject("home"))
-        CompactPredictionLine("Deplasman", data?.optJSONObject("away"))
+        CompactSingleMarketLine("$period gol olur", data?.optJSONObject("total"), useYes = true, fixedGreen = true)
+        CompactSingleMarketLine("$period gol olmaz", data?.optJSONObject("total"), useYes = false, fixedGreen = false)
+        CompactSingleMarketLine("$period ev sahibi gol atar", data?.optJSONObject("home"), useYes = true)
+        CompactSingleMarketLine("$period deplasman gol atar", data?.optJSONObject("away"), useYes = true)
     }
 }
 
 @Composable
-private fun CompactPredictionLine(label: String, data: JSONObject?) {
+private fun CompactSingleMarketLine(
+    label: String,
+    data: JSONObject?,
+    useYes: Boolean,
+    fixedGreen: Boolean? = null
+) {
     val available = data?.optBoolean("available", false) == true
     if (!available) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.labelSmall)
-            Text("Oran bekleniyor", style = MaterialTheme.typography.labelSmall,
+            Text("Veri bekleniyor", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         return
     }
-    val rawYes = data?.optDouble("olur", Double.NaN) ?: Double.NaN
-    val rawNo = data?.optDouble("olmaz", Double.NaN) ?: Double.NaN
-    if (!rawYes.isFinite() || !rawNo.isFinite() ||
-        rawYes !in 0.0..100.0 || rawNo !in 0.0..100.0) return
-    val total = (rawYes + rawNo).takeIf { it > 0.0 } ?: 100.0
-    val yes = (rawYes / total * 100.0).toInt().coerceIn(0, 100)
-    val no = 100 - yes
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val yes = data?.optDouble("olur", Double.NaN) ?: Double.NaN
+    val no = data?.optDouble("olmaz", Double.NaN) ?: Double.NaN
+    if (!yes.isFinite() || !no.isFinite() || yes !in 0.0..100.0 || no !in 0.0..100.0) return
+    val probability = (if (useYes) yes else no).toInt().coerceIn(0, 100)
+    val green = fixedGreen ?: (probability >= 50)
+    val tint = if (green) Color(0xFF16A34A) else Color(0xFFDC2626)
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium)
-            Text("Olur %$yes  •  Olmaz %$no",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold)
+            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
+            Text("%$probability", style = MaterialTheme.typography.labelSmall,
+                color = tint, fontWeight = FontWeight.Bold)
         }
-        Row(Modifier.fillMaxWidth().height(5.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (yes > 0) Box(Modifier.weight(yes.toFloat()).fillMaxHeight()
-                .background(Color(0xFF16A34A), MaterialTheme.shapes.small))
-            if (no > 0) Box(Modifier.weight(no.toFloat()).fillMaxHeight()
-                .background(Color(0xFFDC2626), MaterialTheme.shapes.small))
+        Box(Modifier.fillMaxWidth().height(5.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)) {
+            Box(Modifier.fillMaxWidth(probability / 100f).fillMaxHeight()
+                .background(tint, MaterialTheme.shapes.small))
         }
     }
 }
@@ -1170,44 +1172,9 @@ private fun MatchDetailScreen(
         }
 
         val nestedAnalysis = analysis?.optJSONObject("analysis") ?: analysis
-        val backendHalf = nestedAnalysis?.optInt("currentHalf", -99) ?: -99
-        val normalizedMatchStatus = normalizedStatus(match.status)
-        val minuteNumber = Regex("\\d+").find(match.minute)?.value?.toIntOrNull() ?: 0
-        // Explicit HT/2H status overrides stale currentHalf from cached analysis.
-        val activeHalf = when {
-            normalizedMatchStatus in setOf("ht", "half_time", "halftime", "break") -> 0
-            normalizedMatchStatus in setOf("2h", "second_half", "secondhalf") -> 2
-            normalizedMatchStatus in setOf("1h", "first_half", "firsthalf") -> 1
-            backendHalf == 2 -> 2
-            backendHalf == 1 -> 1
-            match.live && minuteNumber >= 46 -> 2
-            match.live -> 1
-            else -> 0
-        }
-
-        Text("GOL TAHMİNLERİ", fontWeight = FontWeight.Bold)
-        when (activeHalf) {
-            1 -> HalfPredictionTable(
-                "İLK YARI • 45 + UZATMALAR",
-                analysis?.optJSONObject("firstHalf")
-            )
-            2 -> HalfPredictionTable(
-                "İKİNCİ YARI • 90 + UZATMALAR",
-                analysis?.optJSONObject("secondHalf")
-            )
-            else -> Text(
-                if (match.live) {
-                    "İlk yarı tamamlandı. İkinci yarı başlayınca ikinci yarı tahminleri burada gösterilecek."
-                } else {
-                    "Maç başladığında yalnızca oynanan devrenin tahminleri gösterilecek."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
 
         Text("MAÇA AİT İSTATİSTİKLER", fontWeight = FontWeight.Bold)
-        StatisticsDataCard(analysis)
+        StatisticsDataCard(nestedAnalysis)
 
         if (analysis == null) {
             Text("Analiz yükleniyor veya sunucuda henüz analiz bulunmuyor.")
