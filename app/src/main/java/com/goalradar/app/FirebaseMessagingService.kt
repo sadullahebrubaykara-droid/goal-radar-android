@@ -54,7 +54,9 @@ class FirebaseMessagingService : FirebaseMessagingService() {
             NotificationService(applicationContext).showPrediction(
                 title = title,
                 message = body,
-                notificationId = notificationId
+                notificationId = notificationId,
+                matchId = matchId,
+                notificationType = notificationType
             )
 
             Log.d(
