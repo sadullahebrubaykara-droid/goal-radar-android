@@ -306,7 +306,10 @@ private fun isUpcomingMatch(match: MatchItem): Boolean {
     return kickoff >= System.currentTimeMillis()
 }
 
-private fun parseMatches(json: JSONObject?): List<MatchItem> {
+private fun parseMatches(
+    json: JSONObject?,
+    forceLive: Boolean = false
+): List<MatchItem> {
     if (json == null) return emptyList()
     val array = json.matchArray()
     val output = mutableListOf<MatchItem>()
@@ -369,7 +372,7 @@ private fun parseMatches(json: JSONObject?): List<MatchItem> {
                 awayScore = awayScore,
                 status = item.stringAny("status", "state"),
                 minute = item.stringAny("minute", "elapsed", "time"),
-                live = item.optBoolean("live", false) || isLiveStatus(item.stringAny("status", "state")),
+                live = forceLive || item.optBoolean("live", false) || isLiveStatus(item.stringAny("status", "state")),
                 kickoff = item.stringAny("kickoff", "time_utc", "start_time"),
                 country = countryName,
                 countryCode = countryCode
@@ -504,7 +507,7 @@ fun GoalPusulaApp(
 
             // Canlı maçları ayrıca çek; genel listede eksik olsa da ekle.
             Backend.get("/api/matches/live") { liveResponse ->
-                val live = parseMatches(liveResponse)
+                val live = parseMatches(liveResponse, forceLive = true)
                 val merged = (all + live)
                     .associateBy { it.id }
                     .values
