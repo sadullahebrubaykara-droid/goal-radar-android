@@ -2,6 +2,7 @@
 package com.goalradar.app
 
 import android.util.Log
+import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
@@ -21,6 +22,7 @@ class FirebaseMessagingService : FirebaseMessagingService() {
             .putString(TOKEN_KEY, token)
             .apply()
 
+        FcmTokenRegistrar.register(token)
         Log.d(TAG, "Yeni Firebase cihaz token'ı kaydedildi.")
     }
 
@@ -66,5 +68,50 @@ class FirebaseMessagingService : FirebaseMessagingService() {
     fun getSavedFcmToken(): String? {
         return getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             .getString(TOKEN_KEY, null)
+    }
+}
+
+
+object FcmTokenRegistrar {
+    private const val SERVER_URL =
+        "https://goal-radar-backend-ont2.onrender.com"
+
+    fun fetchAndRegister() {
+        FirebaseMessaging.getInstance().token
+            .addOnSuccessListener { token -> register(token) }
+            .addOnFailureListener { error ->
+                Log.w("GolPusulaFCM", "Firebase cihaz tokenı alınamadı.", error)
+            }
+    }
+
+    fun register(token: String) {
+        if (token.isBlank()) return
+        Thread {
+            var connection: java.net.HttpURLConnection? = null
+            try {
+                connection = (java.net.URL(
+                    "$SERVER_URL/api/notifications/register"
+                ).openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "application/json")
+                }
+                val payload = org.json.JSONObject().put("token", token).toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                if (code in 200..299) {
+                    Log.d("GolPusulaFCM", "Cihaz bildirimi backend'e kaydedildi.")
+                } else {
+                    Log.w("GolPusulaFCM", "Token kaydı başarısız. HTTP $code")
+                }
+            } catch (error: Exception) {
+                Log.w("GolPusulaFCM", "Token backend'e gönderilemedi.", error)
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
     }
 }
