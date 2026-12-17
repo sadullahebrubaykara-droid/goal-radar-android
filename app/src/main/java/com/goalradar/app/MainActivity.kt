@@ -33,6 +33,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.Executors
+import kotlinx.coroutines.delay
 
 private const val SERVER_URL = "https://goal-radar-backend-ont2.onrender.com"
 
@@ -278,6 +279,25 @@ fun GoalPusulaApp() {
         PermissionManager.createChannel(context)
         loadMatches()
         loadHistory()
+    }
+
+    val hasLiveMatches = matches.any { match ->
+        val status = match.status.lowercase().replace('-', '_').replace(' ', '_')
+        status in listOf("live", "started", "in_play", "inplay", "in_progress", "1h", "2h", "first_half", "second_half", "firsthalf", "secondhalf", "halftime", "half_time", "ht", "break") ||
+            status.contains("live") || status.contains("in_play")
+    }
+
+    LaunchedEffect(hasLiveMatches, page, selectedMatch?.id) {
+        while (true) {
+            delay(if (hasLiveMatches) 120_000L else 300_000L)
+            loadMatches()
+            if (page == Page.DETAIL) {
+                selectedMatch?.let { loadAnalysis(it) }
+            }
+            if (page == Page.STATISTICS || page == Page.HISTORY) {
+                loadHistory()
+            }
+        }
     }
 
     MaterialTheme(
