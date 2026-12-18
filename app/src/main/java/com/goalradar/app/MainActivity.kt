@@ -652,6 +652,7 @@ fun GoalPusulaApp(
     }
 
     var matchesRequestInFlight by remember { mutableStateOf(false) }
+    var liveAnalysisRequestInFlight by remember { mutableStateOf(false) }
 
     fun loadMatches() {
         // Avoid overlapping refreshes when resume, manual refresh and polling coincide.
@@ -663,8 +664,9 @@ fun GoalPusulaApp(
         // The daily endpoint already contains live, scheduled and completed fixtures.
         // One request avoids two competing lists and reduces UI/network churn.
         Backend.get("/api/matches/today?tz=Europe%2FIstanbul") { response ->
-            val parsed = parseMatches(response)
-            val mergedByFixture = linkedMapOf<String, MatchItem>()
+            try {
+                val parsed = parseMatches(response)
+                val mergedByFixture = linkedMapOf<String, MatchItem>()
             parsed.forEach { candidate ->
                 val teamsKey = listOf(candidate.home, candidate.away)
                     .map { it.trim().lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "") }
@@ -703,18 +705,23 @@ fun GoalPusulaApp(
                     .thenBy { it.home }
             )
 
-            matchesRequestInFlight = false
-            loading = false
-            if (response != null && response.optBoolean("success", true) && merged.isNotEmpty()) {
-                matches = merged
-                selectedMatch?.let { selected ->
-                    merged.firstOrNull { it.id == selected.id }?.let { selectedMatch = it }
+                if (response != null && response.optBoolean("success", true) && merged.isNotEmpty()) {
+                    matches = merged
+                    selectedMatch?.let { selected ->
+                        merged.firstOrNull { it.id == selected.id }?.let { selectedMatch = it }
+                    }
+                    error = ""
+                } else if (response == null) {
+                    error = "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
+                } else if (merged.isEmpty() && matches.isEmpty()) {
+                    error = "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
                 }
-                error = ""
-            } else if (response == null) {
-                error = "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
-            } else if (merged.isEmpty() && matches.isEmpty()) {
-                error = "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
+            } catch (_: Exception) {
+                error = "Maç verisi işlenirken sorun oluştu. Otomatik yenileme devam edecek."
+            } finally {
+                // Always release the lock, even if an unexpected payload cannot be parsed.
+                matchesRequestInFlight = false
+                loading = false
             }
         }
     }
@@ -765,20 +772,27 @@ fun GoalPusulaApp(
 
     // Fetch every live match analysis in one request instead of polling from each card.
     fun loadLiveAnalyses() {
+        if (liveAnalysisRequestInFlight) return
+        liveAnalysisRequestInFlight = true
         Backend.get("/api/analysis") { response ->
-            val rows = response?.optJSONArray("matches")
-            if (response?.optBoolean("success", false) == true && rows != null) {
-                val updated = mutableMapOf<String, JSONObject>()
-                for (index in 0 until rows.length()) {
-                    val item = rows.optJSONObject(index) ?: continue
-                    val id = item.optString("id")
-                    if (id.isBlank()) continue
-                    val itemAnalysis = item.optJSONObject("analysis")
-                        ?: item.optJSONObject("data")
-                        ?: continue
-                    updated[id] = itemAnalysis
+            try {
+                val rows = response?.optJSONArray("matches")
+                if (response?.optBoolean("success", false) == true && rows != null) {
+                    val updated = mutableMapOf<String, JSONObject>()
+                    for (index in 0 until rows.length()) {
+                        val item = rows.optJSONObject(index) ?: continue
+                        val id = item.optString("id")
+                        if (id.isBlank()) continue
+                        val itemAnalysis = item.optJSONObject("analysis")
+                            ?: item.optJSONObject("data")
+                            ?: continue
+                        updated[id] = itemAnalysis
+                    }
+                    liveAnalyses = updated
                 }
-                liveAnalyses = updated
+            } finally {
+                // A failed/odd response must not permanently stop future live updates.
+                liveAnalysisRequestInFlight = false
             }
         }
     }
