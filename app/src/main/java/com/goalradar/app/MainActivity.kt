@@ -1096,7 +1096,7 @@ private fun MatchListScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(12.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF080D16)).padding(12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1186,7 +1186,7 @@ private fun MatchListScreen(
             if (header != null) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = Color(0xFF1B2635),
                     shape = MaterialTheme.shapes.medium
                 ) {
                     Row(
@@ -1202,7 +1202,7 @@ private fun MatchListScreen(
                             header.league.ifBlank { "Lig bilgisi yok" },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = Color(0xFFD6B46A)
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
@@ -1215,7 +1215,9 @@ private fun MatchListScreen(
             } else if (match != null) {
                 Card(
                     onClick = { onSelect(match) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Row(
@@ -1407,19 +1409,19 @@ private fun MatchDetailScreen(
     var selectedModule by remember(match.id) { mutableIntStateOf(0) }
     val moduleNames = listOf("İstatistik", "Puan durumu", "Kadrolar", "Son 5 maç", "Sohbet")
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().background(Color(0xFF080D16)).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         OutlinedButton(onClick = onBack) { Text("← Maçlara dön") }
-        Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(match.league.ifBlank { "Lig bilgisi yok" }, style = MaterialTheme.typography.labelLarge)
+                Text(match.league.ifBlank { "Lig bilgisi yok" }, color = Color(0xFFD6B46A), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 Text("${countryFlag(match.countryCode, match.country)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
                     style = MaterialTheme.typography.labelMedium)
                 Text("${match.home}  -  ${match.away}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                     style = MaterialTheme.typography.headlineLarge,
-                    color = Color(0xFF60A5FA),
+                    color = Color(0xFFD6B46A),
                     fontWeight = FontWeight.ExtraBold)
                 Text(
                     matchTimeLabel(match),
