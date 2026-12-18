@@ -654,7 +654,8 @@ fun GoalPusulaApp(
                 val updated = mutableMapOf<String, JSONObject>()
                 for (index in 0 until rows.length()) {
                     val item = rows.optJSONObject(index) ?: continue
-                    val id = item.optString("id").ifBlank { continue }
+                    val id = item.optString("id")
+                    if (id.isBlank()) continue
                     val itemAnalysis = item.optJSONObject("analysis")
                         ?: item.optJSONObject("data")
                         ?: continue
