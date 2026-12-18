@@ -160,7 +160,7 @@ object PermissionManager {
 }
 
 private object Backend {
-    private val executor = Executors.newFixedThreadPool(6)
+    private val executor = Executors.newFixedThreadPool(3)
 
     fun get(path: String, callback: (JSONObject?) -> Unit) {
         executor.execute {
@@ -551,19 +551,21 @@ fun GoalPusulaApp(
             .getBoolean("disclaimer_accepted_v1", false))
     }
 
-    fun loadMatches() {
-        loading = true
-        error = ""
-        var allResponse: JSONObject? = null
-        var liveResponse: JSONObject? = null
-        var completedRequests = 0
+    var matchesRequestInFlight by remember { mutableStateOf(false) }
 
-        fun finishWhenReady() {
-            if (completedRequests < 2) return
-            val all = parseMatches(allResponse)
-            val live = parseMatches(liveResponse, forceLive = true)
+    fun loadMatches() {
+        // Avoid overlapping refreshes when resume, manual refresh and polling coincide.
+        if (matchesRequestInFlight) return
+        matchesRequestInFlight = true
+        loading = matches.isEmpty()
+        error = ""
+
+        // The daily endpoint already contains live, scheduled and completed fixtures.
+        // One request avoids two competing lists and reduces UI/network churn.
+        Backend.get("/api/matches/today?tz=Europe%2FIstanbul") { response ->
+            val parsed = parseMatches(response)
             val mergedByFixture = linkedMapOf<String, MatchItem>()
-            (all + live).forEach { candidate ->
+            parsed.forEach { candidate ->
                 val teamsKey = listOf(candidate.home, candidate.away)
                     .map { it.trim().lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "") }
                     .sorted().joinToString("|")
@@ -594,34 +596,19 @@ fun GoalPusulaApp(
                     .thenBy { it.home }
             )
 
+            matchesRequestInFlight = false
             loading = false
-            if (merged.isNotEmpty()) {
+            if (response != null && response.optBoolean("success", true) && merged.isNotEmpty()) {
                 matches = merged
                 selectedMatch?.let { selected ->
                     merged.firstOrNull { it.id == selected.id }?.let { selectedMatch = it }
                 }
                 error = ""
-            } else {
-                error = when {
-                    allResponse == null && liveResponse == null ->
-                        "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
-                    else ->
-                        "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
-                }
+            } else if (response == null) {
+                error = "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
+            } else if (merged.isEmpty() && matches.isEmpty()) {
+                error = "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
             }
-        }
-
-        // Genel liste ve canlı liste paralel çekilir; genel listenin yavaşlaması
-        // canlı karşılaşmanın ekrana gelmesini engellemez.
-        Backend.get("/api/matches/today?tz=Europe%2FIstanbul") { response ->
-            allResponse = response
-            completedRequests++
-            finishWhenReady()
-        }
-        Backend.get("/api/matches/live") { response ->
-            liveResponse = response
-            completedRequests++
-            finishWhenReady()
         }
     }
 
@@ -706,7 +693,7 @@ fun GoalPusulaApp(
 
     LaunchedEffect(hasLiveMatches, page, selectedMatch?.id) {
         while (true) {
-            delay(if (hasLiveMatches) 15_000L else 300_000L)
+            delay(if (hasLiveMatches) 30_000L else 300_000L)
             loadMatches()
             if (page == Page.DETAIL) {
                 selectedMatch?.let { loadAnalysis(it) }
