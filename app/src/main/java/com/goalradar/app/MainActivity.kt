@@ -20,6 +20,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +44,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 
@@ -91,6 +94,7 @@ data class MatchItem(
     val minute: String,
     val live: Boolean = false,
     val kickoff: String = "",
+    val finishedAt: String = "",
     val country: String = "",
     val countryCode: String = "",
     val homeLogo: String = "",
@@ -158,7 +162,7 @@ object PermissionManager {
 }
 
 private object Backend {
-    private val executor = Executors.newFixedThreadPool(6)
+    private val executor = Executors.newFixedThreadPool(3)
 
     fun get(path: String, callback: (JSONObject?) -> Unit) {
         executor.execute {
@@ -296,6 +300,13 @@ private fun isScheduledStatus(value: String): Boolean =
         "tbd", "to_be_determined", "upcoming"
     )
 
+private fun matchStatusPriority(match: MatchItem): Int = when {
+    isFinishedStatus(match.status) -> 3
+    match.live || isLiveStatus(match.status) -> 2
+    isUpcomingMatch(match) -> 1
+    else -> 0
+}
+
 private fun kickoffTimeMillis(value: String): Long? {
     if (value.isBlank()) return null
     val normalized = value.replace(
@@ -318,6 +329,19 @@ private fun isUpcomingMatch(match: MatchItem): Boolean {
     if (kickoff != null) return kickoff >= System.currentTimeMillis()
     return isScheduledStatus(match.status) ||
         normalizedStatus(match.status) in setOf("pending", "notstarted", "not_yet_started", "created")
+}
+
+private fun isFinishedToday(match: MatchItem): Boolean {
+    if (!isFinishedStatus(match.status)) return false
+    // The backend assigns completed fixtures by the actual finish timestamp,
+    // not kickoff date (a late match may finish after Türkiye midnight).
+    val finished = kickoffTimeMillis(match.finishedAt)
+        ?: kickoffTimeMillis(match.kickoff)
+        ?: return false
+    val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
+        timeZone = TimeZone.getTimeZone("Europe/Istanbul")
+    }
+    return dateFormat.format(finished) == dateFormat.format(System.currentTimeMillis())
 }
 
 private fun parseMatches(
@@ -388,6 +412,7 @@ private fun parseMatches(
                 minute = item.stringAny("minute", "elapsed", "time"),
                 live = forceLive || item.optBoolean("live", false) || isLiveStatus(item.stringAny("status", "state")),
                 kickoff = item.stringAny("kickoff", "time_utc", "start_time", "date", "datetime"),
+                finishedAt = item.stringAny("finishedAt", "finished_at"),
                 country = countryName,
                 countryCode = countryCode,
                 homeLogo = homeObject?.stringAny("logo", "image", "crest", "badge", "team_logo")
@@ -397,7 +422,7 @@ private fun parseMatches(
             )
         )
     }
-    return output.filterNot { isFinishedStatus(it.status) }
+    return output
 }
 
 private fun formatKickoff(value: String): String {
@@ -500,6 +525,9 @@ fun GoalPusulaApp(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var analysis by remember { mutableStateOf<JSONObject?>(null) }
+    var liveAnalyses by remember { mutableStateOf<Map<String, JSONObject>>(emptyMap()) }
+    // Keep the match list scroll position while opening and leaving match details.
+    val matchListState = rememberLazyListState()
     var matchDetails by remember { mutableStateOf<JSONObject?>(null) }
     var history by remember { mutableStateOf<JSONObject?>(null) }
 
@@ -535,19 +563,21 @@ fun GoalPusulaApp(
             .getBoolean("disclaimer_accepted_v1", false))
     }
 
-    fun loadMatches() {
-        loading = true
-        error = ""
-        var allResponse: JSONObject? = null
-        var liveResponse: JSONObject? = null
-        var completedRequests = 0
+    var matchesRequestInFlight by remember { mutableStateOf(false) }
 
-        fun finishWhenReady() {
-            if (completedRequests < 2) return
-            val all = parseMatches(allResponse)
-            val live = parseMatches(liveResponse, forceLive = true)
+    fun loadMatches() {
+        // Avoid overlapping refreshes when resume, manual refresh and polling coincide.
+        if (matchesRequestInFlight) return
+        matchesRequestInFlight = true
+        loading = matches.isEmpty()
+        error = ""
+
+        // The daily endpoint already contains live, scheduled and completed fixtures.
+        // One request avoids two competing lists and reduces UI/network churn.
+        Backend.get("/api/matches/today?tz=Europe%2FIstanbul") { response ->
+            val parsed = parseMatches(response)
             val mergedByFixture = linkedMapOf<String, MatchItem>()
-            (all + live).forEach { candidate ->
+            parsed.forEach { candidate ->
                 val teamsKey = listOf(candidate.home, candidate.away)
                     .map { it.trim().lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "") }
                     .sorted().joinToString("|")
@@ -559,11 +589,18 @@ fun GoalPusulaApp(
                 if (previous == null) {
                     mergedByFixture[key] = candidate
                 } else {
-                    val candidateIsLive = candidate.live || isLiveStatus(candidate.status)
-                    val previousIsLive = previous.live || isLiveStatus(previous.status)
-                    val preferred = if (candidateIsLive && !previousIsLive) candidate else previous
+                    // Provider feeds can briefly return the same fixture as both
+                    // live/scheduled and completed. A finished record must win,
+                    // otherwise today's Results tab can silently lose the final score.
+                    val preferred = if (
+                        matchStatusPriority(candidate) > matchStatusPriority(previous)
+                    ) candidate else previous
                     val other = if (preferred === candidate) previous else candidate
                     mergedByFixture[key] = preferred.copy(
+                        homeScore = preferred.homeScore.ifBlank { other.homeScore },
+                        awayScore = preferred.awayScore.ifBlank { other.awayScore },
+                        status = preferred.status.ifBlank { other.status },
+                        finishedAt = preferred.finishedAt.ifBlank { other.finishedAt },
                         homeLogo = preferred.homeLogo.ifBlank { other.homeLogo },
                         awayLogo = preferred.awayLogo.ifBlank { other.awayLogo },
                         country = preferred.country.ifBlank { other.country },
@@ -578,34 +615,19 @@ fun GoalPusulaApp(
                     .thenBy { it.home }
             )
 
+            matchesRequestInFlight = false
             loading = false
-            if (merged.isNotEmpty()) {
+            if (response != null && response.optBoolean("success", true) && merged.isNotEmpty()) {
                 matches = merged
                 selectedMatch?.let { selected ->
                     merged.firstOrNull { it.id == selected.id }?.let { selectedMatch = it }
                 }
                 error = ""
-            } else {
-                error = when {
-                    allResponse == null && liveResponse == null ->
-                        "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
-                    else ->
-                        "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
-                }
+            } else if (response == null) {
+                error = "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
+            } else if (merged.isEmpty() && matches.isEmpty()) {
+                error = "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
             }
-        }
-
-        // Genel liste ve canlı liste paralel çekilir; genel listenin yavaşlaması
-        // canlı karşılaşmanın ekrana gelmesini engellemez.
-        Backend.get("/api/matches") { response ->
-            allResponse = response
-            completedRequests++
-            finishWhenReady()
-        }
-        Backend.get("/api/matches/live") { response ->
-            liveResponse = response
-            completedRequests++
-            finishWhenReady()
         }
     }
 
@@ -636,16 +658,56 @@ fun GoalPusulaApp(
         }
     }
 
+    var analysisRequestMatchId by remember { mutableStateOf("") }
+    var detailsRequestMatchId by remember { mutableStateOf("") }
+
     fun loadAnalysis(match: MatchItem) {
-        analysis = null
+        if (selectedMatch?.id != match.id) return
+        if (analysisRequestMatchId != match.id) analysis = null
+        analysisRequestMatchId = match.id
         val id = URLEncoder.encode(match.id, "UTF-8")
-        Backend.get("/api/analysis/$id") { analysis = it }
+        Backend.get("/api/analysis/$id") { response ->
+            // Ignore late responses from a match the user has already left.
+            if (selectedMatch?.id == match.id && analysisRequestMatchId == match.id) {
+                analysis = response
+            }
+        }
+    }
+
+    // Fetch every live match analysis in one request instead of polling from each card.
+    fun loadLiveAnalyses() {
+        Backend.get("/api/analysis") { response ->
+            val rows = response?.optJSONArray("matches")
+            if (response?.optBoolean("success", false) == true && rows != null) {
+                val updated = mutableMapOf<String, JSONObject>()
+                for (index in 0 until rows.length()) {
+                    val item = rows.optJSONObject(index) ?: continue
+                    val id = item.optString("id")
+                    if (id.isBlank()) continue
+                    val itemAnalysis = item.optJSONObject("analysis")
+                        ?: item.optJSONObject("data")
+                        ?: continue
+                    updated[id] = itemAnalysis
+                }
+                liveAnalyses = updated
+            }
+        }
     }
 
     fun loadMatchDetails(match: MatchItem) {
-        matchDetails = null
+        if (selectedMatch?.id != match.id) return
+        // Keep the previous detail snapshot visible during a refresh. Clear it
+        // only when switching fixtures, avoiding a blank/flickering detail page.
+        if (detailsRequestMatchId != match.id) matchDetails = null
+        detailsRequestMatchId = match.id
         val id = URLEncoder.encode(match.id, "UTF-8")
-        Backend.get("/api/matches/$id/details") { matchDetails = it }
+        Backend.get("/api/matches/$id/details") { response ->
+            // A slower response for the previous fixture must not overwrite
+            // the details of the currently selected match.
+            if (selectedMatch?.id == match.id && detailsRequestMatchId == match.id) {
+                matchDetails = response
+            }
+        }
     }
 
     LaunchedEffect(matches, notificationMatchId) {
@@ -673,7 +735,10 @@ fun GoalPusulaApp(
         if (resumeTick > 0) {
             loadMatches()
             loadHistory()
-            if (page == Page.DETAIL) selectedMatch?.let { loadAnalysis(it) }
+            if (page == Page.DETAIL) selectedMatch?.let {
+                loadAnalysis(it)
+                loadMatchDetails(it)
+            }
         }
     }
 
@@ -689,11 +754,16 @@ fun GoalPusulaApp(
     }
 
     LaunchedEffect(hasLiveMatches, page, selectedMatch?.id) {
+        if (hasLiveMatches) loadLiveAnalyses() else liveAnalyses = emptyMap()
         while (true) {
-            delay(if (hasLiveMatches) 15_000L else 300_000L)
+            delay(if (hasLiveMatches) 30_000L else 300_000L)
             loadMatches()
+            if (hasLiveMatches) loadLiveAnalyses()
             if (page == Page.DETAIL) {
-                selectedMatch?.let { loadAnalysis(it) }
+                selectedMatch?.let {
+                    loadAnalysis(it)
+                    loadMatchDetails(it)
+                }
             }
             if (page == Page.STATISTICS || page == Page.HISTORY) {
                 loadHistory()
@@ -788,6 +858,8 @@ fun GoalPusulaApp(
                         filter = matchFilter,
                         onFilterChange = { matchFilter = it },
                         onRefresh = { loadMatches() },
+                        liveAnalyses = liveAnalyses,
+                        listState = matchListState,
                         onSelect = {
                             selectedMatch = it
                             navigateTo(Page.DETAIL)
@@ -985,6 +1057,13 @@ fun GoalPusulaApp(
     }
 }
 
+private data class MatchListRow(
+    val key: String,
+    val header: MatchItem? = null,
+    val match: MatchItem? = null,
+    val count: Int = 0
+)
+
 @Composable
 private fun MatchListScreen(
     matches: List<MatchItem>,
@@ -993,11 +1072,14 @@ private fun MatchListScreen(
     filter: String,
     onFilterChange: (String) -> Unit,
     onRefresh: () -> Unit,
+    liveAnalyses: Map<String, JSONObject>,
+    listState: LazyListState,
     onSelect: (MatchItem) -> Unit
 ) {
     val visible = matches.filter { match ->
         when (filter) {
             "Canlı" -> match.live || isLiveStatus(match.status)
+            "Sonuçlanan" -> isFinishedToday(match)
             else -> isUpcomingMatch(match)
         }
     }
@@ -1007,12 +1089,12 @@ private fun MatchListScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("Bülten", "Canlı").forEach {
+            listOf("Bülten", "Canlı", "Sonuçlanan").forEach {
                 FilterChip(
                     selected = filter == it,
                     onClick = { onFilterChange(it) },
                     modifier = Modifier.weight(1f),
-                    label = { Text(it) }
+                    label = { Text(it, maxLines = 1) }
                 )
             }
         }
@@ -1035,134 +1117,156 @@ private fun MatchListScreen(
             EmptyScreen("Bu kategoride maç bulunamadı.")
         }
 
-        // Aynı ülke/lig farklı sağlayıcılarda küçük yazım farklarıyla
-        // geldiğinde ayrı başlıklar oluşturma; önce normalize ederek grupla.
-        val groupedMatches = visible
-            .groupBy { match ->
-                val countryKey = match.country.trim().lowercase(Locale.ROOT)
-                    .ifBlank { match.countryCode.trim().lowercase(Locale.ROOT) }
-                val leagueKey = match.league.trim().lowercase(Locale.ROOT)
-                    .ifBlank { "lig bilgisi yok" }
-                "$countryKey|$leagueKey"
-            }
-            .values
-            .map { group ->
-                group.sortedWith(
-                    compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
-                        .thenBy { it.home.lowercase(Locale.ROOT) }
+        // Keep each league header and match in its own LazyColumn row.
+    // The old nested group.forEach composed every match in a league at once,
+    // which increased recompositions and made scrolling feel stuck on busy days.
+    val groupedMatches = visible
+        .groupBy { match ->
+            val countryKey = match.country.trim().lowercase(Locale.ROOT)
+                .ifBlank { match.countryCode.trim().lowercase(Locale.ROOT) }
+            val leagueKey = match.league.trim().lowercase(Locale.ROOT)
+                .ifBlank { "lig bilgisi yok" }
+            "$countryKey|$leagueKey"
+        }
+        .values
+        .map { group ->
+            group.sortedWith(
+                compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                    .thenBy { it.home.lowercase(Locale.ROOT) }
+            )
+        }
+        .sortedBy { group ->
+            group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
+        }
+
+    val listRows = buildList {
+        groupedMatches.forEach { group ->
+            val header = group.first()
+            val countryKey = header.country.trim().lowercase(Locale.ROOT)
+                .ifBlank { header.countryCode.trim().lowercase(Locale.ROOT) }
+            val leagueKey = header.league.trim().lowercase(Locale.ROOT)
+                .ifBlank { "lig bilgisi yok" }
+            val groupKey = "$countryKey|$leagueKey"
+            add(MatchListRow(key = "header:$groupKey", header = header, count = group.size))
+            group.forEach { match ->
+                add(
+                    MatchListRow(
+                        key = "match:${match.id}:${match.home}:${match.away}",
+                        match = match
+                    )
                 )
             }
-            .sortedBy { group ->
-                group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
-            }
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items(groupedMatches) { group ->
-                val header = group.first()
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = MaterialTheme.shapes.medium
+        }
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        contentPadding = PaddingValues(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(items = listRows, key = { it.key }) { row ->
+            val header = row.header
+            val match = row.match
+            if (header != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Text(
+                            countryFlag(header.countryCode, header.country),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            header.league.ifBlank { "Lig bilgisi yok" },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "${row.count} maç",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else if (match != null) {
+                Card(
+                    onClick = { onSelect(match) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp)
+                ) {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                            Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                countryFlag(header.countryCode, header.country),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Spacer(Modifier.width(7.dp))
-                            Text(
-                                "${header.league.ifBlank { "Lig bilgisi yok" }}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                group.size.toString() + " maç",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    group.forEach { match ->
-                        Card(
-                            onClick = { onSelect(match) },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
-                        ) {
-                            Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (match.homeLogo.isNotBlank()) {
-                                                AsyncImage(
-                                                    model = match.homeLogo,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(Modifier.width(5.dp))
-                                            }
-                                            Text(match.home, fontWeight = FontWeight.SemiBold,
-                                                style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                                        }
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (match.awayLogo.isNotBlank()) {
-                                                AsyncImage(
-                                                    model = match.awayLogo,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(Modifier.width(5.dp))
-                                            }
-                                            Text(match.away, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                                        }
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(
-                                            "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
+                            Column(
+                                Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (match.homeLogo.isNotBlank()) {
+                                        AsyncImage(
+                                            model = match.homeLogo,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
                                         )
-                                        Text(matchTimeLabel(match), style = MaterialTheme.typography.labelSmall)
+                                        Spacer(Modifier.width(5.dp))
                                     }
+                                    Text(
+                                        match.home,
+                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1
+                                    )
                                 }
-                                CompactGoalPrediction(match)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (match.awayLogo.isNotBlank()) {
+                                        AsyncImage(
+                                            model = match.awayLogo,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                    }
+                                    Text(
+                                        match.away,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    matchTimeLabel(match),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
                             }
                         }
+                        CompactGoalPrediction(match, liveAnalyses[match.id])
                     }
                 }
             }
         }
     }
 }
+}
 
 @Composable
-private fun CompactGoalPrediction(match: MatchItem) {
+private fun CompactGoalPrediction(match: MatchItem, analysis: JSONObject?) {
     val live = match.live || isLiveStatus(match.status)
-    var analysis by remember(match.id) { mutableStateOf<JSONObject?>(null) }
-
-    LaunchedEffect(match.id, live) {
-        if (!live) return@LaunchedEffect
-        val id = URLEncoder.encode(match.id, "UTF-8")
-        while (true) {
-            Backend.get("/api/analysis/$id") { response ->
-                // Backend yanıtını hem yeni hem eski JSON zarfıyla güvenli oku.
-                analysis = response?.optJSONObject("analysis")
-                    ?: response?.optJSONObject("data")
-                    ?: response
-            }
-            delay(30_000L)
-        }
-    }
-
     val status = normalizedStatus(match.status)
     val minute = Regex("\\d+").find(match.minute)?.value?.toIntOrNull() ?: 0
     val backendHalf = analysis?.optInt("currentHalf", -99) ?: -99
@@ -1213,14 +1317,14 @@ private fun CompactHalfPrediction(title: String, data: JSONObject?) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary)
         Text(
-            "Takım yüzdeleri, gol gelirse ev sahibi/deplasman payını gösterir; ikisi toplam %100'dür.",
+            "Ev sahibi ve deplasmanın gol olasılıkları ayrı hesaplanır; bu yüzdelerin toplamı %100 olmak zorunda değildir.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         CompactSingleMarketLine("$period gol olur", data?.optJSONObject("total"), useYes = true, fixedGreen = true)
         CompactSingleMarketLine("$period gol olmaz", data?.optJSONObject("total"), useYes = false, fixedGreen = false)
-        CompactSingleMarketLine("$period gol olursa ev sahibi atar", data?.optJSONObject("home"), useYes = true)
-        CompactSingleMarketLine("$period gol olursa deplasman atar", data?.optJSONObject("away"), useYes = true)
+        CompactSingleMarketLine("Ev sahibi gol atar", data?.optJSONObject("home"), useYes = true)
+        CompactSingleMarketLine("Deplasman gol atar", data?.optJSONObject("away"), useYes = true)
     }
 }
 
@@ -1243,18 +1347,21 @@ private fun CompactSingleMarketLine(
     val yes = data?.optDouble("olur", Double.NaN) ?: Double.NaN
     val no = data?.optDouble("olmaz", Double.NaN) ?: Double.NaN
     if (!yes.isFinite() || !no.isFinite() || yes !in 0.0..100.0 || no !in 0.0..100.0) return
-    val probability = (if (useYes) yes else no).toInt().coerceIn(0, 100)
-    val green = fixedGreen ?: (probability >= 50)
+    // Keep one decimal place: converting toInt() truncated both sides
+    // (e.g. 6.9% and 93.1% appeared as 6% and 93%).
+    val probability = (if (useYes) yes else no).coerceIn(0.0, 100.0)
+    val probabilityLabel = String.format(Locale("tr", "TR"), "%.1f", probability)
+    val green = fixedGreen ?: (probability >= 50.0)
     val tint = if (green) Color(0xFF16A34A) else Color(0xFFDC2626)
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
-            Text("%$probability", style = MaterialTheme.typography.labelSmall,
+            Text("%$probabilityLabel", style = MaterialTheme.typography.labelSmall,
                 color = tint, fontWeight = FontWeight.Bold)
         }
         Box(Modifier.fillMaxWidth().height(5.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)) {
-            Box(Modifier.fillMaxWidth(probability / 100f).fillMaxHeight()
+            Box(Modifier.fillMaxWidth((probability / 100.0).toFloat()).fillMaxHeight()
                 .background(tint, MaterialTheme.shapes.small))
         }
     }
@@ -1304,7 +1411,7 @@ private fun MatchDetailScreen(
         }
         val nestedAnalysis = analysis?.optJSONObject("analysis") ?: analysis
         when (selectedModule) {
-            0 -> StatisticsDataCard(nestedAnalysis, match)
+            0 -> StatisticsDataCard(nestedAnalysis, match, details)
             1 -> MatchStandingsModule(match, details)
             2 -> MatchSquadsModule(match, details)
             3 -> MatchRecentMatchesModule(match, details)
@@ -1313,7 +1420,9 @@ private fun MatchDetailScreen(
                 MatchChatScreen(match, onPremiumRequired)
             }
         }
-        if (analysis == null) Text("Analiz yükleniyor veya sunucuda henüz analiz bulunmuyor.")
+        if (analysis == null && !isFinishedStatus(match.status)) {
+            Text("Analiz yükleniyor veya sunucuda henüz analiz bulunmuyor.")
+        }
         Button(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) { Text("Analizi yenile") }
         Text("Bu uygulamadaki analiz ve tahminler bilgilendirme amaçlıdır. Kesin sonuç garantisi vermez.",
             style = MaterialTheme.typography.bodySmall)
@@ -1328,11 +1437,14 @@ private fun HalfPredictionTable(title: String, data: JSONObject?) {
         Text(title, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                PredictionMarketLine("$period gol olur / olmaz", data?.optJSONObject("total"),
+                PredictionMarketLine("$period toplam gol olur / olmaz", data?.optJSONObject("total"),
                     "GOL OLUR", "GOL OLMAZ")
                 HorizontalDivider()
-                PredictionMarketLine("$period gol olursa hangi takım atar?", data?.optJSONObject("home"),
-                    "EV SAHİBİ ATAR", "DEPLASMAN ATAR")
+                PredictionMarketLine("$period ev sahibi gol atar / atamaz", data?.optJSONObject("home"),
+                    "EV SAHİBİ ATAR", "EV SAHİBİ ATAMAZ")
+                HorizontalDivider()
+                PredictionMarketLine("$period deplasman gol atar / atamaz", data?.optJSONObject("away"),
+                    "DEPLASMAN ATAR", "DEPLASMAN ATAMAZ")
             }
         }
     }
@@ -1492,8 +1604,15 @@ private fun PreMatchDataCard(data: JSONObject?) {
 }
 
 @Composable
-private fun StatisticsDataCard(analysis: JSONObject?, match: MatchItem) {
+private fun StatisticsDataCard(
+    analysis: JSONObject?,
+    match: MatchItem,
+    details: JSONObject?
+) {
+    // Finished fixtures have no live analysis response; show the saved final
+    // statistics from the completed-match details endpoint instead.
     val stats = analysis?.optJSONObject("statistics")
+        ?: details?.optJSONObject("statistics")
     if (stats == null) {
         Text("İstatistik verisi henüz mevcut değil.")
         return
@@ -1762,23 +1881,31 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
                         if (eventSide(item) != side) continue
                         count++
                         val minute = item.stringAny("minute", "time", "elapsed", "elapsed_time")
+                        val addedMinute = item.stringAny("addedMinute", "added_minute", "added")
                         val player = item.optJSONObject("player")?.stringAny("name")
                             ?: item.stringAny("playerName", "player_name", "player", "name")
                         val assist = item.optJSONObject("assist")?.stringAny("name")
                             ?: item.stringAny("assistName", "assist_name")
-                        val type = item.stringAny("type", "kind", "incident", "detail").lowercase(Locale.ROOT)
+                        val type = item.stringAny("type", "kind", "incident")
+                        val detail = item.stringAny("detail", "comments", "description")
+                        val eventLabel = "$type $detail".trim().lowercase(Locale.ROOT)
                         val symbol = when {
-                            type.contains("goal") || type.contains("gol") -> "⚽"
-                            type.contains("red") || type.contains("kırmızı") -> "🟥"
-                            type.contains("yellow") || type.contains("sarı") -> "🟨"
-                            type.contains("sub") || type.contains("change") || type.contains("değiş") -> "🔁"
+                            eventLabel.contains("red") || eventLabel.contains("kırmızı") -> "🟥"
+                            eventLabel.contains("yellow") || eventLabel.contains("sarı") -> "🟨"
+                            eventLabel.contains("goal") || eventLabel.contains("gol") -> "⚽"
+                            eventLabel.contains("corner") || eventLabel.contains("korner") -> "🚩"
+                            eventLabel.contains("sub") || eventLabel.contains("change") || eventLabel.contains("değiş") -> "🔁"
                             else -> "•"
                         }
                         Text(buildString {
-                            append(symbol).append(" ").append(minute.ifBlank { "—" }).append("'")
+                            append(symbol).append(" ").append(minute.ifBlank { "—" })
+                            if (addedMinute.isNotBlank()) append("+").append(addedMinute)
+                            append("'")
                             if (player.isNotBlank()) append("  ").append(player)
-                            if (assist.isNotBlank() && (type.contains("goal") || type.contains("gol"))) append(" (").append(assist).append(")")
-                            if (type.isNotBlank()) append("\n").append(type.replaceFirstChar { it.uppercase() })
+                            if (assist.isNotBlank() && eventLabel.contains("goal")) append(" (").append(assist).append(")")
+                            if (type.isNotBlank() || detail.isNotBlank()) {
+                                append("\n").append(listOf(type, detail).filter { it.isNotBlank() }.joinToString(" · "))
+                            }
                         }, style = MaterialTheme.typography.bodySmall)
                     }
                 }
