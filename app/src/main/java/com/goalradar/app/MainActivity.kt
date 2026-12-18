@@ -2469,10 +2469,12 @@ private fun HistoryScreen(history: JSONObject?) {
         val predictions = match.optJSONArray("predictions") ?: JSONArray()
         (0 until predictions.length()).mapNotNull { predictions.optJSONObject(it) }
     }
-    val settled = allPredictions.map { predictionResult(it) }
-        .filter { it == "Doğru" || it == "Yanlış" }
+    val results = allPredictions.map { predictionResult(it) }
+    val settled = results.filter { it == "Doğru" || it == "Yanlış" }
     val wins = settled.count { it == "Doğru" }
     val losses = settled.count { it == "Yanlış" }
+    val pending = results.count { it == "Bekliyor" }
+    val unscored = results.count { it == "Değerlendirilemedi" }
 
     Column(
         Modifier.fillMaxSize().background(Color(0xFF080D16)).padding(16.dp),
@@ -2519,10 +2521,18 @@ private fun HistoryScreen(history: JSONObject?) {
             Card(Modifier.weight(1f),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF172232))) {
                 Column(Modifier.padding(12.dp)) {
-                    Text("${allPredictions.size - settled.size}",
-                        color = Color(0xFFE4EAF2), style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold)
+                    Text("$pending", color = Color(0xFFE4EAF2),
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text("Bekleyen", color = Color(0xFFB7C2D0), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Card(Modifier.weight(1f),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF242536))) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("$unscored", color = Color(0xFFC5B7F0),
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Değerlendirilemedi", color = Color(0xFFB7C2D0),
+                        style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
