@@ -1217,14 +1217,14 @@ private fun CompactHalfPrediction(title: String, data: JSONObject?) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary)
         Text(
-            "Takım yüzdeleri, gol gelirse ev sahibi/deplasman payını gösterir; ikisi toplam %100'dür.",
+            "Ev sahibi ve deplasmanın gol olasılıkları ayrı hesaplanır; bu yüzdelerin toplamı %100 olmak zorunda değildir.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         CompactSingleMarketLine("$period gol olur", data?.optJSONObject("total"), useYes = true, fixedGreen = true)
         CompactSingleMarketLine("$period gol olmaz", data?.optJSONObject("total"), useYes = false, fixedGreen = false)
-        CompactSingleMarketLine("$period gol olursa ev sahibi atar", data?.optJSONObject("home"), useYes = true)
-        CompactSingleMarketLine("$period gol olursa deplasman atar", data?.optJSONObject("away"), useYes = true)
+        CompactSingleMarketLine("Ev sahibi gol atar", data?.optJSONObject("home"), useYes = true)
+        CompactSingleMarketLine("Deplasman gol atar", data?.optJSONObject("away"), useYes = true)
     }
 }
 
