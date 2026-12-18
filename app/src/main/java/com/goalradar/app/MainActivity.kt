@@ -42,6 +42,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
+import kotlin.math.roundToInt
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1210,7 +1211,7 @@ private fun CompactSingleMarketLine(label: String, data: JSONObject?, useYes: Bo
     val yes = data?.optDouble("olur", Double.NaN) ?: Double.NaN
     val no = data?.optDouble("olmaz", Double.NaN) ?: Double.NaN
     if (!yes.isFinite() || !no.isFinite() || yes !in 0.0..100.0 || no !in 0.0..100.0) return
-    val shownYes = yes.toInt().coerceIn(0, 100)
+    val shownYes = yes.roundToInt().coerceIn(0, 100)
     val shownNo = 100 - shownYes
     val probability = if (useYes) shownYes else shownNo
     val green = fixedGreen ?: (probability >= 50)
@@ -1341,7 +1342,7 @@ private fun PredictionMarketLine(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 val total = (rawYes + rawNo).takeIf { it > 0.0 } ?: 100.0
-                val yes = (rawYes / total * 100.0).toInt().coerceIn(0, 100)
+                val yes = (rawYes / total * 100.0).roundToInt().coerceIn(0, 100)
                 val no = 100 - yes
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("$yesLabel %$yes", color = Color(0xFF16A34A), fontWeight = FontWeight.Bold,
