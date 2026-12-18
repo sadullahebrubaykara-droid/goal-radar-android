@@ -1224,7 +1224,17 @@ private fun MatchListScreen(
     onToggleFollow: (MatchItem) -> Unit,
     onSelect: (MatchItem) -> Unit
 ) {
-    val visible = remember(matches, filter, followedMatchIds, sortLiveByGoalProbability, liveAnalyses) {
+    // Keep live probability sorting stable while the user is actively scrolling.
+    // The backend refreshes analyses periodically; applying a new global ranking
+    // mid-gesture causes LazyColumn rows to move under the user's finger.
+    var displayedLiveAnalyses by remember { mutableStateOf(liveAnalyses) }
+    LaunchedEffect(liveAnalyses, listState.isScrollInProgress) {
+        if (!listState.isScrollInProgress) {
+            displayedLiveAnalyses = liveAnalyses
+        }
+    }
+
+    val visible = remember(matches, filter, followedMatchIds, sortLiveByGoalProbability, displayedLiveAnalyses) {
         matches.filter { match ->
             when (filter) {
                 "Canlı" -> match.live || isLiveStatus(match.status)
@@ -1235,7 +1245,7 @@ private fun MatchListScreen(
         }.let { filtered ->
             if (filter == "Canlı" && sortLiveByGoalProbability) {
                 filtered.sortedWith(
-                    compareByDescending<MatchItem> { liveGoalProbability(liveAnalyses[it.id]) ?: -1.0 }
+                    compareByDescending<MatchItem> { liveGoalProbability(displayedLiveAnalyses[it.id]) ?: -1.0 }
                         .thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
                 )
             } else filtered
@@ -1313,7 +1323,7 @@ private fun MatchListScreen(
         // Keep each league header and match in its own LazyColumn row.
     // The old nested group.forEach composed every match in a league at once,
     // which increased recompositions and made scrolling feel stuck on busy days.
-    val groupedMatches = remember(visible, filter, sortLiveByGoalProbability, liveAnalyses) {
+    val groupedMatches = remember(visible, filter, sortLiveByGoalProbability, displayedLiveAnalyses) {
       visible.groupBy { match ->
             val countryKey = match.country.trim().lowercase(Locale.ROOT)
                 .ifBlank { match.countryCode.trim().lowercase(Locale.ROOT) }
@@ -1325,7 +1335,7 @@ private fun MatchListScreen(
         .map { group ->
             group.sortedWith(
                 if (filter == "Canlı" && sortLiveByGoalProbability) {
-                    compareByDescending<MatchItem> { liveGoalProbability(liveAnalyses[it.id]) ?: -1.0 }
+                    compareByDescending<MatchItem> { liveGoalProbability(displayedLiveAnalyses[it.id]) ?: -1.0 }
                         .thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
                 } else {
                     compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
@@ -1337,7 +1347,7 @@ private fun MatchListScreen(
             if (filter == "Canlı" && sortLiveByGoalProbability) {
                 groups.sortedWith(
                     compareByDescending<List<MatchItem>> {
-                        it.mapNotNull { match -> liveGoalProbability(liveAnalyses[match.id]) }.maxOrNull() ?: -1.0
+                        it.mapNotNull { match -> liveGoalProbability(displayedLiveAnalyses[match.id]) }.maxOrNull() ?: -1.0
                     }.thenBy { group ->
                         group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
                     }
@@ -1350,7 +1360,7 @@ private fun MatchListScreen(
         }
     }
 
-    val listRows = remember(groupedMatches, visible, filter, sortLiveByGoalProbability, liveAnalyses) {
+    val listRows = remember(groupedMatches, visible, filter, sortLiveByGoalProbability, displayedLiveAnalyses) {
       buildList {
         if (filter == "Canlı" && sortLiveByGoalProbability) {
             // In probability-sort mode keep one global ranking across leagues.
@@ -1518,7 +1528,7 @@ private fun MatchListScreen(
                                 )
                             }
                         }
-                        CompactGoalPrediction(match, liveAnalyses[match.id])
+                        CompactGoalPrediction(match, displayedLiveAnalyses[match.id])
                     }
                 }
             }
