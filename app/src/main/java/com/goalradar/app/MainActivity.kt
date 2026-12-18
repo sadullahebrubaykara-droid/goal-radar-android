@@ -1559,70 +1559,79 @@ private fun PredictionMarketLine(
 
 @Composable
 private fun PredictionCard(data: JSONObject?) {
-    if (data == null) {
-        Card(Modifier.fillMaxWidth()) {
-            Text(
-                "Bu tahmin için henüz sunucudan veri gelmedi.",
-                Modifier.padding(16.dp)
-            )
-        }
-        return
-    }
+    val panel = Color(0xFF121A27)
+    val gold = Color(0xFFD6B46A)
+    val green = Color(0xFF22C55E)
+    val red = Color(0xFFEF4444)
 
-    val prediction = data.optJSONObject("prediction") ?: data
-    val available = prediction.optBoolean("available", true)
-    val yes = prediction.optDouble(
-        "yesPercentage",
-        prediction.optDouble("yes", prediction.optDouble("olur", Double.NaN))
-    )
-    val no = prediction.optDouble(
-        "noPercentage",
-        prediction.optDouble("no", prediction.optDouble("olmaz", Double.NaN))
-    )
-
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            if (!available) {
-                Text(
-                    prediction.stringAny("reason").ifBlank {
-                        "Bu dönem için henüz kullanılabilir tahmin yok."
-                    }
-                )
-            } else if (yes.isNaN() || no.isNaN()) {
-                Text("Tahmin yüzdeleri sunucu yanıtında bulunamadı.")
-            } else {
-                Text(
-                    if (yes >= 50) "OLUR" else "OLMAZ",
-                    color = if (yes >= 50)
-                        Color(0xFF16803C)
-                    else Color(0xFFDC2626),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("OLUR  ${yes.toInt()}%", color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)
-                    Text("OLMAZ  ${no.toInt()}%", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Box(Modifier.weight(yes.toFloat().coerceAtLeast(0.1f)).fillMaxHeight().background(Color(0xFF22C55E)))
-                    Box(Modifier.weight(no.toFloat().coerceAtLeast(0.1f)).fillMaxHeight().background(Color(0xFFEF4444)))
-                }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = panel),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("GOL RADARI  •  TAHMİN", color = gold,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text("ANALİZ", color = Color(0xFF9CA3AF),
+                    style = MaterialTheme.typography.labelSmall)
             }
-            Text(
-                "Güncelleme: ${data.stringAny("updatedAt", "calculatedAt")}",
-                style = MaterialTheme.typography.labelSmall
-            )
+
+            if (data == null) {
+                Text("Bu tahmin için henüz sunucudan veri gelmedi.",
+                    color = Color(0xFFE5E7EB), style = MaterialTheme.typography.bodyMedium)
+            } else {
+                val prediction = data.optJSONObject("prediction") ?: data
+                val available = prediction.optBoolean("available", true)
+                val yes = prediction.optDouble("yesPercentage",
+                    prediction.optDouble("yes", prediction.optDouble("olur", Double.NaN)))
+                val no = prediction.optDouble("noPercentage",
+                    prediction.optDouble("no", prediction.optDouble("olmaz", Double.NaN)))
+                val valid = yes.isFinite() && no.isFinite() &&
+                    yes in 0.0..100.0 && no in 0.0..100.0
+
+                if (!available) {
+                    Text(prediction.stringAny("reason").ifBlank {
+                        "Bu dönem için henüz kullanılabilir tahmin yok."
+                    }, color = Color(0xFFE5E7EB), style = MaterialTheme.typography.bodyMedium)
+                } else if (!valid) {
+                    Text("Tahmin yüzdeleri geçersiz veya eksik. Güvenilir veri bekleniyor.",
+                        color = Color(0xFFE5E7EB), style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    val likely = yes >= 50.0
+                    Surface(color = (if (likely) green else red).copy(alpha = 0.13f),
+                        shape = RoundedCornerShape(10.dp)) {
+                        Text(if (likely) "GOL OLUR" else "GOL OLMAZ",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            color = if (likely) green else red,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("OLUR  ${yes.toInt()}%", color = green, fontWeight = FontWeight.Bold)
+                        Text("OLMAZ  ${no.toInt()}%", color = red, fontWeight = FontWeight.Bold)
+                    }
+                    Row(Modifier.fillMaxWidth().height(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Box(Modifier.weight(yes.toFloat().coerceAtLeast(0.1f))
+                            .fillMaxHeight().background(green, RoundedCornerShape(6.dp)))
+                        Box(Modifier.weight(no.toFloat().coerceAtLeast(0.1f))
+                            .fillMaxHeight().background(red, RoundedCornerShape(6.dp)))
+                    }
+                }
+                Text("Güncelleme: ${data.stringAny("updatedAt", "calculatedAt").ifBlank { "bilgi yok" }}",
+                    color = Color(0xFF9CA3AF), style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 }
-
 @Composable
 private fun PreMatchDataCard(data: JSONObject?) {
     if (data == null) {
