@@ -987,155 +987,127 @@ fun GoalPusulaApp(
 
 @Composable
 private fun MatchListScreen(
-    matches: List<MatchItem>,
-    loading: Boolean,
-    error: String,
-    filter: String,
-    onFilterChange: (String) -> Unit,
-    onRefresh: () -> Unit,
-    onSelect: (MatchItem) -> Unit
+    matches: List<MatchItem>, loading: Boolean, error: String, filter: String,
+    onFilterChange: (String) -> Unit, onRefresh: () -> Unit, onSelect: (MatchItem) -> Unit
 ) {
-    val visible = matches.filter { match ->
+    val visible = matches.filter { m ->
         when (filter) {
-            "Canlı" -> match.live || isLiveStatus(match.status)
-            else -> isUpcomingMatch(match)
+            "Canlı" -> m.live || isLiveStatus(m.status)
+            else -> isUpcomingMatch(m) || (!m.live && !isLiveStatus(m.status) &&
+                !isFinishedStatus(m.status) && !isScheduledStatus(m.status))
+        }
+    }
+    var analyses by remember { mutableStateOf<Map<String, JSONObject>>(emptyMap()) }
+    var timedOutIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val liveMatches = remember(visible) { visible.filter { it.live || isLiveStatus(it.status) } }
+
+    LaunchedEffect(liveMatches.map { it.id }.sorted()) {
+        liveMatches.forEach { match ->
+            timedOutIds = timedOutIds + match.id
+            val encodedId = URLEncoder.encode(match.id, "UTF-8")
+            Backend.get("/api/analysis/$encodedId") { response ->
+                val parsed = response?.optJSONObject("analysis") ?: response?.optJSONObject("data") ?: response
+                if (parsed != null) analyses = analyses + (match.id to parsed)
+                timedOutIds = timedOutIds - match.id
+            }
+            launch {
+                delay(15_000L)
+                if (match.id !in analyses) timedOutIds = timedOutIds - match.id
+            }
+        }
+        while (liveMatches.isNotEmpty()) {
+            delay(60_000L)
+            liveMatches.forEach { match ->
+                val encodedId = URLEncoder.encode(match.id, "UTF-8")
+                Backend.get("/api/analysis/$encodedId") { response ->
+                    val parsed = response?.optJSONObject("analysis") ?: response?.optJSONObject("data") ?: response
+                    if (parsed != null) analyses = analyses + (match.id to parsed)
+                }
+            }
         }
     }
 
+    val grouped = visible.groupBy { m ->
+        val country = m.country.trim().lowercase(Locale.ROOT).ifBlank { m.countryCode.trim().lowercase(Locale.ROOT) }
+        val league = m.league.trim().lowercase(Locale.ROOT).ifBlank { "lig bilgisi yok" }
+        "$country|$league"
+    }.entries.sortedBy { e -> e.value.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE }
+
     Column(Modifier.fillMaxSize().padding(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Bülten", "Canlı").forEach {
-                FilterChip(
-                    selected = filter == it,
-                    onClick = { onFilterChange(it) },
-                    modifier = Modifier.weight(1f),
-                    label = { Text(it) }
-                )
+                FilterChip(selected = filter == it, onClick = { onFilterChange(it) },
+                    modifier = Modifier.weight(1f), label = { Text(it) })
             }
         }
-
         if (loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Text("Maçlar yükleniyor…", Modifier.padding(8.dp))
         }
-
         if (error.isNotBlank()) {
-            Text(
-                error,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(8.dp)
-            )
+            Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp))
             Button(onClick = onRefresh) { Text("Tekrar dene") }
         }
+        if (!loading && visible.isEmpty() && error.isBlank()) EmptyScreen("Bu kategoride maç bulunamadı.")
 
-        if (!loading && visible.isEmpty() && error.isBlank()) {
-            EmptyScreen("Bu kategoride maç bulunamadı.")
-        }
-
-        // Aynı ülke/lig farklı sağlayıcılarda küçük yazım farklarıyla
-        // geldiğinde ayrı başlıklar oluşturma; önce normalize ederek grupla.
-        val groupedMatches = visible
-            .groupBy { match ->
-                val countryKey = match.country.trim().lowercase(Locale.ROOT)
-                    .ifBlank { match.countryCode.trim().lowercase(Locale.ROOT) }
-                val leagueKey = match.league.trim().lowercase(Locale.ROOT)
-                    .ifBlank { "lig bilgisi yok" }
-                "$countryKey|$leagueKey"
-            }
-            .values
-            .map { group ->
-                group.sortedWith(
-                    compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
-                        .thenBy { it.home.lowercase(Locale.ROOT) }
-                )
-            }
-            .sortedBy { group ->
-                group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
-            }
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items(groupedMatches) { group ->
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            grouped.forEach { entry ->
+                val group = entry.value
                 val header = group.first()
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                countryFlag(header.countryCode, header.country),
-                                style = MaterialTheme.typography.titleMedium
-                            )
+                item(key = "league:${entry.key}") {
+                    Surface(Modifier.fillMaxWidth().padding(top = 6.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(countryFlag(header.countryCode, header.country), style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.width(7.dp))
-                            Text(
-                                "${header.league.ifBlank { "Lig bilgisi yok" }}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Text(header.league.ifBlank { "Lig bilgisi yok" }, style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.weight(1f))
-                            Text(
-                                group.size.toString() + " maç",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Text("${group.size} maç", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    group.forEach { match ->
-                        Card(
-                            onClick = { onSelect(match) },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
-                        ) {
-                            Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (match.homeLogo.isNotBlank()) {
-                                                AsyncImage(
-                                                    model = match.homeLogo,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(Modifier.width(5.dp))
-                                            }
-                                            Text(match.home, fontWeight = FontWeight.SemiBold,
-                                                style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                }
+                val ordered = if (filter == "Canlı") group.sortedWith(
+                    compareByDescending<MatchItem> { m ->
+                        val analysis = analyses[m.id]
+                        val first = analysis?.optJSONObject("firstHalf") ?: analysis?.optJSONObject("first_half")
+                        val second = analysis?.optJSONObject("secondHalf") ?: analysis?.optJSONObject("second_half")
+                        val minute = m.minute.filter { it.isDigit() }.toIntOrNull() ?: 0
+                        val total = (if (minute >= 46) second else first)?.optJSONObject("total")
+                        total?.optBoolean("available", false) == true &&
+                            total.optDouble("olur", Double.NaN).isFinite() && total.optDouble("olmaz", Double.NaN).isFinite()
+                    }.thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                ) else group.sortedWith(compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                    .thenBy { it.home.lowercase(Locale.ROOT) })
+                items(items = ordered, key = { m -> "match:${m.id}:${m.home}:${m.away}" }) { match ->
+                    Card(onClick = { onSelect(match) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (match.homeLogo.isNotBlank()) {
+                                            AsyncImage(model = match.homeLogo, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(5.dp))
                                         }
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (match.awayLogo.isNotBlank()) {
-                                                AsyncImage(
-                                                    model = match.awayLogo,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(Modifier.width(5.dp))
-                                            }
-                                            Text(match.away, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                                        }
+                                        Text(match.home, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                                     }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(
-                                            "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(matchTimeLabel(match), style = MaterialTheme.typography.labelSmall)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (match.awayLogo.isNotBlank()) {
+                                            AsyncImage(model = match.awayLogo, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                        }
+                                        Text(match.away, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                                     }
                                 }
-                                CompactGoalPrediction(match)
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
+                                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(matchTimeLabel(match), style = MaterialTheme.typography.labelSmall)
+                                }
                             }
+                            CompactGoalPrediction(match, analyses[match.id], match.id in timedOutIds)
                         }
                     }
                 }
@@ -1145,29 +1117,11 @@ private fun MatchListScreen(
 }
 
 @Composable
-private fun CompactGoalPrediction(match: MatchItem) {
+private fun CompactGoalPrediction(match: MatchItem, analysis: JSONObject?, timedOut: Boolean) {
     val live = match.live || isLiveStatus(match.status)
-    var analysis by remember(match.id) { mutableStateOf<JSONObject?>(null) }
-
-    LaunchedEffect(match.id, live) {
-        if (!live) return@LaunchedEffect
-        val id = URLEncoder.encode(match.id, "UTF-8")
-        while (true) {
-            Backend.get("/api/analysis/$id") { response ->
-                // Backend yanıtını hem yeni hem eski JSON zarfıyla güvenli oku.
-                analysis = response?.optJSONObject("analysis")
-                    ?: response?.optJSONObject("data")
-                    ?: response
-            }
-            delay(30_000L)
-        }
-    }
-
     val status = normalizedStatus(match.status)
     val minute = Regex("\\d+").find(match.minute)?.value?.toIntOrNull() ?: 0
     val backendHalf = analysis?.optInt("currentHalf", -99) ?: -99
-    // Match status takes priority so a stale backend analysis cannot keep 1H
-    // predictions visible after halftime or after the second half has started.
     val activeHalf = when {
         status in setOf("ht", "half_time", "halftime", "break") -> 0
         status in setOf("2h", "second_half", "secondhalf") -> 2
@@ -1178,28 +1132,19 @@ private fun CompactGoalPrediction(match: MatchItem) {
         live -> 1
         else -> 0
     }
-
-    Column(
-        Modifier.fillMaxWidth().padding(top = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
+    Column(Modifier.fillMaxWidth().padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         when {
-            !live -> Text("Tahminler maç başlayınca gösterilir.",
-                style = MaterialTheme.typography.labelSmall,
+            !live -> Text("Tahminler maç başlayınca gösterilir.", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            analysis == null -> Text("Oranlar yükleniyor…",
-                style = MaterialTheme.typography.labelSmall,
+            analysis == null && timedOut -> Text("Analiz verisi henüz alınamadı.", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            activeHalf == 1 -> CompactHalfPrediction(
-                "İLK YARI • GOL OLASILIKLARI",
-                analysis?.optJSONObject("firstHalf") ?: analysis?.optJSONObject("first_half")
-            )
-            activeHalf == 2 -> CompactHalfPrediction(
-                "İKİNCİ YARI • GOL OLASILIKLARI",
-                analysis?.optJSONObject("secondHalf") ?: analysis?.optJSONObject("second_half")
-            )
-            else -> Text("Devre arası",
-                style = MaterialTheme.typography.labelSmall,
+            analysis == null -> Text("Oranlar yükleniyor…", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            activeHalf == 1 -> CompactHalfPrediction("İLK YARI • GOL OLASILIKLARI",
+                analysis.optJSONObject("firstHalf") ?: analysis.optJSONObject("first_half"))
+            activeHalf == 2 -> CompactHalfPrediction("İKİNCİ YARI • GOL OLASILIKLARI",
+                analysis.optJSONObject("secondHalf") ?: analysis.optJSONObject("second_half"))
+            else -> Text("Devre arası", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -1209,53 +1154,41 @@ private fun CompactGoalPrediction(match: MatchItem) {
 private fun CompactHalfPrediction(title: String, data: JSONObject?) {
     val period = if (title.contains("İKİNCİ")) "İkinci yarı" else "İlk yarı"
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(title, fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary)
-        Text(
-            "Takım yüzdeleri, gol gelirse ev sahibi/deplasman payını gösterir; ikisi toplam %100'dür.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        CompactSingleMarketLine("$period gol olur", data?.optJSONObject("total"), useYes = true, fixedGreen = true)
-        CompactSingleMarketLine("$period gol olmaz", data?.optJSONObject("total"), useYes = false, fixedGreen = false)
-        CompactSingleMarketLine("$period gol olursa ev sahibi atar", data?.optJSONObject("home"), useYes = true)
-        CompactSingleMarketLine("$period gol olursa deplasman atar", data?.optJSONObject("away"), useYes = true)
+        Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        Text("Takım yüzdeleri, gol gelirse ev sahibi/deplasman payını gösterir; ikisi toplam %100'dür.",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        CompactSingleMarketLine("$period gol olur", data?.optJSONObject("total"), true, true)
+        CompactSingleMarketLine("$period gol olmaz", data?.optJSONObject("total"), false, false)
+        CompactSingleMarketLine("$period gol olursa ev sahibi atar", data?.optJSONObject("home"), true)
+        CompactSingleMarketLine("$period gol olursa deplasman atar", data?.optJSONObject("away"), true)
     }
 }
 
 @Composable
-private fun CompactSingleMarketLine(
-    label: String,
-    data: JSONObject?,
-    useYes: Boolean,
-    fixedGreen: Boolean? = null
-) {
+private fun CompactSingleMarketLine(label: String, data: JSONObject?, useYes: Boolean, fixedGreen: Boolean? = null) {
     val available = data?.optBoolean("available", false) == true
     if (!available) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.labelSmall)
-            Text("Veri bekleniyor", style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Veri bekleniyor", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         return
     }
     val yes = data?.optDouble("olur", Double.NaN) ?: Double.NaN
     val no = data?.optDouble("olmaz", Double.NaN) ?: Double.NaN
     if (!yes.isFinite() || !no.isFinite() || yes !in 0.0..100.0 || no !in 0.0..100.0) return
-    val probability = (if (useYes) yes else no).toInt().coerceIn(0, 100)
+    val shownYes = yes.toInt().coerceIn(0, 100)
+    val shownNo = 100 - shownYes
+    val probability = if (useYes) shownYes else shownNo
     val green = fixedGreen ?: (probability >= 50)
     val tint = if (green) Color(0xFF16A34A) else Color(0xFFDC2626)
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
-            Text("%$probability", style = MaterialTheme.typography.labelSmall,
-                color = tint, fontWeight = FontWeight.Bold)
+            Text("%$probability", style = MaterialTheme.typography.labelSmall, color = tint, fontWeight = FontWeight.Bold)
         }
-        Box(Modifier.fillMaxWidth().height(5.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)) {
-            Box(Modifier.fillMaxWidth(probability / 100f).fillMaxHeight()
-                .background(tint, MaterialTheme.shapes.small))
+        Box(Modifier.fillMaxWidth().height(5.dp).background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)) {
+            Box(Modifier.fillMaxWidth(probability / 100f).fillMaxHeight().background(tint, MaterialTheme.shapes.small))
         }
     }
 }
