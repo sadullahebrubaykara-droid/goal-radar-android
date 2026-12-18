@@ -516,6 +516,7 @@ fun GoalPusulaApp(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var analysis by remember { mutableStateOf<JSONObject?>(null) }
+    var liveAnalyses by remember { mutableStateOf<Map<String, JSONObject>>(emptyMap()) }
     var matchDetails by remember { mutableStateOf<JSONObject?>(null) }
     var history by remember { mutableStateOf<JSONObject?>(null) }
 
@@ -645,6 +646,25 @@ fun GoalPusulaApp(
         Backend.get("/api/analysis/$id") { analysis = it }
     }
 
+    // Fetch every live match analysis in one request instead of polling from each card.
+    fun loadLiveAnalyses() {
+        Backend.get("/api/analysis") { response ->
+            val rows = response?.optJSONArray("matches")
+            if (response?.optBoolean("success", false) == true && rows != null) {
+                val updated = mutableMapOf<String, JSONObject>()
+                for (index in 0 until rows.length()) {
+                    val item = rows.optJSONObject(index) ?: continue
+                    val id = item.optString("id").ifBlank { continue }
+                    val itemAnalysis = item.optJSONObject("analysis")
+                        ?: item.optJSONObject("data")
+                        ?: continue
+                    updated[id] = itemAnalysis
+                }
+                liveAnalyses = updated
+            }
+        }
+    }
+
     fun loadMatchDetails(match: MatchItem) {
         matchDetails = null
         val id = URLEncoder.encode(match.id, "UTF-8")
@@ -692,9 +712,11 @@ fun GoalPusulaApp(
     }
 
     LaunchedEffect(hasLiveMatches, page, selectedMatch?.id) {
+        if (hasLiveMatches) loadLiveAnalyses() else liveAnalyses = emptyMap()
         while (true) {
             delay(if (hasLiveMatches) 30_000L else 300_000L)
             loadMatches()
+            if (hasLiveMatches) loadLiveAnalyses()
             if (page == Page.DETAIL) {
                 selectedMatch?.let { loadAnalysis(it) }
             }
@@ -791,6 +813,7 @@ fun GoalPusulaApp(
                         filter = matchFilter,
                         onFilterChange = { matchFilter = it },
                         onRefresh = { loadMatches() },
+                        liveAnalyses = liveAnalyses,
                         onSelect = {
                             selectedMatch = it
                             navigateTo(Page.DETAIL)
@@ -1003,6 +1026,7 @@ private fun MatchListScreen(
     filter: String,
     onFilterChange: (String) -> Unit,
     onRefresh: () -> Unit,
+    liveAnalyses: Map<String, JSONObject>,
     onSelect: (MatchItem) -> Unit
 ) {
     val visible = matches.filter { match ->
@@ -1182,7 +1206,7 @@ private fun MatchListScreen(
                                 )
                             }
                         }
-                        CompactGoalPrediction(match)
+                        CompactGoalPrediction(match, liveAnalyses[match.id])
                     }
                 }
             }
@@ -1192,24 +1216,8 @@ private fun MatchListScreen(
 }
 
 @Composable
-private fun CompactGoalPrediction(match: MatchItem) {
+private fun CompactGoalPrediction(match: MatchItem, analysis: JSONObject?) {
     val live = match.live || isLiveStatus(match.status)
-    var analysis by remember(match.id) { mutableStateOf<JSONObject?>(null) }
-
-    LaunchedEffect(match.id, live) {
-        if (!live) return@LaunchedEffect
-        val id = URLEncoder.encode(match.id, "UTF-8")
-        while (true) {
-            Backend.get("/api/analysis/$id") { response ->
-                // Backend yanıtını hem yeni hem eski JSON zarfıyla güvenli oku.
-                analysis = response?.optJSONObject("analysis")
-                    ?: response?.optJSONObject("data")
-                    ?: response
-            }
-            delay(30_000L)
-        }
-    }
-
     val status = normalizedStatus(match.status)
     val minute = Regex("\\d+").find(match.minute)?.value?.toIntOrNull() ?: 0
     val backendHalf = analysis?.optInt("currentHalf", -99) ?: -99
