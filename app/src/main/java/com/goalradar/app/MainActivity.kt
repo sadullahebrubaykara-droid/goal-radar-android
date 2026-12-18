@@ -1829,24 +1829,31 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
                         if (eventSide(item) != side) continue
                         count++
                         val minute = item.stringAny("minute", "time", "elapsed", "elapsed_time")
+                        val addedMinute = item.stringAny("addedMinute", "added_minute", "added")
                         val player = item.optJSONObject("player")?.stringAny("name")
                             ?: item.stringAny("playerName", "player_name", "player", "name")
                         val assist = item.optJSONObject("assist")?.stringAny("name")
                             ?: item.stringAny("assistName", "assist_name")
-                        val type = item.stringAny("type", "kind", "incident", "detail").lowercase(Locale.ROOT)
+                        val type = item.stringAny("type", "kind", "incident")
+                        val detail = item.stringAny("detail", "comments", "description")
+                        val eventLabel = "$type $detail".trim().lowercase(Locale.ROOT)
                         val symbol = when {
-                            type.contains("goal") || type.contains("gol") -> "⚽"
-                            type.contains("red") || type.contains("kırmızı") -> "🟥"
-                            type.contains("yellow") || type.contains("sarı") -> "🟨"
-                            type.contains("corner") || type.contains("korner") -> "🚩"
-                            type.contains("sub") || type.contains("change") || type.contains("değiş") -> "🔁"
+                            eventLabel.contains("red") || eventLabel.contains("kırmızı") -> "🟥"
+                            eventLabel.contains("yellow") || eventLabel.contains("sarı") -> "🟨"
+                            eventLabel.contains("goal") || eventLabel.contains("gol") -> "⚽"
+                            eventLabel.contains("corner") || eventLabel.contains("korner") -> "🚩"
+                            eventLabel.contains("sub") || eventLabel.contains("change") || eventLabel.contains("değiş") -> "🔁"
                             else -> "•"
                         }
                         Text(buildString {
-                            append(symbol).append(" ").append(minute.ifBlank { "—" }).append("'")
+                            append(symbol).append(" ").append(minute.ifBlank { "—" })
+                            if (addedMinute.isNotBlank()) append("+").append(addedMinute)
+                            append("'")
                             if (player.isNotBlank()) append("  ").append(player)
-                            if (assist.isNotBlank() && (type.contains("goal") || type.contains("gol"))) append(" (").append(assist).append(")")
-                            if (type.isNotBlank()) append("\n").append(type.replaceFirstChar { it.uppercase() })
+                            if (assist.isNotBlank() && eventLabel.contains("goal")) append(" (").append(assist).append(")")
+                            if (type.isNotBlank() || detail.isNotBlank()) {
+                                append("\n").append(listOf(type, detail).filter { it.isNotBlank() }.joinToString(" · "))
+                            }
                         }, style = MaterialTheme.typography.bodySmall)
                     }
                 }
