@@ -1050,11 +1050,28 @@ private fun MatchListScreen(
         }
     }
 
+    fun hasReadyLiveOdds(m: MatchItem): Boolean {
+        val analysis = analyses[m.id]
+        val first = analysis?.optJSONObject("firstHalf") ?: analysis?.optJSONObject("first_half")
+        val second = analysis?.optJSONObject("secondHalf") ?: analysis?.optJSONObject("second_half")
+        val minute = Regex("\\d+").find(m.minute)?.value?.toIntOrNull() ?: 0
+        val total = (if (minute >= 46) second else first)?.optJSONObject("total")
+        return total?.optBoolean("available", false) == true &&
+            total.optDouble("olur", Double.NaN).let { it.isFinite() && it in 0.0..100.0 } &&
+            total.optDouble("olmaz", Double.NaN).let { it.isFinite() && it in 0.0..100.0 }
+    }
+
     val grouped = visible.groupBy { m ->
         val country = m.country.trim().lowercase(Locale.ROOT).ifBlank { m.countryCode.trim().lowercase(Locale.ROOT) }
         val league = m.league.trim().lowercase(Locale.ROOT).ifBlank { "lig bilgisi yok" }
         "$country|$league"
-    }.entries.sortedBy { e -> e.value.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE }
+    }.entries.sortedWith(
+        compareByDescending<Map.Entry<String, List<MatchItem>>> { entry ->
+            filter == "Canlı" && entry.value.any { hasReadyLiveOdds(it) }
+        }.thenBy { entry ->
+            entry.value.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
+        }
+    )
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1093,16 +1110,8 @@ private fun MatchListScreen(
                     }
                 }
                 val ordered = if (filter == "Canlı") group.sortedWith(
-                    compareByDescending<MatchItem> { m ->
-                        val analysis = analyses[m.id]
-                        val first = analysis?.optJSONObject("firstHalf") ?: analysis?.optJSONObject("first_half")
-                        val second = analysis?.optJSONObject("secondHalf") ?: analysis?.optJSONObject("second_half")
-                        val minute = m.minute.filter { it.isDigit() }.toIntOrNull() ?: 0
-                        val total = (if (minute >= 46) second else first)?.optJSONObject("total")
-                        total?.optBoolean("available", false) == true &&
-                            total.optDouble("olur", Double.NaN).let { it.isFinite() && it in 0.0..100.0 } &&
-                            total.optDouble("olmaz", Double.NaN).let { it.isFinite() && it in 0.0..100.0 }
-                    }.thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                    compareByDescending<MatchItem> { hasReadyLiveOdds(it) }
+                        .thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
                 ) else group.sortedWith(compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
                     .thenBy { it.home.lowercase(Locale.ROOT) })
                 items(items = ordered, key = { m -> "match:${entry.key}:${m.id}:${m.home}:${m.away}" }, contentType = { "match" }) { match ->
@@ -1179,12 +1188,12 @@ private fun CompactHalfPrediction(title: String, data: JSONObject?) {
     val period = if (title.contains("İKİNCİ")) "İkinci yarı" else "İlk yarı"
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-        Text("Takım yüzdeleri, gol gelirse ev sahibi/deplasman payını gösterir; ikisi toplam %100'dür.",
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         CompactSingleMarketLine("$period gol olur", data?.optJSONObject("total"), true, true)
         CompactSingleMarketLine("$period gol olmaz", data?.optJSONObject("total"), false, false)
-        CompactSingleMarketLine("$period gol olursa ev sahibi atar", data?.optJSONObject("home"), true)
-        CompactSingleMarketLine("$period gol olursa deplasman atar", data?.optJSONObject("away"), true)
+        CompactSingleMarketLine("$period ev sahibi gol atar", data?.optJSONObject("home"), true, true)
+        CompactSingleMarketLine("$period ev sahibi gol atamaz", data?.optJSONObject("home"), false, false)
+        CompactSingleMarketLine("$period deplasman gol atar", data?.optJSONObject("away"), true, true)
+        CompactSingleMarketLine("$period deplasman gol atamaz", data?.optJSONObject("away"), false, false)
     }
 }
 
@@ -1255,7 +1264,7 @@ private fun MatchDetailScreen(
                 Text(matchTimeLabel(match))
             }
         }
-        MatchEventsPanel(match, details)
+        MatchEventsPanel(match, details, analysis?.optJSONObject("analysis") ?: analysis)
         ScrollableTabRow(
             selectedTabIndex = selectedModule,
             edgePadding = 0.dp,
@@ -1298,8 +1307,11 @@ private fun HalfPredictionTable(title: String, data: JSONObject?) {
                 PredictionMarketLine("$period gol olur / olmaz", data?.optJSONObject("total"),
                     "GOL OLUR", "GOL OLMAZ")
                 HorizontalDivider()
-                PredictionMarketLine("$period gol olursa hangi takım atar?", data?.optJSONObject("home"),
-                    "EV SAHİBİ ATAR", "DEPLASMAN ATAR")
+                PredictionMarketLine("$period ev sahibi gol atar / atamaz", data?.optJSONObject("home"),
+                    "EV SAHİBİ GOL ATAR", "EV SAHİBİ GOL ATAMAZ")
+                HorizontalDivider()
+                PredictionMarketLine("$period deplasman gol atar / atamaz", data?.optJSONObject("away"),
+                    "DEPLASMAN GOL ATAR", "DEPLASMAN GOL ATAMAZ")
             }
         }
     }
@@ -1703,17 +1715,31 @@ private fun MatchContextDetailsCard(match: MatchItem, details: JSONObject?) {
 }
 
 @Composable
-private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
+private fun MatchEventsPanel(match: MatchItem, details: JSONObject?, analysis: JSONObject?) {
     val events = details?.optJSONArray("events")
+    val stats = analysis?.optJSONObject("statistics")
+    fun normalizedTeam(value: String) = value.lowercase(Locale.ROOT)
+        .replace(Regex("[^\\p{L}\\p{N}]"), "")
+    val providerIds = details?.optJSONObject("providerTeamIds")
+    val pitchIds = providerIds?.optJSONObject("pitchapi")
+    val goalIds = providerIds?.optJSONObject("goal")
     fun eventSide(item: JSONObject): String {
-        val team = item.optJSONObject("team") ?: item.optJSONObject("participant")
-        val side = item.stringAny("side", "teamSide", "team_side", "participant_side")
-        if (side.equals("home", true) || side.equals("1", true)) return "home"
-        if (side.equals("away", true) || side.equals("2", true)) return "away"
-        val teamName = team?.stringAny("name", "title") ?: item.stringAny("teamName", "team_name")
-        return when {
-            teamName.equals(match.home, true) -> "home"
-            teamName.equals(match.away, true) -> "away"
+        val team = item.optJSONObject("team") ?: item.optJSONObject("participant") ?: item.optJSONObject("club")
+        val side = item.stringAny("side", "teamSide", "team_side", "participant_side", "participantSide")
+        if (side.equals("home", true) || side == "1") return "home"
+        if (side.equals("away", true) || side == "2") return "away"
+        val eventTeamId = item.stringAny("team_id", "teamId", "participant_id", "participantId")
+            .ifBlank { team?.stringAny("id", "team_id").orEmpty() }
+        val homeIds = listOf(pitchIds?.stringAny("home"), goalIds?.stringAny("home")).filterNotNull()
+        val awayIds = listOf(pitchIds?.stringAny("away"), goalIds?.stringAny("away")).filterNotNull()
+        if (eventTeamId.isNotBlank() && eventTeamId in homeIds) return "home"
+        if (eventTeamId.isNotBlank() && eventTeamId in awayIds) return "away"
+        val teamName = team?.stringAny("name", "title") ?: item.stringAny(
+            "teamName", "team_name", "participant_name", "participantName"
+        )
+        return when (normalizedTeam(teamName)) {
+            normalizedTeam(match.home) -> "home"
+            normalizedTeam(match.away) -> "away"
             else -> ""
         }
     }
@@ -1730,29 +1756,35 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
                         count++
                         val timeObject = item.optJSONObject("time") ?: item.optJSONObject("clock")
                         val minute = item.stringAny("minute", "elapsed", "elapsed_time", "timeElapsed")
-                            .ifBlank { timeObject?.stringAny("minute", "elapsed", "elapsed_time").orEmpty() }
-                        val player = item.optJSONObject("player")?.stringAny("name", "display_name")
+                            .ifBlank { timeObject?.stringAny("minute", "elapsed", "elapsed_time", "elapsedMinute").orEmpty() }
+                        val extra = item.stringAny("extra", "added", "added_time", "injury_time")
+                            .ifBlank { timeObject?.stringAny("extra", "added", "added_time").orEmpty() }
+                        val playerObject = item.optJSONObject("player")
+                        val player = playerObject?.stringAny("name", "display_name", "displayName")
                             ?: item.stringAny("playerName", "player_name", "player", "name")
-                        val assist = item.optJSONObject("assist")?.stringAny("name")
+                        val assist = item.optJSONObject("assist")?.stringAny("name", "display_name")
                             ?: item.stringAny("assistName", "assist_name")
                         val typeObject = item.optJSONObject("type")
                         val detailObject = item.optJSONObject("detail")
-                        val type = (typeObject?.stringAny("name", "type", "description")
-                            ?: detailObject?.stringAny("name", "type", "description")
-                            ?: item.stringAny("type", "kind", "incident", "eventType", "event_type", "detail"))
+                        val type = (typeObject?.stringAny("name", "type", "description", "label")
+                            ?: detailObject?.stringAny("name", "type", "description", "label")
+                            ?: item.stringAny("type", "kind", "incident", "eventType", "event_type", "detail", "description"))
                             .lowercase(Locale.ROOT)
                         val symbol = when {
                             type.contains("goal") || type.contains("gol") -> "⚽"
                             type.contains("red") || type.contains("kırmızı") -> "🟥"
                             type.contains("yellow") || type.contains("sarı") -> "🟨"
+                            type.contains("corner") || type.contains("korner") -> "🚩"
                             type.contains("sub") || type.contains("change") || type.contains("değiş") -> "🔁"
                             else -> "•"
                         }
                         Text(buildString {
-                            append(symbol).append(" ").append(minute.ifBlank { "—" }).append("'")
+                            append(symbol).append(" ").append(minute.ifBlank { "—" })
+                            if (extra.isNotBlank()) append("+").append(extra)
+                            append("'")
                             if (player.isNotBlank()) append("  ").append(player)
                             if (assist.isNotBlank() && (type.contains("goal") || type.contains("gol"))) append(" (").append(assist).append(")")
-                            if (type.isNotBlank()) append("\n").append(type.replaceFirstChar { it.uppercase() })
+                            if (type.isNotBlank()) append("\\n").append(type.replaceFirstChar { it.uppercase() })
                         }, style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -1760,8 +1792,28 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
             }
         }
     }
+    val homeCorners = stats?.optDouble("cornersHome", Double.NaN) ?: Double.NaN
+    val awayCorners = stats?.optDouble("cornersAway", Double.NaN) ?: Double.NaN
+    val homeYellow = stats?.optDouble("yellowCardsHome", Double.NaN) ?: Double.NaN
+    val awayYellow = stats?.optDouble("yellowCardsAway", Double.NaN) ?: Double.NaN
+    val homeRed = stats?.optDouble("redCardsHome", Double.NaN) ?: Double.NaN
+    val awayRed = stats?.optDouble("redCardsAway", Double.NaN) ?: Double.NaN
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("MAÇ OLAYLARI", fontWeight = FontWeight.Bold)
+        if (homeCorners.isFinite() || awayCorners.isFinite() ||
+            homeYellow.isFinite() || awayYellow.isFinite() ||
+            homeRed.isFinite() || awayRed.isFinite()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (homeCorners.isFinite() || awayCorners.isFinite())
+                        Text("Korner: ${match.home} ${if (homeCorners.isFinite()) homeCorners.toInt() else "—"}  •  ${match.away} ${if (awayCorners.isFinite()) awayCorners.toInt() else "—"}")
+                    if (homeYellow.isFinite() || awayYellow.isFinite())
+                        Text("Sarı kart: ${match.home} ${if (homeYellow.isFinite()) homeYellow.toInt() else "—"}  •  ${match.away} ${if (awayYellow.isFinite()) awayYellow.toInt() else "—"}")
+                    if (homeRed.isFinite() || awayRed.isFinite())
+                        Text("Kırmızı kart: ${match.home} ${if (homeRed.isFinite()) homeRed.toInt() else "—"}  •  ${match.away} ${if (awayRed.isFinite()) awayRed.toInt() else "—"}")
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             Box(Modifier.weight(1f)) { sidePanel(match.home, "home", Color(0xFF16A34A)) }
             Box(Modifier.weight(1f)) { sidePanel(match.away, "away", Color(0xFF2563EB)) }
