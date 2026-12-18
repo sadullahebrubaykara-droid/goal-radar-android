@@ -2169,23 +2169,23 @@ private fun StatisticsScreen(
     val goalNo = (classifiedPredictions - goalYes).coerceAtLeast(0)
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().background(Color(0xFF080D16)).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Tahmin başarı oranı", style = MaterialTheme.typography.titleLarge)
+        Text("TAHMİN PERFORMANSI", color = Color(0xFFD6B46A), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Card(Modifier.weight(1f)) {
+            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(12.dp)) {
-                    Text("$correct", style = MaterialTheme.typography.headlineMedium, color = Color(0xFF16803C))
+                    Text("$correct", style = MaterialTheme.typography.headlineMedium, color = Color(0xFF8BE0B4))
                     Text("Başarılı")
                 }
             }
             Card(Modifier.weight(1f)) {
                 Column(Modifier.padding(12.dp)) {
-                    Text("$failed", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFDC2626))
+                    Text("$failed", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFFF8A8A))
                     Text("Başarısız")
                 }
             }
@@ -2207,7 +2207,7 @@ private fun StatisticsScreen(
                 }
             }
         }
-        Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(18.dp)) {
                 if (resolved > 0) {
                     Text("$rate%", style = MaterialTheme.typography.displayMedium)
@@ -2227,7 +2227,7 @@ private fun StatisticsScreen(
                 )
             }
         }
-        Button(onClick = onRefresh) { Text("Verileri yenile") }
+        Button(onClick = onRefresh, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD6B46A), contentColor = Color(0xFF17130A))) { Text("Verileri yenile", fontWeight = FontWeight.Bold) }
         Text(
             "Henüz yeterli sonuç kaydı yoksa başarı oranı %0 görünür. " +
                 "Bu, modelin başarısız olduğu anlamına gelmez."
@@ -2242,8 +2242,8 @@ private fun HistoryScreen(history: JSONObject?) {
         ?: history?.optJSONArray("history")
         ?: JSONArray()
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Tahmin geçmişi", style = MaterialTheme.typography.titleLarge)
+    Column(Modifier.fillMaxSize().background(Color(0xFF080D16)).padding(16.dp)) {
+        Text("TAHMİN GEÇMİŞİ", color = Color(0xFFD6B46A), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
         Text("Her maç tek kartta; ilk ve ikinci yarı pazarları birlikte gösterilir.",
             style = MaterialTheme.typography.bodySmall)
         if (array.length() == 0) {
@@ -2269,7 +2269,7 @@ private fun HistoryScreen(history: JSONObject?) {
                         val allCorrect = allResolved && resolvedMain.all {
                             (it.optDouble("probability", 0.0) >= 50.0) == it.optBoolean("outcome")
                         }
-                        Card(Modifier.fillMaxWidth()) {
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)), shape = RoundedCornerShape(18.dp)) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(match.stringAny("home", "homeTeam") + " - " +
                                     match.stringAny("away", "awayTeam"), fontWeight = FontWeight.Bold)
@@ -2530,14 +2530,14 @@ private fun HelpScreen(
     var message by remember { mutableStateOf("") }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().background(Color(0xFF080D16)).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Yardım ve destek", style = MaterialTheme.typography.titleLarge)
+        Text("YARDIM VE DESTEK", color = Color(0xFFD6B46A), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
         Text("Maçlar ekranından bir karşılaşma seçerek analiz detaylarına ulaşabilirsin.")
         Text("OLUR / OLMAZ göstergeleri modelin hesapladığı olasılığı ifade eder.")
         Text("Tahminler kesin sonuç veya kazanç garantisi vermez.")
-        Button(onClick = onAi, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = onAi, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD6B46A), contentColor = Color(0xFF17130A))) {
             Text("Yapay zekâ yardım ekranı")
         }
         HorizontalDivider()
@@ -2566,6 +2566,7 @@ private fun HelpScreen(
             Text(resultMessage, color = if (resultMessage.contains("alındı")) Color(0xFF16803C) else MaterialTheme.colorScheme.error)
         }
         Button(
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD6B46A), contentColor = Color(0xFF17130A)),
             enabled = !submitting && name.isNotBlank() && email.contains("@") &&
                 subject.isNotBlank() && message.isNotBlank(),
             onClick = { onSubmit(name.trim(), email.trim(), subject.trim(), message.trim()) },
@@ -2733,12 +2734,12 @@ private fun LegalNoticeScreen(
 ) {
     var checked by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        Modifier.fillMaxSize().background(Color(0xFF080D16))
             .verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("YASAL BİLGİLENDİRME VE SORUMLULUK REDDİ",
-            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            color = Color(0xFFD6B46A), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Önemli: Lütfen uygulamayı kullanmadan önce bu metni dikkatlice okuyun.")
         Text("1. Uygulamanın amacı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Gol Pusula; futbol karşılaşmalarına ilişkin istatistikleri, geçmiş verileri ve algoritmik olasılık tahminlerini bilgilendirme ve analiz amacıyla sunar. Gösterilen OLUR / OLMAZ ifadeleri ve yüzdeler kesin sonuç değil, model tahminidir.")
@@ -2761,11 +2762,11 @@ private fun LegalNoticeScreen(
                 Checkbox(checked = checked, onCheckedChange = { checked = it })
                 Text("Yasal bilgilendirmeyi okudum ve kabul ediyorum.")
             }
-            Button(onClick = onAccept, enabled = checked, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = onAccept, enabled = checked, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD6B46A), contentColor = Color(0xFF17130A))) {
                 Text("Kabul et ve devam et")
             }
         } else {
-            OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD6B46A))) {
                 Text("Profile dön")
             }
         }
