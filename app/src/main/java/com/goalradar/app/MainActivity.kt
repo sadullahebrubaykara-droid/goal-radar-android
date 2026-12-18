@@ -2627,23 +2627,52 @@ private fun ProfileScreen(
     onLegal: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val gold = Color(0xFFD6B46A)
+    val panel = Color(0xFF121A27)
+    val signedIn = email.isNotBlank()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        Modifier.fillMaxSize().background(Color(0xFF080D16))
+            .verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Profil", style = MaterialTheme.typography.titleLarge)
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text(name.ifBlank { "Misafir kullanıcı" })
-                Text(email.ifBlank { "Hesap bilgisi eklenmedi" })
-                Text(if (premium) "Premium" else "Ücretsiz üyelik")
+        Text("HESABIM", color = gold, style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = panel),
+            shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(color = Color(0xFF263326), shape = RoundedCornerShape(50)) {
+                    Text(if (premium) "✦ ULTRA PREMIUM" else "GOL RADAR ÜYESİ",
+                        color = gold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold)
+                }
+                Text(name.ifBlank { "Hoş geldin!" }, color = Color.White,
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                Text(email.ifBlank { "Misafir olarak kullanıyorsun" },
+                    color = Color(0xFFB7C2D0), style = MaterialTheme.typography.bodyMedium)
+                Text(if (premium) "Üyelik durumun: Premium" else "Üyelik durumun: Ücretsiz",
+                    color = if (premium) Color(0xFF8BE0B4) else Color(0xFFD6B46A),
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             }
         }
-        Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) {
-            Text("Giriş / Kayıt")
+        Card(Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2635)),
+            shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Daha fazlasını keşfet", color = gold,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text("Canlı analizler ve gelişmiş tahmin araçları için Ultra Premium dünyasına göz at.",
+                    color = Color(0xFFE8EDF3), style = MaterialTheme.typography.bodyMedium)
+                Button(onClick = onPremium, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF17130A))) {
+                    Text("Ultra Premium'u keşfet", fontWeight = FontWeight.Bold)
+                }
+            }
         }
-        OutlinedButton(onClick = onPremium, modifier = Modifier.fillMaxWidth()) {
-            Text("Premium üyelik")
+        Text("HESAP VE UYGULAMA", color = gold,
+            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        OutlinedButton(onClick = onLogin, modifier = Modifier.fillMaxWidth()) {
+            Text(if (signedIn) "Hesap bilgileri" else "Giriş yap / Ücretsiz hesap oluştur")
         }
         OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) {
             Text("Tahmin geçmişim")
@@ -2652,11 +2681,11 @@ private fun ProfileScreen(
             Text("Uygulama ayarları")
         }
         OutlinedButton(onClick = onLegal, modifier = Modifier.fillMaxWidth()) {
-            Text("Yasal Bilgilendirme")
+            Text("Yasal bilgilendirme")
         }
-        if (email.isNotBlank()) {
-            OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
-                Text("Oturumu kapat")
+        if (signedIn) {
+            TextButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
+                Text("Oturumu kapat", color = Color(0xFFFF8A8A))
             }
         }
     }
