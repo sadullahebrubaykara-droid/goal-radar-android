@@ -2312,9 +2312,12 @@ private fun StatisticsScreen(
         val nested = group.optJSONArray("predictions")
         if (nested != null) {
             for (predictionIndex in 0 until nested.length()) {
-                nested.optJSONObject(predictionIndex)?.let { predictions.put(it) }
+                nested.optJSONObject(predictionIndex)?.let { item ->
+                    if (item.stringAny("predictionType") != "halftime_state") predictions.put(item)
+                }
             }
-        } else if (group.has("probability")) predictions.put(group)
+        } else if (group.has("probability") &&
+            group.stringAny("predictionType") != "halftime_state") predictions.put(group)
     }
     val total = predictions.length()
     // Başarı oranında yalnızca sonucu belli ve geçerli olasılığı bulunan
@@ -2427,6 +2430,12 @@ private fun HistoryScreen(history: JSONObject?) {
     var selectedFilter by remember { mutableStateOf("Tümü") }
     var expandedMatches by remember { mutableStateOf(setOf<String>()) }
 
+    fun predictionsFor(match: JSONObject): List<JSONObject> {
+        val source = match.optJSONArray("predictions") ?: JSONArray()
+        return (0 until source.length()).mapNotNull { source.optJSONObject(it) }
+            .filter { it.stringAny("predictionType") != "halftime_state" }
+    }
+
     fun marketLabel(type: String): String = when (type) {
         "first_half_total" -> "İlk yarı • Maçta gol"
         "first_half_home" -> "İlk yarı • Ev sahibi golü"
@@ -2453,10 +2462,7 @@ private fun HistoryScreen(history: JSONObject?) {
         }
     }
     val filteredRows = rows.filter { (_, match) ->
-        val predictions = match.optJSONArray("predictions") ?: JSONArray()
-        val outcomes = (0 until predictions.length()).mapNotNull { p ->
-            predictions.optJSONObject(p)?.let { predictionResult(it) }
-        }
+        val outcomes = predictionsFor(match).map { predictionResult(it) }
         when (selectedFilter) {
             "Bekleyen" -> outcomes.any { it == "Bekliyor" }
             "Doğru" -> outcomes.any { it == "Doğru" }
@@ -2465,10 +2471,7 @@ private fun HistoryScreen(history: JSONObject?) {
         }
     }
 
-    val allPredictions = rows.flatMap { (_, match) ->
-        val predictions = match.optJSONArray("predictions") ?: JSONArray()
-        (0 until predictions.length()).mapNotNull { predictions.optJSONObject(it) }
-    }
+    val allPredictions = rows.flatMap { (_, match) -> predictionsFor(match) }
     val results = allPredictions.map { predictionResult(it) }
     val settled = results.filter { it == "Doğru" || it == "Yanlış" }
     val wins = settled.count { it == "Doğru" }
@@ -2554,10 +2557,8 @@ private fun HistoryScreen(history: JSONObject?) {
                     val match = filteredRows[position].second
                     val matchId = match.stringAny("id", "matchId")
                         .ifBlank { "history-$position" }
-                    val predictions = match.optJSONArray("predictions") ?: JSONArray()
-                    val outcomes = (0 until predictions.length()).mapNotNull { p ->
-                        predictions.optJSONObject(p)?.let { predictionResult(it) }
-                    }
+                    val predictions = predictionsFor(match)
+                    val outcomes = predictions.map { predictionResult(it) }
                     val resolvedCount = outcomes.count { it == "Doğru" || it == "Yanlış" }
                     val correctCount = outcomes.count { it == "Doğru" }
                     val incorrectCount = outcomes.count { it == "Yanlış" }
@@ -2618,8 +2619,7 @@ private fun HistoryScreen(history: JSONObject?) {
                             }
                             if (expanded) {
                                 HorizontalDivider(color = Color(0xFF293648))
-                                for (pIndex in 0 until predictions.length()) {
-                                    val item = predictions.optJSONObject(pIndex) ?: continue
+                                for (item in predictions) {
                                     val result = predictionResult(item)
                                     val raw = item.optDouble("probability", Double.NaN)
                                     val probability = if (raw in 0.0..1.0) raw * 100.0 else raw
