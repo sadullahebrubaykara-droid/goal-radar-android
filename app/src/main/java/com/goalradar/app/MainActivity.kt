@@ -796,9 +796,9 @@ fun GoalPusulaApp(
         if (hasLiveMatches) loadLiveAnalyses() else liveAnalyses = emptyMap()
         var refreshCycle = 0
         while (true) {
-            // PitchAPI SSE snapshots update on roughly a 10-second cadence.
+            // PitchAPI SSE snapshots update on roughly a 10-second cadence;\n            // keep discovering newly started matches every minute when idle.
             // Poll only our backend at that cadence; never query PitchAPI from Android.
-            delay(if (hasLiveMatches) 10_000L else 300_000L)
+            delay(if (hasLiveMatches) 10_000L else 60_000L)
             refreshCycle += 1
             loadMatches()
             if (hasLiveMatches) loadLiveAnalyses()
@@ -845,7 +845,7 @@ fun GoalPusulaApp(
                     ),
                     title = {
                         Column {
-                            Text("GOL RADARI", fontWeight = FontWeight.ExtraBold, color = Color(0xFFD6B46A))
+                            Text("GOAL RADAR", fontWeight = FontWeight.ExtraBold, color = Color(0xFFD6B46A))
                             Text(
                                 page.label,
                                 style = MaterialTheme.typography.labelSmall
