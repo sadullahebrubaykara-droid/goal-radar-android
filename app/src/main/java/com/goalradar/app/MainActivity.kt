@@ -1160,10 +1160,13 @@ private fun MatchListScreen(
                 .ifBlank { "lig bilgisi yok" }
             val groupKey = "$countryKey|$leagueKey"
             add(MatchListRow(key = "header:$groupKey", header = header, count = group.size))
-            group.forEach { match ->
+            group.forEachIndexed { matchIndex, match ->
+                // LazyColumn requires every item key to be unique. Some providers
+                // reuse fixture IDs, so include the league and occurrence index
+                // to prevent Compose from reusing one card's layout for another.
                 add(
                     MatchListRow(
-                        key = "match:${match.id}:${match.home}:${match.away}",
+                        key = "match:${groupKey}:${match.id}:${match.home}:${match.away}:${match.kickoff}:${matchIndex}",
                         match = match
                     )
                 )
