@@ -238,7 +238,9 @@ class MatchRepository(
             result.add(parseMatch(item))
         }
 
-        return result.filter { !it.isFinished }
+        // Finished fixtures must remain available for the daily Results tab.
+        // Screens decide whether to show live, upcoming, or today's completed matches.
+        return result
     }
 
     private fun parseMatch(item: JsonObject): Match {
