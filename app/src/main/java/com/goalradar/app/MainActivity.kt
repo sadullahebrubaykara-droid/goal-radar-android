@@ -684,9 +684,10 @@ fun GoalPusulaApp(
                 cached?.let { JSONObject(it).optJSONArray("matches") }
             } catch (_: Exception) { null }
 
+            // A successful empty server response is authoritative: after a ledger
+            // reset, never resurrect old win/loss rows from the local cache.
             if (payload != null && payload.optBoolean("success", true) &&
-                incomingRows != null &&
-                (incomingRows.length() > 0 || cachedRows == null || cachedRows.length() == 0)
+                incomingRows != null
             ) {
                 history = payload
                 prefs.edit().putString("history", payload.toString()).apply()
@@ -1175,20 +1176,22 @@ private fun MatchListScreen(
     onToggleFollow: (MatchItem) -> Unit,
     onSelect: (MatchItem) -> Unit
 ) {
-    val visible = matches.filter { match ->
-        when (filter) {
-            "Canlı" -> match.live || isLiveStatus(match.status)
-            "Sonuçlanan" -> isFinishedToday(match)
-            "Takip" -> match.id in followedMatchIds
-            else -> isUpcomingMatch(match)
+    val visible = remember(matches, filter, followedMatchIds, sortLiveByGoalProbability, liveAnalyses) {
+        matches.filter { match ->
+            when (filter) {
+                "Canlı" -> match.live || isLiveStatus(match.status)
+                "Sonuçlanan" -> isFinishedToday(match)
+                "Takip" -> match.id in followedMatchIds
+                else -> isUpcomingMatch(match)
+            }
+        }.let { filtered ->
+            if (filter == "Canlı" && sortLiveByGoalProbability) {
+                filtered.sortedWith(
+                    compareByDescending<MatchItem> { liveGoalProbability(liveAnalyses[it.id]) ?: -1.0 }
+                        .thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                )
+            } else filtered
         }
-    }.let { filtered ->
-        if (filter == "Canlı" && sortLiveByGoalProbability) {
-            filtered.sortedWith(
-                compareByDescending<MatchItem> { liveGoalProbability(liveAnalyses[it.id]) ?: -1.0 }
-                    .thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
-            )
-        } else filtered
     }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF080D16)).padding(12.dp)) {
@@ -1262,8 +1265,8 @@ private fun MatchListScreen(
         // Keep each league header and match in its own LazyColumn row.
     // The old nested group.forEach composed every match in a league at once,
     // which increased recompositions and made scrolling feel stuck on busy days.
-    val groupedMatches = visible
-        .groupBy { match ->
+    val groupedMatches = remember(visible, filter, sortLiveByGoalProbability, liveAnalyses) {
+      visible.groupBy { match ->
             val countryKey = match.country.trim().lowercase(Locale.ROOT)
                 .ifBlank { match.countryCode.trim().lowercase(Locale.ROOT) }
             val leagueKey = match.league.trim().lowercase(Locale.ROOT)
@@ -1297,8 +1300,10 @@ private fun MatchListScreen(
                 }
             }
         }
+    }
 
-    val listRows = buildList {
+    val listRows = remember(groupedMatches, visible, filter, sortLiveByGoalProbability, liveAnalyses) {
+      buildList {
         if (filter == "Canlı" && sortLiveByGoalProbability) {
             // In probability-sort mode keep one global ranking across leagues.
             // League grouping here would let a low-probability match in one league
@@ -1333,6 +1338,7 @@ private fun MatchListScreen(
                 }
             }
         }
+      }
     }
 
     LazyColumn(
