@@ -1189,12 +1189,33 @@ private fun CompactHalfPrediction(title: String, data: JSONObject?) {
     val period = if (title.contains("İKİNCİ")) "İkinci yarı" else "İlk yarı"
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-        CompactSingleMarketLine("$period gol olur", data?.optJSONObject("total"), true, true)
-        CompactSingleMarketLine("$period gol olmaz", data?.optJSONObject("total"), false, false)
+        CompactPredictionPairLine("$period gol olur / olmaz", data?.optJSONObject("total"))
         CompactSingleMarketLine("$period ev sahibi gol atar", data?.optJSONObject("home"), true, true)
-        CompactSingleMarketLine("$period ev sahibi gol atamaz", data?.optJSONObject("home"), false, false)
         CompactSingleMarketLine("$period deplasman gol atar", data?.optJSONObject("away"), true, true)
-        CompactSingleMarketLine("$period deplasman gol atamaz", data?.optJSONObject("away"), false, false)
+    }
+}
+
+@Composable
+private fun CompactPredictionPairLine(label: String, data: JSONObject?) {
+    val available = data?.optBoolean("available", false) == true
+    if (!available) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.labelSmall)
+            Text("Veri bekleniyor", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+    val yes = data?.optDouble("olur", Double.NaN) ?: Double.NaN
+    val no = data?.optDouble("olmaz", Double.NaN) ?: Double.NaN
+    if (!yes.isFinite() || !no.isFinite() || yes !in 0.0..100.0 || no !in 0.0..100.0) return
+    val shownYes = yes.roundToInt().coerceIn(0, 100)
+    val shownNo = 100 - shownYes
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("OLUR %$shownYes", style = MaterialTheme.typography.labelSmall, color = Color(0xFF16A34A), fontWeight = FontWeight.Bold)
+            Text("OLMAZ %$shownNo", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
+        }
     }
 }
 
