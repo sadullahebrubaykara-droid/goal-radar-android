@@ -590,6 +590,12 @@ fun GoalPusulaApp(
                 .getBoolean("calibration_details_enabled", true)
         )
     }
+    var sortLiveByGoalProbability by remember {
+        mutableStateOf(
+            context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
+                .getBoolean("sort_live_by_goal_probability", true)
+        )
+    }
     var showSplash by remember { mutableStateOf(true) }
     var legalAccepted by remember {
         mutableStateOf(context.getSharedPreferences("goal_pusula_legal", Context.MODE_PRIVATE)
@@ -908,6 +914,7 @@ fun GoalPusulaApp(
                         liveAnalyses = liveAnalyses,
                         listState = matchListState,
                         followedMatchIds = followedMatchIds,
+                        sortLiveByGoalProbability = sortLiveByGoalProbability,
                         onToggleFollow = { toggleFollowMatch(it) },
                         onSelect = {
                             selectedMatch = it
@@ -1043,6 +1050,12 @@ fun GoalPusulaApp(
                         notifications = notificationEnabled,
                         darkMode = darkMode,
                         showCalibrationDetails = showCalibrationDetails,
+                        sortLiveByGoalProbability = sortLiveByGoalProbability,
+                        onSortLiveByGoalProbability = {
+                            sortLiveByGoalProbability = it
+                            context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
+                                .edit().putBoolean("sort_live_by_goal_probability", it).apply()
+                        },
                         onCalibrationDetails = {
                             showCalibrationDetails = it
                             context.getSharedPreferences(
@@ -1127,6 +1140,7 @@ private fun MatchListScreen(
     liveAnalyses: Map<String, JSONObject>,
     listState: LazyListState,
     followedMatchIds: Set<String>,
+    sortLiveByGoalProbability: Boolean,
     onToggleFollow: (MatchItem) -> Unit,
     onSelect: (MatchItem) -> Unit
 ) {
@@ -1137,6 +1151,13 @@ private fun MatchListScreen(
             "Takip" -> match.id in followedMatchIds
             else -> isUpcomingMatch(match)
         }
+    }.let { filtered ->
+        if (filter == "Canlı" && sortLiveByGoalProbability) {
+            filtered.sortedWith(
+                compareByDescending<MatchItem> { liveGoalProbability(liveAnalyses[it.id]) ?: -1.0 }
+                    .thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+            )
+        } else filtered
     }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF080D16)).padding(12.dp)) {
@@ -1186,12 +1207,29 @@ private fun MatchListScreen(
         .values
         .map { group ->
             group.sortedWith(
-                compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
-                    .thenBy { it.home.lowercase(Locale.ROOT) }
+                if (filter == "Canlı" && sortLiveByGoalProbability) {
+                    compareByDescending<MatchItem> { liveGoalProbability(liveAnalyses[it.id]) ?: -1.0 }
+                        .thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                } else {
+                    compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                        .thenBy { it.home.lowercase(Locale.ROOT) }
+                }
             )
         }
-        .sortedBy { group ->
-            group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
+        .let { groups ->
+            if (filter == "Canlı" && sortLiveByGoalProbability) {
+                groups.sortedWith(
+                    compareByDescending<List<MatchItem>> {
+                        it.mapNotNull { match -> liveGoalProbability(liveAnalyses[match.id]) }.maxOrNull() ?: -1.0
+                    }.thenBy { group ->
+                        group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
+                    }
+                )
+            } else {
+                groups.sortedBy { group ->
+                    group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
+                }
+            }
         }
 
     val listRows = buildList {
@@ -1353,6 +1391,26 @@ private fun MatchListScreen(
         }
     }
 }
+}
+
+@Composable
+private fun liveGoalProbability(analysis: JSONObject?): Double? {
+    if (analysis == null) return null
+    fun probability(market: JSONObject?): Double? {
+        if (market?.optBoolean("available", false) != true) return null
+        val prediction = market.optJSONObject("prediction") ?: market
+        val value = prediction.optDouble("olur",
+            prediction.optDouble("yesPercentage", prediction.optDouble("yes", Double.NaN)))
+        return value.takeIf { it.isFinite() && it in 0.0..100.0 }
+    }
+    probability(analysis.optJSONObject("remainingMatch"))?.let { return it }
+    val half = analysis.optInt("currentHalf", 0)
+    val active = if (half == 2) {
+        analysis.optJSONObject("secondHalf") ?: analysis.optJSONObject("second_half")
+    } else {
+        analysis.optJSONObject("firstHalf") ?: analysis.optJSONObject("first_half")
+    }
+    return probability(active?.optJSONObject("total"))
 }
 
 @Composable
@@ -2894,6 +2952,8 @@ private fun SettingsScreen(
     notifications: Boolean,
     darkMode: Boolean,
     showCalibrationDetails: Boolean,
+    sortLiveByGoalProbability: Boolean,
+    onSortLiveByGoalProbability: (Boolean) -> Unit,
     onCalibrationDetails: (Boolean) -> Unit,
     onNotifications: (Boolean) -> Unit,
     onDarkMode: (Boolean) -> Unit,
@@ -2994,6 +3054,26 @@ private fun SettingsScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF17130A))) {
                     Text(if (permissionGranted) "Bildirim ayarlarını güncelle" else "Bildirim iznini etkinleştir",
                         fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = panel),
+            shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("CANLI MAÇ SIRALAMASI", color = gold,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Gol olur olasılığına göre sırala", color = Color.White,
+                            fontWeight = FontWeight.SemiBold)
+                        Text("Verisi güncel ve tahmini kullanılabilir maçlar üstte; verisi olmayan veya eski kalan maçlar en altta görünür.",
+                            color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = sortLiveByGoalProbability,
+                        onCheckedChange = onSortLiveByGoalProbability)
                 }
             }
         }
