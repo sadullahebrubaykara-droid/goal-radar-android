@@ -562,7 +562,12 @@ fun GoalPusulaApp(
                 .getBoolean("notifications_enabled", true)
         )
     }
-    var darkMode by remember { mutableStateOf(true) }
+    var darkMode by remember {
+        mutableStateOf(
+            context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
+                .getBoolean("dark_mode_enabled", true)
+        )
+    }
     var showCalibrationDetails by remember {
         mutableStateOf(
             context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
@@ -1035,7 +1040,11 @@ fun GoalPusulaApp(
                             ).edit().putBoolean("notifications_enabled", it).apply()
                             FcmTokenRegistrar.fetchAndRegister(context)
                         },
-                        onDarkMode = { darkMode = it },
+                        onDarkMode = {
+                            darkMode = it
+                            context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
+                                .edit().putBoolean("dark_mode_enabled", it).apply()
+                        },
                         onPermission = {
                             if (Build.VERSION.SDK_INT >= 33) {
                                 // İzin isteği aşağıdaki izin ekranından yapılır.
@@ -2935,7 +2944,10 @@ private fun SettingsScreen(
                     if (Build.VERSION.SDK_INT >= 33 && !permissionGranted) {
                         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {
-                        onPermission()
+                        context.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        )
                     }
                 }, modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF17130A))) {
