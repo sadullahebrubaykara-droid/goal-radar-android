@@ -27,6 +27,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -534,6 +537,18 @@ fun GoalPusulaApp(
         }
     }
     var matches by remember { mutableStateOf<List<MatchItem>>(emptyList()) }
+    val followedPrefs = remember {
+        context.getSharedPreferences("goal_match_following", Context.MODE_PRIVATE)
+    }
+    var followedMatchIds by remember {
+        mutableStateOf(followedPrefs.getStringSet("match_ids", emptySet())?.toSet() ?: emptySet())
+    }
+    fun toggleFollowMatch(match: MatchItem) {
+        val updated = if (match.id in followedMatchIds) followedMatchIds - match.id
+            else followedMatchIds + match.id
+        followedMatchIds = updated
+        followedPrefs.edit().putStringSet("match_ids", updated).apply()
+    }
     var selectedMatch by remember { mutableStateOf<MatchItem?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -892,6 +907,8 @@ fun GoalPusulaApp(
                         onRefresh = { loadMatches() },
                         liveAnalyses = liveAnalyses,
                         listState = matchListState,
+                        followedMatchIds = followedMatchIds,
+                        onToggleFollow = { toggleFollowMatch(it) },
                         onSelect = {
                             selectedMatch = it
                             navigateTo(Page.DETAIL)
@@ -1109,12 +1126,15 @@ private fun MatchListScreen(
     onRefresh: () -> Unit,
     liveAnalyses: Map<String, JSONObject>,
     listState: LazyListState,
+    followedMatchIds: Set<String>,
+    onToggleFollow: (MatchItem) -> Unit,
     onSelect: (MatchItem) -> Unit
 ) {
     val visible = matches.filter { match ->
         when (filter) {
             "Canlı" -> match.live || isLiveStatus(match.status)
             "Sonuçlanan" -> isFinishedToday(match)
+            "Takip" -> match.id in followedMatchIds
             else -> isUpcomingMatch(match)
         }
     }
@@ -1124,7 +1144,7 @@ private fun MatchListScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("Bülten", "Canlı", "Sonuçlanan").forEach {
+            listOf("Bülten", "Canlı", "Sonuçlanan", "Takip").forEach {
                 FilterChip(
                     selected = filter == it,
                     onClick = { onFilterChange(it) },
@@ -1303,6 +1323,26 @@ private fun MatchListScreen(
                                     } else {
                                         FontWeight.Normal
                                     }
+                                )
+                            }
+                            IconButton(
+                                onClick = { onToggleFollow(match) },
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                val isFollowed = match.id in followedMatchIds
+                                Icon(
+                                    imageVector = if (isFollowed) {
+                                        Icons.Filled.NotificationsActive
+                                    } else {
+                                        Icons.Outlined.NotificationsNone
+                                    },
+                                    contentDescription = if (isFollowed) {
+                                        "Maç takibini bırak"
+                                    } else {
+                                        "Maçı takip et"
+                                    },
+                                    tint = if (isFollowed) Color(0xFFD6B46A)
+                                        else Color(0xFF8290A3)
                                 )
                             }
                         }
