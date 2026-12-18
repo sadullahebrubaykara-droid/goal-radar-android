@@ -478,6 +478,9 @@ private fun countryFlag(code: String, country: String = ""): String {
 
 private fun matchTimeLabel(match: MatchItem): String {
     if (isFinishedStatus(match.status)) return "BİTTİ"
+    if (normalizedStatus(match.status) in setOf("ht", "half_time", "halftime", "break", "half_time_break")) {
+        return "İLK YARI BİTTİ • DEVRE ARASI"
+    }
     if (match.live || isLiveStatus(match.status)) {
         val minute = match.minute.takeIf { it.isNotBlank() } ?: "Dakika bekleniyor"
         val added = match.addedMinute.takeIf { it.isNotBlank() && it != "0" }
