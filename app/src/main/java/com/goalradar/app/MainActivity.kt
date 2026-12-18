@@ -1735,7 +1735,7 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?, analysis: J
         if (eventTeamId.isNotBlank() && eventTeamId in homeIds) return "home"
         if (eventTeamId.isNotBlank() && eventTeamId in awayIds) return "away"
         val teamName = team?.stringAny("name", "title").orEmpty().ifBlank {
-            item.stringAny("teamName", "team_name", "participant_name", "participantName")
+            item.stringAny("teamName", "team_name", "participant_name", "participantName", "team")
         }
         return when (normalizedTeam(teamName)) {
             normalizedTeam(match.home) -> "home"
@@ -1817,6 +1817,38 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?, analysis: J
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             Box(Modifier.weight(1f)) { sidePanel(match.home, "home", Color(0xFF16A34A)) }
             Box(Modifier.weight(1f)) { sidePanel(match.away, "away", Color(0xFF2563EB)) }
+        }
+        val unassignedCount = if (events == null) 0 else
+            (0 until events.length()).count { index ->
+                events.optJSONObject(index)?.let { eventSide(it).isBlank() } == true
+            }
+        if (unassignedCount > 0) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("DİĞER OLAYLAR", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    for (index in 0 until (events?.length() ?: 0)) {
+                        val item = events?.optJSONObject(index) ?: continue
+                        if (eventSide(item).isNotBlank()) continue
+                        val time = item.optJSONObject("time") ?: item.optJSONObject("clock")
+                        val minute = item.stringAny("minute", "elapsed", "elapsed_time")
+                            .ifBlank { time?.stringAny("minute", "elapsed", "elapsed_time").orEmpty() }
+                        val type = item.optJSONObject("type")?.stringAny("name", "description").orEmpty()
+                            .ifBlank { item.optJSONObject("detail")?.stringAny("name", "description").orEmpty() }
+                            .ifBlank { item.stringAny("type", "kind", "event_type", "detail", "description") }
+                        val player = item.optJSONObject("player")?.stringAny("name", "display_name").orEmpty()
+                            .ifBlank { item.stringAny("player_name", "playerName") }
+                        val symbol = when {
+                            type.contains("goal", true) || type.contains("gol", true) -> "⚽"
+                            type.contains("red", true) || type.contains("kırmızı", true) -> "🟥"
+                            type.contains("yellow", true) || type.contains("sarı", true) -> "🟨"
+                            type.contains("corner", true) || type.contains("korner", true) -> "🚩"
+                            else -> "•"
+                        }
+                        Text("$symbol ${minute.ifBlank { "—" }}'  ${player.ifBlank { type }}",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
         }
     }
 }
