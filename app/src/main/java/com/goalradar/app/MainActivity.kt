@@ -1939,7 +1939,7 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
     fun sidePanel(team: String, side: String, tint: Color) {
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.08f))) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(team, color = tint, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                Text(team, color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                 var count = 0
                 if (events != null) {
                     for (i in 0 until events.length()) {
@@ -2011,7 +2011,7 @@ private fun MatchStandingsModule(match: MatchItem, details: JSONObject?) {
     fun team(name: String, row: JSONObject?, tint: Color) {
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.08f))) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(name, color = tint, fontWeight = FontWeight.Bold)
+                Text(name, color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold)
                 if (row == null) Text("Puan durumu verisi bulunamadı.", style = MaterialTheme.typography.bodySmall)
                 else {
                     Text("Sıra: " + row.stringAny("overallLeaguePosition", "position", "rank").ifBlank { "—" })
@@ -2022,7 +2022,7 @@ private fun MatchStandingsModule(match: MatchItem, details: JSONObject?) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("LİG PUAN DURUMU", fontWeight = FontWeight.Bold)
+        Text("LİG PUAN DURUMU", color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) { team(match.home, find(match.home, ids?.stringAny("home").orEmpty()), Color(0xFF16A34A)) }
             Box(Modifier.weight(1f)) { team(match.away, find(match.away, ids?.stringAny("away").orEmpty()), Color(0xFF2563EB)) }
@@ -2043,7 +2043,7 @@ private fun MatchSquadsModule(match: MatchItem, details: JSONObject?) {
         val players = squad(data)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.07f))) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(name, color = tint, fontWeight = FontWeight.Bold)
+                Text(name, color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold)
                 Text("İlk 11 / açıklanan futbolcular", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
                 if (players == null || players.length() == 0) Text("Kadro henüz yayımlanmadı.", style = MaterialTheme.typography.bodySmall)
                 else for (i in 0 until players.length()) {
@@ -2068,7 +2068,7 @@ private fun MatchSquadsModule(match: MatchItem, details: JSONObject?) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("TAKIM KADROLARI", fontWeight = FontWeight.Bold)
+        Text("TAKIM KADROLARI", color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold)
         team(match.home, home, Color(0xFF16A34A))
         team(match.away, away, Color(0xFF2563EB))
     }
@@ -2094,14 +2094,14 @@ private fun MatchRecentMatchesModule(match: MatchItem, details: JSONObject?) {
         }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.08f))) {
             Column(Modifier.padding(12.dp)) {
-                Text(name, color = color, fontWeight = FontWeight.Bold)
+                Text(name, color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold)
                 Text(if (text.isNotBlank()) "Son maç formu: $text" else "Son 5 maçın skor ve rakip bilgileri sağlayıcıdan gelmedi.",
                     style = MaterialTheme.typography.bodySmall)
             }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("SON 5 KARŞILAŞMA", fontWeight = FontWeight.Bold)
+        Text("SON 5 KARŞILAŞMA", color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold)
         team(match.home, Color(0xFF16A34A), listOf("formGuide", "form", "recentForm", "recent_form"))
         team(match.away, Color(0xFF2563EB), listOf("formGuide", "form", "recentForm", "recent_form"))
     }
