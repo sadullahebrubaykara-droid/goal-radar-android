@@ -701,7 +701,10 @@ fun GoalPusulaApp(
         if (resumeTick > 0) {
             loadMatches()
             loadHistory()
-            if (page == Page.DETAIL) selectedMatch?.let { loadAnalysis(it) }
+            if (page == Page.DETAIL) selectedMatch?.let {
+                loadAnalysis(it)
+                loadMatchDetails(it)
+            }
         }
     }
 
@@ -723,7 +726,10 @@ fun GoalPusulaApp(
             loadMatches()
             if (hasLiveMatches) loadLiveAnalyses()
             if (page == Page.DETAIL) {
-                selectedMatch?.let { loadAnalysis(it) }
+                selectedMatch?.let {
+                    loadAnalysis(it)
+                    loadMatchDetails(it)
+                }
             }
             if (page == Page.STATISTICS || page == Page.HISTORY) {
                 loadHistory()
