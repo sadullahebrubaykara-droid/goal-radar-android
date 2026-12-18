@@ -92,6 +92,7 @@ data class MatchItem(
     val awayScore: String,
     val status: String,
     val minute: String,
+    val addedMinute: String = "",
     val live: Boolean = false,
     val kickoff: String = "",
     val finishedAt: String = "",
@@ -409,7 +410,14 @@ private fun parseMatches(
                 homeScore = homeScore,
                 awayScore = awayScore,
                 status = item.stringAny("status", "state"),
-                minute = item.stringAny("minute", "elapsed", "time"),
+                minute = item.stringAny("minute", "elapsed", "time")
+                    .ifBlank {
+                        item.optJSONObject("clock")?.stringAny("minute", "elapsed", "time") ?: ""
+                    },
+                addedMinute = item.stringAny("addedMinute", "added_minute")
+                    .ifBlank {
+                        item.optJSONObject("clock")?.stringAny("added", "addedMinute", "added_minute") ?: ""
+                    },
                 live = forceLive || item.optBoolean("live", false) || isLiveStatus(item.stringAny("status", "state")),
                 kickoff = item.stringAny("kickoff", "time_utc", "start_time", "date", "datetime"),
                 finishedAt = item.stringAny("finishedAt", "finished_at"),
@@ -471,8 +479,9 @@ private fun countryFlag(code: String, country: String = ""): String {
 private fun matchTimeLabel(match: MatchItem): String {
     if (isFinishedStatus(match.status)) return "BİTTİ"
     if (match.live || isLiveStatus(match.status)) {
-        val minute = match.minute.takeIf { it.isNotBlank() } ?: "Canlı"
-        return "CANLI • $minute"
+        val minute = match.minute.takeIf { it.isNotBlank() } ?: "Dakika bekleniyor"
+        val added = match.addedMinute.takeIf { it.isNotBlank() && it != "0" }
+        return "CANLI • $minute" + (added?.let { "+$it" } ?: "")
     }
     if (isScheduledStatus(match.status)) {
         val time = formatKickoff(match.kickoff)
@@ -1247,11 +1256,22 @@ private fun MatchListScreen(
                                 Text(
                                     "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF60A5FA)
                                 )
                                 Text(
                                     matchTimeLabel(match),
-                                    style = MaterialTheme.typography.labelSmall
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (match.live || isLiveStatus(match.status)) {
+                                        Color(0xFFFFB74D)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    fontWeight = if (match.live || isLiveStatus(match.status)) {
+                                        FontWeight.Bold
+                                    } else {
+                                        FontWeight.Normal
+                                    }
                                 )
                             }
                         }
@@ -1392,8 +1412,22 @@ private fun MatchDetailScreen(
                     style = MaterialTheme.typography.labelMedium)
                 Text("${match.home}  -  ${match.away}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
-                    style = MaterialTheme.typography.headlineLarge)
-                Text(matchTimeLabel(match))
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = Color(0xFF60A5FA),
+                    fontWeight = FontWeight.ExtraBold)
+                Text(
+                    matchTimeLabel(match),
+                    color = if (match.live || isLiveStatus(match.status)) {
+                        Color(0xFFFFB74D)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    fontWeight = if (match.live || isLiveStatus(match.status)) {
+                        FontWeight.Bold
+                    } else {
+                        FontWeight.Normal
+                    }
+                )
             }
         }
         MatchEventsPanel(match, details)
