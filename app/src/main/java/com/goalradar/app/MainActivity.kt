@@ -91,6 +91,7 @@ data class MatchItem(
     val minute: String,
     val live: Boolean = false,
     val kickoff: String = "",
+    val finishedAt: String = "",
     val country: String = "",
     val countryCode: String = "",
     val homeLogo: String = "",
@@ -322,9 +323,13 @@ private fun isUpcomingMatch(match: MatchItem): Boolean {
 
 private fun isFinishedToday(match: MatchItem): Boolean {
     if (!isFinishedStatus(match.status)) return false
-    val kickoff = kickoffTimeMillis(match.kickoff) ?: return false
+    // The backend assigns completed fixtures by the actual finish timestamp,
+    // not kickoff date (a late match may finish after Türkiye midnight).
+    val finished = kickoffTimeMillis(match.finishedAt)
+        ?: kickoffTimeMillis(match.kickoff)
+        ?: return false
     val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
-    return dateFormat.format(kickoff) == dateFormat.format(System.currentTimeMillis())
+    return dateFormat.format(finished) == dateFormat.format(System.currentTimeMillis())
 }
 
 private fun parseMatches(
@@ -395,6 +400,7 @@ private fun parseMatches(
                 minute = item.stringAny("minute", "elapsed", "time"),
                 live = forceLive || item.optBoolean("live", false) || isLiveStatus(item.stringAny("status", "state")),
                 kickoff = item.stringAny("kickoff", "time_utc", "start_time", "date", "datetime"),
+                finishedAt = item.stringAny("finishedAt", "finished_at"),
                 country = countryName,
                 countryCode = countryCode,
                 homeLogo = homeObject?.stringAny("logo", "image", "crest", "badge", "team_logo")
@@ -404,7 +410,7 @@ private fun parseMatches(
             )
         )
     }
-    return output.filterNot { isFinishedStatus(it.status) }
+    return output
 }
 
 private fun formatKickoff(value: String): String {
@@ -604,7 +610,7 @@ fun GoalPusulaApp(
 
         // Genel liste ve canlı liste paralel çekilir; genel listenin yavaşlaması
         // canlı karşılaşmanın ekrana gelmesini engellemez.
-        Backend.get("/api/matches") { response ->
+        Backend.get("/api/matches/today?tz=Europe%2FIstanbul") { response ->
             allResponse = response
             completedRequests++
             finishWhenReady()
