@@ -1020,21 +1020,21 @@ private fun MatchListScreen(
         if (teams.isNotBlank() && kickoff.isNotBlank()) "$teams|$kickoff" else m.id
     }
     val analyses = remember { mutableStateMapOf<String, JSONObject>() }
-    val timedOutIds = remember { mutableStateSetOf<String>() }
+    var timedOutIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val liveMatches = remember(visible) { visible.filter { it.live || isLiveStatus(it.status) } }
 
     LaunchedEffect(liveMatches.map { it.id }.sorted()) {
         liveMatches.forEach { match ->
-            timedOutIds.add(match.id)
+            timedOutIds = timedOutIds + match.id
             val encodedId = URLEncoder.encode(match.id, "UTF-8")
             Backend.get("/api/analysis/$encodedId") { response ->
                 val parsed = response.analysisPayload() ?: response?.optJSONObject("data")?.analysisPayload()
                 if (parsed != null) analyses[match.id] = parsed
-                timedOutIds.remove(match.id)
+                timedOutIds = timedOutIds - match.id
             }
             launch {
                 delay(15_000L)
-                if (match.id !in analyses) timedOutIds.remove(match.id)
+                if (match.id !in analyses) timedOutIds = timedOutIds - match.id
             }
         }
         while (liveMatches.isNotEmpty()) {
