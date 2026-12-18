@@ -1233,24 +1233,38 @@ private fun MatchListScreen(
         }
 
     val listRows = buildList {
-        groupedMatches.forEach { group ->
-            val header = group.first()
-            val countryKey = header.country.trim().lowercase(Locale.ROOT)
-                .ifBlank { header.countryCode.trim().lowercase(Locale.ROOT) }
-            val leagueKey = header.league.trim().lowercase(Locale.ROOT)
-                .ifBlank { "lig bilgisi yok" }
-            val groupKey = "$countryKey|$leagueKey"
-            add(MatchListRow(key = "header:$groupKey", header = header, count = group.size))
-            group.forEachIndexed { matchIndex, match ->
-                // LazyColumn requires every item key to be unique. Some providers
-                // reuse fixture IDs, so include the league and occurrence index
-                // to prevent Compose from reusing one card's layout for another.
+        if (filter == "Canlı" && sortLiveByGoalProbability) {
+            // In probability-sort mode keep one global ranking across leagues.
+            // League grouping here would let a low-probability match in one league
+            // appear above a higher-probability match in another league.
+            visible.forEachIndexed { matchIndex, match ->
                 add(
                     MatchListRow(
-                        key = "match:${groupKey}:${match.id}:${match.home}:${match.away}:${match.kickoff}:${matchIndex}",
+                        key = "live-ranked:${match.id}:${match.home}:${match.away}:${match.kickoff}:${matchIndex}",
                         match = match
                     )
                 )
+            }
+        } else {
+            groupedMatches.forEach { group ->
+                val header = group.first()
+                val countryKey = header.country.trim().lowercase(Locale.ROOT)
+                    .ifBlank { header.countryCode.trim().lowercase(Locale.ROOT) }
+                val leagueKey = header.league.trim().lowercase(Locale.ROOT)
+                    .ifBlank { "lig bilgisi yok" }
+                val groupKey = "$countryKey|$leagueKey"
+                add(MatchListRow(key = "header:$groupKey", header = header, count = group.size))
+                group.forEachIndexed { matchIndex, match ->
+                    // LazyColumn requires every item key to be unique. Some providers
+                    // reuse fixture IDs, so include the league and occurrence index
+                    // to prevent Compose from reusing one card's layout for another.
+                    add(
+                        MatchListRow(
+                            key = "match:${groupKey}:${match.id}:${match.home}:${match.away}:${match.kickoff}:${matchIndex}",
+                            match = match
+                        )
+                    )
+                }
             }
         }
     }
