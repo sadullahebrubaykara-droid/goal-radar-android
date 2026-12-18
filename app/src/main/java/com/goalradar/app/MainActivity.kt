@@ -805,6 +805,11 @@ fun GoalPusulaApp(
         Scaffold(
             topBar = {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color(0xFF0E1521),
+                        titleContentColor = Color(0xFFF2F5F8),
+                        actionIconContentColor = Color(0xFFD6B46A)
+                    ),
                     title = {
                         Column {
                             Text("GOL RADARI", fontWeight = FontWeight.ExtraBold, color = Color(0xFFD6B46A))
@@ -822,36 +827,45 @@ fun GoalPusulaApp(
                 )
             },
             bottomBar = {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = Color(0xFF0E1521),
+                    contentColor = Color(0xFFB7C2D0),
+                    tonalElevation = 8.dp
+                ) {
                     NavigationBarItem(
                         selected = page == Page.MATCHES,
                         onClick = { navigateTo(Page.MATCHES) },
                         icon = { Text("⚽") },
-                        label = { Text("Maçlar") }
+                        label = { Text("Maçlar") },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFFD6B46A), selectedTextColor = Color(0xFFD6B46A), indicatorColor = Color(0xFF293322), unselectedIconColor = Color(0xFF9AA8B8), unselectedTextColor = Color(0xFF9AA8B8))
                     )
                     NavigationBarItem(
                         selected = page == Page.STATISTICS,
                         onClick = { loadHistory(); navigateTo(Page.STATISTICS) },
                         icon = { Text("📊") },
-                        label = { Text("İstatistik") }
+                        label = { Text("İstatistik") },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFFD6B46A), selectedTextColor = Color(0xFFD6B46A), indicatorColor = Color(0xFF293322), unselectedIconColor = Color(0xFF9AA8B8), unselectedTextColor = Color(0xFF9AA8B8))
                     )
                     NavigationBarItem(
                         selected = page == Page.COMMUNITY_CHAT,
                         onClick = { navigateTo(Page.COMMUNITY_CHAT) },
                         icon = { Text("💬") },
-                        label = { Text("Sohbet") }
+                        label = { Text("Sohbet") },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFFD6B46A), selectedTextColor = Color(0xFFD6B46A), indicatorColor = Color(0xFF293322), unselectedIconColor = Color(0xFF9AA8B8), unselectedTextColor = Color(0xFF9AA8B8))
                     )
                     NavigationBarItem(
                         selected = page == Page.HELP,
                         onClick = { navigateTo(Page.HELP) },
                         icon = { Text("❔") },
-                        label = { Text("Yardım") }
+                        label = { Text("Yardım") },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFFD6B46A), selectedTextColor = Color(0xFFD6B46A), indicatorColor = Color(0xFF293322), unselectedIconColor = Color(0xFF9AA8B8), unselectedTextColor = Color(0xFF9AA8B8))
                     )
                     NavigationBarItem(
                         selected = page == Page.PROFILE,
                         onClick = { navigateTo(Page.PROFILE) },
                         icon = { Text("👤") },
-                        label = { Text("Profil") }
+                        label = { Text("Profil") },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFFD6B46A), selectedTextColor = Color(0xFFD6B46A), indicatorColor = Color(0xFF293322), unselectedIconColor = Color(0xFF9AA8B8), unselectedTextColor = Color(0xFF9AA8B8))
                     )
                 }
             }
