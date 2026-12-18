@@ -1838,6 +1838,7 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
                             type.contains("goal") || type.contains("gol") -> "⚽"
                             type.contains("red") || type.contains("kırmızı") -> "🟥"
                             type.contains("yellow") || type.contains("sarı") -> "🟨"
+                            type.contains("corner") || type.contains("korner") -> "🚩"
                             type.contains("sub") || type.contains("change") || type.contains("değiş") -> "🔁"
                             else -> "•"
                         }
