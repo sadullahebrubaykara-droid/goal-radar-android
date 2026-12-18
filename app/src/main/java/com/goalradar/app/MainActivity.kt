@@ -1937,7 +1937,7 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
     }
     @Composable
     fun sidePanel(team: String, side: String, tint: Color) {
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.08f))) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(team, color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                 var count = 0
@@ -2009,7 +2009,7 @@ private fun MatchStandingsModule(match: MatchItem, details: JSONObject?) {
     }
     @Composable
     fun team(name: String, row: JSONObject?, tint: Color) {
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.08f))) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(name, color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold)
                 if (row == null) Text("Puan durumu verisi bulunamadı.", style = MaterialTheme.typography.bodySmall)
@@ -2041,7 +2041,7 @@ private fun MatchSquadsModule(match: MatchItem, details: JSONObject?) {
     @Composable
     fun team(name: String, data: JSONObject?, tint: Color) {
         val players = squad(data)
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.07f))) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(name, color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold)
                 Text("İlk 11 / açıklanan futbolcular", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
@@ -2092,7 +2092,7 @@ private fun MatchRecentMatchesModule(match: MatchItem, details: JSONObject?) {
             is JSONObject -> raw.stringAny("form", "guide", "results")
             else -> raw?.toString().orEmpty()
         }
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.08f))) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(12.dp)) {
                 Text(name, color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold)
                 Text(if (text.isNotBlank()) "Son maç formu: $text" else "Son 5 maçın skor ve rakip bilgileri sağlayıcıdan gelmedi.",
