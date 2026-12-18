@@ -46,7 +46,7 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val SERVER_URL = "https://goal-radar-backend.onrender.com"
+private const val SERVER_URL = "https://goal-radar-backend-ont2.onrender.com"
 
 class MainActivity : ComponentActivity() {
     private val pendingNotificationMatchId = mutableStateOf<String?>(null)
@@ -997,23 +997,29 @@ private fun MatchListScreen(
             else -> isUpcomingMatch(m) || (!m.live && !isLiveStatus(m.status) &&
                 !isFinishedStatus(m.status) && !isScheduledStatus(m.status))
         }
+    }.distinctBy { m ->
+        val teams = listOf(m.home, m.away).map {
+            it.trim().lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
+        }.sorted().joinToString("|")
+        val kickoff = m.kickoff.take(16)
+        if (teams.isNotBlank() && kickoff.isNotBlank()) "$teams|$kickoff" else m.id
     }
-    var analyses by remember { mutableStateOf<Map<String, JSONObject>>(emptyMap()) }
-    var timedOutIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val analyses = remember { mutableStateMapOf<String, JSONObject>() }
+    val timedOutIds = remember { mutableStateSetOf<String>() }
     val liveMatches = remember(visible) { visible.filter { it.live || isLiveStatus(it.status) } }
 
     LaunchedEffect(liveMatches.map { it.id }.sorted()) {
         liveMatches.forEach { match ->
-            timedOutIds = timedOutIds + match.id
+            timedOutIds.add(match.id)
             val encodedId = URLEncoder.encode(match.id, "UTF-8")
             Backend.get("/api/analysis/$encodedId") { response ->
                 val parsed = response?.optJSONObject("analysis") ?: response?.optJSONObject("data") ?: response
-                if (parsed != null) analyses = analyses + (match.id to parsed)
-                timedOutIds = timedOutIds - match.id
+                if (parsed != null) analyses[match.id] = parsed
+                timedOutIds.remove(match.id)
             }
             launch {
                 delay(15_000L)
-                if (match.id !in analyses) timedOutIds = timedOutIds - match.id
+                if (match.id !in analyses) timedOutIds.remove(match.id)
             }
         }
         while (liveMatches.isNotEmpty()) {
@@ -1022,7 +1028,7 @@ private fun MatchListScreen(
                 val encodedId = URLEncoder.encode(match.id, "UTF-8")
                 Backend.get("/api/analysis/$encodedId") { response ->
                     val parsed = response?.optJSONObject("analysis") ?: response?.optJSONObject("data") ?: response
-                    if (parsed != null) analyses = analyses + (match.id to parsed)
+                    if (parsed != null) analyses[match.id] = parsed
                 }
             }
         }
@@ -1674,11 +1680,11 @@ private fun MatchContextDetailsCard(match: MatchItem, details: JSONObject?) {
 private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
     val events = details?.optJSONArray("events")
     fun eventSide(item: JSONObject): String {
-        val team = item.optJSONObject("team")
-        val side = item.stringAny("side", "teamSide", "team_side", "participant")
+        val team = item.optJSONObject("team") ?: item.optJSONObject("participant")
+        val side = item.stringAny("side", "teamSide", "team_side", "participant_side")
         if (side.equals("home", true) || side.equals("1", true)) return "home"
         if (side.equals("away", true) || side.equals("2", true)) return "away"
-        val teamName = team?.stringAny("name") ?: item.stringAny("teamName", "team_name")
+        val teamName = team?.stringAny("name", "title") ?: item.stringAny("teamName", "team_name")
         return when {
             teamName.equals(match.home, true) -> "home"
             teamName.equals(match.away, true) -> "away"
@@ -1696,12 +1702,19 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
                         val item = events.optJSONObject(i) ?: continue
                         if (eventSide(item) != side) continue
                         count++
-                        val minute = item.stringAny("minute", "time", "elapsed", "elapsed_time")
-                        val player = item.optJSONObject("player")?.stringAny("name")
+                        val timeObject = item.optJSONObject("time") ?: item.optJSONObject("clock")
+                        val minute = item.stringAny("minute", "elapsed", "elapsed_time", "timeElapsed")
+                            .ifBlank { timeObject?.stringAny("minute", "elapsed", "elapsed_time").orEmpty() }
+                        val player = item.optJSONObject("player")?.stringAny("name", "display_name")
                             ?: item.stringAny("playerName", "player_name", "player", "name")
                         val assist = item.optJSONObject("assist")?.stringAny("name")
                             ?: item.stringAny("assistName", "assist_name")
-                        val type = item.stringAny("type", "kind", "incident", "detail").lowercase(Locale.ROOT)
+                        val typeObject = item.optJSONObject("type")
+                        val detailObject = item.optJSONObject("detail")
+                        val type = (typeObject?.stringAny("name", "type", "description")
+                            ?: detailObject?.stringAny("name", "type", "description")
+                            ?: item.stringAny("type", "kind", "incident", "eventType", "event_type", "detail"))
+                            .lowercase(Locale.ROOT)
                         val symbol = when {
                             type.contains("goal") || type.contains("gol") -> "⚽"
                             type.contains("red") || type.contains("kırmızı") -> "🟥"
