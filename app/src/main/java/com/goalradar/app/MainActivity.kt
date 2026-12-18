@@ -644,10 +644,20 @@ fun GoalPusulaApp(
         }
     }
 
+    var analysisRequestMatchId by remember { mutableStateOf("") }
+    var detailsRequestMatchId by remember { mutableStateOf("") }
+
     fun loadAnalysis(match: MatchItem) {
-        analysis = null
+        if (selectedMatch?.id != match.id) return
+        if (analysisRequestMatchId != match.id) analysis = null
+        analysisRequestMatchId = match.id
         val id = URLEncoder.encode(match.id, "UTF-8")
-        Backend.get("/api/analysis/$id") { analysis = it }
+        Backend.get("/api/analysis/$id") { response ->
+            // Ignore late responses from a match the user has already left.
+            if (selectedMatch?.id == match.id && analysisRequestMatchId == match.id) {
+                analysis = response
+            }
+        }
     }
 
     // Fetch every live match analysis in one request instead of polling from each card.
@@ -671,9 +681,19 @@ fun GoalPusulaApp(
     }
 
     fun loadMatchDetails(match: MatchItem) {
-        matchDetails = null
+        if (selectedMatch?.id != match.id) return
+        // Keep the previous detail snapshot visible during a refresh. Clear it
+        // only when switching fixtures, avoiding a blank/flickering detail page.
+        if (detailsRequestMatchId != match.id) matchDetails = null
+        detailsRequestMatchId = match.id
         val id = URLEncoder.encode(match.id, "UTF-8")
-        Backend.get("/api/matches/$id/details") { matchDetails = it }
+        Backend.get("/api/matches/$id/details") { response ->
+            // A slower response for the previous fixture must not overwrite
+            // the details of the currently selected match.
+            if (selectedMatch?.id == match.id && detailsRequestMatchId == match.id) {
+                matchDetails = response
+            }
+        }
     }
 
     LaunchedEffect(matches, notificationMatchId) {
