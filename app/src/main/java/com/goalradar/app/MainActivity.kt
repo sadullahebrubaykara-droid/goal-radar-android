@@ -1393,7 +1393,6 @@ private fun MatchListScreen(
 }
 }
 
-@Composable
 private fun liveGoalProbability(analysis: JSONObject?): Double? {
     if (analysis == null) return null
     fun probability(market: JSONObject?): Double? {
