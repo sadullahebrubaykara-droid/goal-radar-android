@@ -1189,6 +1189,7 @@ private fun MatchListScreen(
         }
     }
 }
+}
 
 @Composable
 private fun CompactGoalPrediction(match: MatchItem) {
