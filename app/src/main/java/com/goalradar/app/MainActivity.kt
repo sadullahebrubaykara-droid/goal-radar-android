@@ -2199,8 +2199,8 @@ private fun localAssistantReply(
         else -> null
     }
     val total = market?.optJSONObject("total")
-    val homeShare = market?.optJSONObject("home")
-    val awayShare = market?.optJSONObject("away")
+    val homeGoal = market?.optJSONObject("home")
+    val awayGoal = market?.optJSONObject("away")
     val score = match.homeScore.ifBlank { "-" } + "-" + match.awayScore.ifBlank { "-" }
     val lines = mutableListOf(
         "Çevrimiçi AI bağlantısı şu anda kullanılamıyor; bu yerel yanıt yalnızca uygulamaya ulaşmış gerçek maç verilerini gösterir.",
@@ -2212,11 +2212,15 @@ private fun localAssistantReply(
         lines.add(period + " gol olur: %" + total.optDouble("olur") +
             " / gol olmaz: %" + total.optDouble("olmaz") + ".")
     }
-    if (homeShare?.optBoolean("available", false) == true &&
-        awayShare?.optBoolean("available", false) == true) {
-        lines.add("Bir gol olursa takım payı: ev sahibi %" +
-            homeShare.optDouble("olur") + ", deplasman %" +
-            awayShare.optDouble("olur") + ".")
+    if (homeGoal?.optBoolean("available", false) == true) {
+        lines.add(period + " ev sahibi gol atar: %" +
+            homeGoal.optDouble("olur") + " / ev sahibi gol atamaz: %" +
+            homeGoal.optDouble("olmaz") + ".")
+    }
+    if (awayGoal?.optBoolean("available", false) == true) {
+        lines.add(period + " deplasman gol atar: %" +
+            awayGoal.optDouble("olur") + " / deplasman gol atamaz: %" +
+            awayGoal.optDouble("olmaz") + ".")
     }
     val statLabels = listOf(
         Triple("Şut", "shotsHome", "shotsAway"),
