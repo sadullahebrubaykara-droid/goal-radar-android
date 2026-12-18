@@ -501,7 +501,7 @@ private enum class Page(val label: String) {
     PROFILE("Profil"),
     SETTINGS("Ayarlar"),
     DETAIL("Maç Detayı"),
-    AI("Sohbet"),
+    COMMUNITY_CHAT("Sohbet"),
     PREMIUM("Premium"),
     LOGIN("Giriş / Kayıt"),
     LEGAL("Yasal Bilgilendirme")
@@ -786,14 +786,14 @@ fun GoalPusulaApp(
     val goalColors = if (darkMode) {
         darkColorScheme(
             primary = Color(0xFF19D98B), onPrimary = Color(0xFF062318),
-            secondary = Color(0xFF35C9B4), background = Color(0xFF08111F),
-            surface = Color(0xFF111D2C), surfaceVariant = Color(0xFF1B2A3B),
+            secondary = Color(0xFFD6B46A), background = Color(0xFF080D16),
+            surface = Color(0xFF121A27), surfaceVariant = Color(0xFF202B3A),
             onBackground = Color(0xFFF2F7F5), onSurface = Color(0xFFF2F7F5),
             onSurfaceVariant = Color(0xFFB7C7C2), error = Color(0xFFFF6B6B)
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF087F52), secondary = Color(0xFF168F83),
+            primary = Color(0xFF087F52), secondary = Color(0xFF9A7838),
             background = Color(0xFFF3F8F5), surface = Color(0xFFFFFFFF),
             surfaceVariant = Color(0xFFE4EFE9)
         )
@@ -807,7 +807,7 @@ fun GoalPusulaApp(
                 TopAppBar(
                     title = {
                         Column {
-                            Text("Gol Pusula", fontWeight = FontWeight.Bold)
+                            Text("GOL RADARI", fontWeight = FontWeight.ExtraBold, color = Color(0xFFD6B46A))
                             Text(
                                 page.label,
                                 style = MaterialTheme.typography.labelSmall
@@ -836,9 +836,9 @@ fun GoalPusulaApp(
                         label = { Text("İstatistik") }
                     )
                     NavigationBarItem(
-                        selected = page == Page.AI,
-                        onClick = { navigateTo(Page.AI) },
-                        icon = { Text("✦") },
+                        selected = page == Page.COMMUNITY_CHAT,
+                        onClick = { navigateTo(Page.COMMUNITY_CHAT) },
+                        icon = { Text("💬") },
                         label = { Text("Sohbet") }
                     )
                     NavigationBarItem(
@@ -894,7 +894,7 @@ fun GoalPusulaApp(
                                     loadAnalysis(match)
                                     loadMatchDetails(match)
                                 },
-                                onAi = { navigateTo(Page.AI) },
+                                onAi = { navigateTo(Page.COMMUNITY_CHAT) },
                                 onPremiumRequired = { navigateTo(Page.PREMIUM) }
                             )
                         }
@@ -907,12 +907,12 @@ fun GoalPusulaApp(
 
                     Page.HISTORY -> HistoryScreen(history)
 
-                    Page.AI -> AiScreen(selectedMatch, analysis) { navigateTo(Page.PREMIUM) }
+                    Page.COMMUNITY_CHAT -> CommunityChatScreen(onLoginRequired = { navigateTo(Page.LOGIN) })
 
                     Page.HELP -> HelpScreen(
                         initialName = name,
                         initialEmail = email,
-                        onAi = { navigateTo(Page.AI) },
+                        onAi = { navigateTo(Page.COMMUNITY_CHAT) },
                         onSubmit = { ticketName, ticketEmail, subject, message ->
                             Backend.post(
                                 "/api/support",
