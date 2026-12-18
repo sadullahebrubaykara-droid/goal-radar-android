@@ -1039,7 +1039,7 @@ private fun MatchListScreen(
             }
         }
         while (liveMatches.isNotEmpty()) {
-            delay(60_000L)
+            delay(30_000L)
             liveMatches.forEach { match ->
                 val encodedId = URLEncoder.encode(match.id, "UTF-8")
                 Backend.get("/api/analysis/$encodedId") { response ->
@@ -1242,7 +1242,7 @@ private fun MatchDetailScreen(
     LaunchedEffect(match.id, match.live, match.status) {
         if (match.live || isLiveStatus(match.status)) {
             while (true) {
-                delay(60_000L)
+                delay(30_000L)
                 onRefreshDetails()
             }
         }
