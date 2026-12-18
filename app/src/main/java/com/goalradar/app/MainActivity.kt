@@ -44,6 +44,7 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val SERVER_URL = "https://goal-radar-backend.onrender.com"
 
