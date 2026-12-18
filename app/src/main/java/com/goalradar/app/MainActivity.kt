@@ -1324,6 +1324,9 @@ private fun MatchListScreen(
     // The old nested group.forEach composed every match in a league at once,
     // which increased recompositions and made scrolling feel stuck on busy days.
     val groupedMatches = remember(visible, filter, sortLiveByGoalProbability, displayedLiveAnalyses) {
+      if (filter == "Canlı" && sortLiveByGoalProbability) emptyList()
+      else {
+
       visible.groupBy { match ->
             val countryKey = match.country.trim().lowercase(Locale.ROOT)
                 .ifBlank { match.countryCode.trim().lowercase(Locale.ROOT) }
@@ -1358,7 +1361,8 @@ private fun MatchListScreen(
                 }
             }
         }
-    }
+          }
+}
 
     val listRows = remember(groupedMatches, visible, filter, sortLiveByGoalProbability, displayedLiveAnalyses) {
       buildList {
