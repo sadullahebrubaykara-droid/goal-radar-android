@@ -1307,18 +1307,21 @@ private fun CompactSingleMarketLine(
     val yes = data?.optDouble("olur", Double.NaN) ?: Double.NaN
     val no = data?.optDouble("olmaz", Double.NaN) ?: Double.NaN
     if (!yes.isFinite() || !no.isFinite() || yes !in 0.0..100.0 || no !in 0.0..100.0) return
-    val probability = (if (useYes) yes else no).toInt().coerceIn(0, 100)
-    val green = fixedGreen ?: (probability >= 50)
+    // Keep one decimal place: converting toInt() truncated both sides
+    // (e.g. 6.9% and 93.1% appeared as 6% and 93%).
+    val probability = (if (useYes) yes else no).coerceIn(0.0, 100.0)
+    val probabilityLabel = String.format(Locale("tr", "TR"), "%.1f", probability)
+    val green = fixedGreen ?: (probability >= 50.0)
     val tint = if (green) Color(0xFF16A34A) else Color(0xFFDC2626)
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
-            Text("%$probability", style = MaterialTheme.typography.labelSmall,
+            Text("%$probabilityLabel", style = MaterialTheme.typography.labelSmall,
                 color = tint, fontWeight = FontWeight.Bold)
         }
         Box(Modifier.fillMaxWidth().height(5.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)) {
-            Box(Modifier.fillMaxWidth(probability / 100f).fillMaxHeight()
+            Box(Modifier.fillMaxWidth((probability / 100.0).toFloat()).fillMaxHeight()
                 .background(tint, MaterialTheme.shapes.small))
         }
     }
