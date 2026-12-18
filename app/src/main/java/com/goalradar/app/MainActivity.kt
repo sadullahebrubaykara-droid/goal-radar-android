@@ -157,7 +157,7 @@ object PermissionManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 "goal_predictions",
-                "Gol Pusula Tahminleri",
+                "Gol Radar Tahminleri",
                 NotificationManager.IMPORTANCE_DEFAULT
             )
             val manager = context.getSystemService(NotificationManager::class.java)
@@ -1105,7 +1105,7 @@ fun GoalPusulaApp(
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.goal_radar_emblem),
-                                contentDescription = "Goal Radar premium açılış logosu",
+                                contentDescription = "Gol Radar premium açılış logosu",
                                 modifier = Modifier.size(286.dp),
                                 contentScale = ContentScale.Fit
                             )
@@ -2569,7 +2569,7 @@ private fun AiScreen(match: MatchItem? = null, currentAnalysis: JSONObject? = nu
             style = MaterialTheme.typography.labelMedium
         )
         Text(
-            "Gol Pusula ve futbol hakkında sorularını sorabilirsin. " +
+            "Gol Radar ve futbol hakkında sorularını sorabilirsin. " +
                 "Asistan gerçek zamanlı maç verisi paylaşılmadıysa skor uydurmaz."
         )
         LazyColumn(
@@ -2586,7 +2586,7 @@ private fun AiScreen(match: MatchItem? = null, currentAnalysis: JSONObject? = nu
                 ) {
                     Column(Modifier.padding(12.dp)) {
                         Text(
-                            if (isUser) "Sen" else "Gol Pusula AI",
+                            if (isUser) "Sen" else "Gol Radar AI",
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(item.second)
@@ -2883,11 +2883,11 @@ private fun LegalNoticeScreen(
             color = Color(0xFFD6B46A), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Önemli: Lütfen uygulamayı kullanmadan önce bu metni dikkatlice okuyun.")
         Text("1. Uygulamanın amacı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Gol Pusula; futbol karşılaşmalarına ilişkin istatistikleri, geçmiş verileri ve algoritmik olasılık tahminlerini bilgilendirme ve analiz amacıyla sunar. Gösterilen OLUR / OLMAZ ifadeleri ve yüzdeler kesin sonuç değil, model tahminidir.")
+        Text("Gol Radar; futbol karşılaşmalarına ilişkin istatistikleri, geçmiş verileri ve algoritmik olasılık tahminlerini bilgilendirme ve analiz amacıyla sunar. Gösterilen OLUR / OLMAZ ifadeleri ve yüzdeler kesin sonuç değil, model tahminidir.")
         Text("2. Bahis ve kazanç garantisi yoktur", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Uygulama bir bahis sitesi veya bahis aracısı değildir. Uygulama üzerinden bahis kabul edilmez; para yatırma, para çekme, kupon oluşturma ya da bahis işlemi gerçekleştirilmez. Herhangi bir tahmin; kazanç, gelir, başarı veya belirli bir maç sonucunu garanti etmez. Geçmiş performans gelecekteki sonuçların göstergesi değildir.")
         Text("3. Verilerin ve tahminlerin sınırları", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Canlı skorlar, maç dakikaları ve istatistikler üçüncü taraf veri sağlayıcılarından gelebilir. Veriler gecikebilir, eksik veya hatalı olabilir. İnternet bağlantısı, sağlayıcı kesintisi, veri güncelleme aralığı ve teknik sorunlar nedeniyle tahminler anlık değişmeyebilir. Gol Pusula tüm verilerin kesintisiz, eksiksiz veya hatasız olacağını taahhüt etmez.")
+        Text("Canlı skorlar, maç dakikaları ve istatistikler üçüncü taraf veri sağlayıcılarından gelebilir. Veriler gecikebilir, eksik veya hatalı olabilir. İnternet bağlantısı, sağlayıcı kesintisi, veri güncelleme aralığı ve teknik sorunlar nedeniyle tahminler anlık değişmeyebilir. Gol Radar tüm verilerin kesintisiz, eksiksiz veya hatasız olacağını taahhüt etmez.")
         Text("4. Kullanıcı sorumluluğu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Uygulamadaki içerikler profesyonel finansal, yatırım, hukuki veya bahis tavsiyesi değildir. Kullanıcı, uygulamadaki bilgileri tek başına karar verme veya bahis oynama gerekçesi olarak kullanmamalıdır. Her türlü kararın ve bu kararların sonuçlarının sorumluluğu kullanıcıya aittir. Bahis veya şans oyunlarına katılmayı seçen kişiler, bulundukları yerdeki mevzuata uymakla kendileri yükümlüdür.")
         Text("5. Yaş ve sorumlu davranış", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -3131,7 +3131,7 @@ private fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("Koyu tema", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("Goal Radar'ın koyu premium görünümünü kullan.",
+                        Text("Gol Radar'ın koyu premium görünümünü kullan.",
                             color = muted, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(checked = darkMode, onCheckedChange = onDarkMode)
