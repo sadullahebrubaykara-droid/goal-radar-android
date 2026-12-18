@@ -266,6 +266,21 @@ private fun JSONObject.matchArray(): JSONArray {
     return JSONArray()
 }
 
+private fun JSONObject?.analysisPayload(): JSONObject? {
+    if (this == null) return null
+    val nested = opt("analysis")
+    if (nested is JSONObject) return nested
+    // A successful HTTP response can still contain analysis:null.
+    // Do not mistake that wrapper for a real analysis payload.
+    if (has("analysis")) return null
+    return takeIf {
+        it.optJSONObject("firstHalf") != null ||
+            it.optJSONObject("first_half") != null ||
+            it.optJSONObject("secondHalf") != null ||
+            it.optJSONObject("second_half") != null
+    }
+}
+
 private fun normalizedStatus(value: String): String =
     value.trim().lowercase(Locale.ROOT)
         .replace('-', '_')
@@ -1013,7 +1028,7 @@ private fun MatchListScreen(
             timedOutIds.add(match.id)
             val encodedId = URLEncoder.encode(match.id, "UTF-8")
             Backend.get("/api/analysis/$encodedId") { response ->
-                val parsed = response?.optJSONObject("analysis") ?: response?.optJSONObject("data") ?: response
+                val parsed = response.analysisPayload() ?: response?.optJSONObject("data")?.analysisPayload()
                 if (parsed != null) analyses[match.id] = parsed
                 timedOutIds.remove(match.id)
             }
@@ -1027,7 +1042,7 @@ private fun MatchListScreen(
             liveMatches.forEach { match ->
                 val encodedId = URLEncoder.encode(match.id, "UTF-8")
                 Backend.get("/api/analysis/$encodedId") { response ->
-                    val parsed = response?.optJSONObject("analysis") ?: response?.optJSONObject("data") ?: response
+                    val parsed = response.analysisPayload() ?: response?.optJSONObject("data")?.analysisPayload()
                     if (parsed != null) analyses[match.id] = parsed
                 }
             }
