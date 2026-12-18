@@ -456,26 +456,74 @@ private fun formatKickoff(value: String): String {
     }
 }
 
-private fun countryFlag(code: String, country: String = ""): String {
-    val aliases = mapOf(
-        "TURKEY" to "TR", "TÜRKİYE" to "TR", "ENGLAND" to "GB",
-        "SCOTLAND" to "GB", "WALES" to "GB", "GERMANY" to "DE",
-        "SPAIN" to "ES", "ITALY" to "IT", "FRANCE" to "FR",
-        "NETHERLANDS" to "NL", "HOLLAND" to "NL", "PORTUGAL" to "PT",
-        "BELGIUM" to "BE", "BRAZIL" to "BR", "ARGENTINA" to "AR",
-        "USA" to "US", "UNITED STATES" to "US", "MEXICO" to "MX",
-        "JAPAN" to "JP", "SOUTH KOREA" to "KR", "SAUDI ARABIA" to "SA",
-        "UAE" to "AE", "UNITED ARAB EMIRATES" to "AE", "GREECE" to "GR",
-        "SWITZERLAND" to "CH", "AUSTRIA" to "AT", "POLAND" to "PL",
-        "UKRAINE" to "UA", "RUSSIA" to "RU", "DENMARK" to "DK",
-        "SWEDEN" to "SE", "NORWAY" to "NO", "CROATIA" to "HR",
-        "SERBIA" to "RS", "CZECH REPUBLIC" to "CZ", "CZECHIA" to "CZ",
-        "AUSTRALIA" to "AU", "CANADA" to "CA", "EGYPT" to "EG", "MOROCCO" to "MA"
+private fun countryFlag(code: String, country: String = "", league: String = ""): String {
+    fun key(value: String) = value.trim().uppercase(Locale.ROOT)
+        .replace("&", "AND").replace(Regex("[^A-Z0-9]+"), " ").trim()
+
+    val countries = mapOf(
+        "TURKEY" to "TR", "TURKIYE" to "TR", "TÜRKİYE" to "TR",
+        "ENGLAND" to "GB", "SCOTLAND" to "GB", "WALES" to "GB",
+        "NORTHERN IRELAND" to "GB", "UNITED KINGDOM" to "GB", "UK" to "GB", "GREAT BRITAIN" to "GB",
+        "GERMANY" to "DE", "DEUTSCHLAND" to "DE", "SPAIN" to "ES", "ESPANA" to "ES",
+        "ITALY" to "IT", "FRANCE" to "FR", "NETHERLANDS" to "NL", "HOLLAND" to "NL",
+        "PORTUGAL" to "PT", "BELGIUM" to "BE", "BRAZIL" to "BR", "ARGENTINA" to "AR",
+        "USA" to "US", "UNITED STATES" to "US", "UNITED STATES OF AMERICA" to "US",
+        "MEXICO" to "MX", "JAPAN" to "JP", "SOUTH KOREA" to "KR", "KOREA REPUBLIC" to "KR",
+        "SAUDI ARABIA" to "SA", "UAE" to "AE", "UNITED ARAB EMIRATES" to "AE",
+        "GREECE" to "GR", "SWITZERLAND" to "CH", "AUSTRIA" to "AT", "POLAND" to "PL",
+        "UKRAINE" to "UA", "RUSSIA" to "RU", "DENMARK" to "DK", "SWEDEN" to "SE",
+        "NORWAY" to "NO", "CROATIA" to "HR", "SERBIA" to "RS", "CZECH REPUBLIC" to "CZ",
+        "CZECHIA" to "CZ", "AUSTRALIA" to "AU", "CANADA" to "CA", "EGYPT" to "EG",
+        "MOROCCO" to "MA", "SCOTLAND" to "GB", "IRELAND" to "IE", "REPUBLIC OF IRELAND" to "IE",
+        "NORTHERN MACEDONIA" to "MK", "MACEDONIA" to "MK", "BOSNIA AND HERZEGOVINA" to "BA",
+        "BOSNIA HERZEGOVINA" to "BA", "MONTENEGRO" to "ME", "SLOVENIA" to "SI",
+        "SLOVAKIA" to "SK", "HUNGARY" to "HU", "ROMANIA" to "RO", "BULGARIA" to "BG",
+        "CYPRUS" to "CY", "ICELAND" to "IS", "FINLAND" to "FI", "LUXEMBOURG" to "LU",
+        "ALBANIA" to "AL", "KOSOVO" to "XK", "TURKMENISTAN" to "TM", "UZBEKISTAN" to "UZ",
+        "KAZAKHSTAN" to "KZ", "CHINA" to "CN", "CHINA PR" to "CN", "INDIA" to "IN",
+        "INDONESIA" to "ID", "MALAYSIA" to "MY", "THAILAND" to "TH", "VIETNAM" to "VN",
+        "IRAN" to "IR", "IRAN ISLAMIC REPUBLIC" to "IR", "IRAQ" to "IQ", "QATAR" to "QA",
+        "BAHRAIN" to "BH", "KUWAIT" to "KW", "OMAN" to "OM", "JORDAN" to "JO",
+        "ISRAEL" to "IL", "LEBANON" to "LB", "SYRIA" to "SY", "SOUTH AFRICA" to "ZA",
+        "NIGERIA" to "NG", "GHANA" to "GH", "CAMEROON" to "CM", "SENEGAL" to "SN",
+        "IVORY COAST" to "CI", "COTE D IVOIRE" to "CI", "TUNISIA" to "TN", "ALGERIA" to "DZ",
+        "KENYA" to "KE", "AUSTRIA" to "AT", "NEW ZEALAND" to "NZ", "CHILE" to "CL",
+        "COLOMBIA" to "CO", "URUGUAY" to "UY", "PARAGUAY" to "PY", "PERU" to "PE",
+        "ECUADOR" to "EC", "VENEZUELA" to "VE", "BOLIVIA" to "BO", "COSTA RICA" to "CR",
+        "PANAMA" to "PA", "JAMAICA" to "JM", "HONDURAS" to "HN", "GUATEMALA" to "GT",
+        "EL SALVADOR" to "SV", "DOMINICAN REPUBLIC" to "DO", "PUERTO RICO" to "PR"
     )
-    val raw = code.trim().uppercase(Locale.ROOT)
-    val normalized = if (raw.length == 2 && raw.all { it in 'A'..'Z' }) raw
-        else aliases[country.trim().uppercase(Locale.ROOT)] ?: ""
-    if (normalized.length != 2) return "🌍"
+    val leagueCountries = mapOf(
+        "SUPER LIG" to "TR", "TFF 1 LIG" to "TR", "TFF 2 LIG" to "TR", "TFF 3 LIG" to "TR",
+        "PREMIER LEAGUE" to "GB", "CHAMPIONSHIP" to "GB", "FA CUP" to "GB", "EFL CUP" to "GB",
+        "LA LIGA" to "ES", "LALIGA" to "ES", "COPA DEL REY" to "ES",
+        "BUNDESLIGA" to "DE", "2 BUNDESLIGA" to "DE", "DFB POKAL" to "DE",
+        "SERIE A" to "IT", "SERIE B" to "IT", "COPPA ITALIA" to "IT",
+        "LIGUE 1" to "FR", "LIGUE 2" to "FR", "COUPE DE FRANCE" to "FR",
+        "EREDIVISIE" to "NL", "KNVB BEKER" to "NL", "PRIMEIRA LIGA" to "PT",
+        "LIGA PORTUGAL" to "PT", "JUPILER PRO LEAGUE" to "BE", "PRO LEAGUE" to "BE",
+        "MLS" to "US", "MAJOR LEAGUE SOCCER" to "US", "LIGA MX" to "MX",
+        "BRASILEIRAO" to "BR", "BRASILEIRAO SERIE A" to "BR", "ARGENTINA PRIMERA" to "AR",
+        "J LEAGUE" to "JP", "K LEAGUE 1" to "KR", "SAUDI PRO LEAGUE" to "SA",
+        "SCOTTISH PREMIERSHIP" to "GB", "SUPER LEAGUE GREECE" to "GR",
+        "SWISS SUPER LEAGUE" to "CH", "A LEAGUE" to "AU", "INDIAN SUPER LEAGUE" to "IN"
+    )
+    val rawCode = key(code).replace(" ", "")
+    val codeAliases = mapOf(
+        "TUR" to "TR", "ENG" to "GB", "SCO" to "GB", "WAL" to "GB",
+        "GER" to "DE", "ESP" to "ES", "ITA" to "IT", "FRA" to "FR",
+        "NED" to "NL", "POR" to "PT", "BRA" to "BR", "ARG" to "AR",
+        "USA" to "US", "KSA" to "SA", "UAE" to "AE", "GRE" to "GR",
+        "SUI" to "CH", "CRO" to "HR", "CZE" to "CZ", "RSA" to "ZA"
+    )
+    val normalized = when {
+        rawCode.length == 2 && rawCode.all { it in 'A'..'Z' } -> rawCode
+        codeAliases.containsKey(rawCode) -> codeAliases[rawCode]!!
+        countries.containsKey(key(country)) -> countries[key(country)]!!
+        leagueCountries.containsKey(key(league)) -> leagueCountries[key(league)]!!
+        else -> ""
+    }
+    if (normalized.length != 2) return "🏳️"
     return normalized.map { character ->
         String(Character.toChars(0x1F1E6 + character.code - 'A'.code))
     }.joinToString("")
@@ -604,6 +652,7 @@ fun GoalPusulaApp(
     }
 
     var matchesRequestInFlight by remember { mutableStateOf(false) }
+    var liveAnalysisRequestInFlight by remember { mutableStateOf(false) }
 
     fun loadMatches() {
         // Avoid overlapping refreshes when resume, manual refresh and polling coincide.
@@ -615,8 +664,9 @@ fun GoalPusulaApp(
         // The daily endpoint already contains live, scheduled and completed fixtures.
         // One request avoids two competing lists and reduces UI/network churn.
         Backend.get("/api/matches/today?tz=Europe%2FIstanbul") { response ->
-            val parsed = parseMatches(response)
-            val mergedByFixture = linkedMapOf<String, MatchItem>()
+            try {
+                val parsed = parseMatches(response)
+                val mergedByFixture = linkedMapOf<String, MatchItem>()
             parsed.forEach { candidate ->
                 val teamsKey = listOf(candidate.home, candidate.away)
                     .map { it.trim().lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "") }
@@ -655,18 +705,23 @@ fun GoalPusulaApp(
                     .thenBy { it.home }
             )
 
-            matchesRequestInFlight = false
-            loading = false
-            if (response != null && response.optBoolean("success", true) && merged.isNotEmpty()) {
-                matches = merged
-                selectedMatch?.let { selected ->
-                    merged.firstOrNull { it.id == selected.id }?.let { selectedMatch = it }
+                if (response != null && response.optBoolean("success", true) && merged.isNotEmpty()) {
+                    matches = merged
+                    selectedMatch?.let { selected ->
+                        merged.firstOrNull { it.id == selected.id }?.let { selectedMatch = it }
+                    }
+                    error = ""
+                } else if (response == null) {
+                    error = "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
+                } else if (merged.isEmpty() && matches.isEmpty()) {
+                    error = "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
                 }
-                error = ""
-            } else if (response == null) {
-                error = "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
-            } else if (merged.isEmpty() && matches.isEmpty()) {
-                error = "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
+            } catch (_: Exception) {
+                error = "Maç verisi işlenirken sorun oluştu. Otomatik yenileme devam edecek."
+            } finally {
+                // Always release the lock, even if an unexpected payload cannot be parsed.
+                matchesRequestInFlight = false
+                loading = false
             }
         }
     }
@@ -684,9 +739,10 @@ fun GoalPusulaApp(
                 cached?.let { JSONObject(it).optJSONArray("matches") }
             } catch (_: Exception) { null }
 
+            // A successful empty server response is authoritative: after a ledger
+            // reset, never resurrect old win/loss rows from the local cache.
             if (payload != null && payload.optBoolean("success", true) &&
-                incomingRows != null &&
-                (incomingRows.length() > 0 || cachedRows == null || cachedRows.length() == 0)
+                incomingRows != null
             ) {
                 history = payload
                 prefs.edit().putString("history", payload.toString()).apply()
@@ -716,20 +772,27 @@ fun GoalPusulaApp(
 
     // Fetch every live match analysis in one request instead of polling from each card.
     fun loadLiveAnalyses() {
+        if (liveAnalysisRequestInFlight) return
+        liveAnalysisRequestInFlight = true
         Backend.get("/api/analysis") { response ->
-            val rows = response?.optJSONArray("matches")
-            if (response?.optBoolean("success", false) == true && rows != null) {
-                val updated = mutableMapOf<String, JSONObject>()
-                for (index in 0 until rows.length()) {
-                    val item = rows.optJSONObject(index) ?: continue
-                    val id = item.optString("id")
-                    if (id.isBlank()) continue
-                    val itemAnalysis = item.optJSONObject("analysis")
-                        ?: item.optJSONObject("data")
-                        ?: continue
-                    updated[id] = itemAnalysis
+            try {
+                val rows = response?.optJSONArray("matches")
+                if (response?.optBoolean("success", false) == true && rows != null) {
+                    val updated = mutableMapOf<String, JSONObject>()
+                    for (index in 0 until rows.length()) {
+                        val item = rows.optJSONObject(index) ?: continue
+                        val id = item.optString("id")
+                        if (id.isBlank()) continue
+                        val itemAnalysis = item.optJSONObject("analysis")
+                            ?: item.optJSONObject("data")
+                            ?: continue
+                        updated[id] = itemAnalysis
+                    }
+                    liveAnalyses = updated
                 }
-                liveAnalyses = updated
+            } finally {
+                // A failed/odd response must not permanently stop future live updates.
+                liveAnalysisRequestInFlight = false
             }
         }
     }
@@ -1175,20 +1238,32 @@ private fun MatchListScreen(
     onToggleFollow: (MatchItem) -> Unit,
     onSelect: (MatchItem) -> Unit
 ) {
-    val visible = matches.filter { match ->
-        when (filter) {
-            "Canlı" -> match.live || isLiveStatus(match.status)
-            "Sonuçlanan" -> isFinishedToday(match)
-            "Takip" -> match.id in followedMatchIds
-            else -> isUpcomingMatch(match)
+    // Keep live probability sorting stable while the user is actively scrolling.
+    // The backend refreshes analyses periodically; applying a new global ranking
+    // mid-gesture causes LazyColumn rows to move under the user's finger.
+    var displayedLiveAnalyses by remember { mutableStateOf(liveAnalyses) }
+    LaunchedEffect(liveAnalyses, listState.isScrollInProgress) {
+        if (!listState.isScrollInProgress) {
+            displayedLiveAnalyses = liveAnalyses
         }
-    }.let { filtered ->
-        if (filter == "Canlı" && sortLiveByGoalProbability) {
-            filtered.sortedWith(
-                compareByDescending<MatchItem> { liveGoalProbability(liveAnalyses[it.id]) ?: -1.0 }
-                    .thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
-            )
-        } else filtered
+    }
+
+    val visible = remember(matches, filter, followedMatchIds, sortLiveByGoalProbability, displayedLiveAnalyses) {
+        matches.filter { match ->
+            when (filter) {
+                "Canlı" -> match.live || isLiveStatus(match.status)
+                "Sonuçlanan" -> isFinishedToday(match)
+                "Takip" -> match.id in followedMatchIds
+                else -> isUpcomingMatch(match)
+            }
+        }.let { filtered ->
+            if (filter == "Canlı" && sortLiveByGoalProbability) {
+                filtered.sortedWith(
+                    compareByDescending<MatchItem> { liveGoalProbability(displayedLiveAnalyses[it.id]) ?: -1.0 }
+                        .thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                )
+            } else filtered
+        }
     }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF080D16)).padding(12.dp)) {
@@ -1262,8 +1337,11 @@ private fun MatchListScreen(
         // Keep each league header and match in its own LazyColumn row.
     // The old nested group.forEach composed every match in a league at once,
     // which increased recompositions and made scrolling feel stuck on busy days.
-    val groupedMatches = visible
-        .groupBy { match ->
+    val groupedMatches = remember(visible, filter, sortLiveByGoalProbability, displayedLiveAnalyses) {
+      if (filter == "Canlı" && sortLiveByGoalProbability) emptyList()
+      else {
+
+      visible.groupBy { match ->
             val countryKey = match.country.trim().lowercase(Locale.ROOT)
                 .ifBlank { match.countryCode.trim().lowercase(Locale.ROOT) }
             val leagueKey = match.league.trim().lowercase(Locale.ROOT)
@@ -1274,7 +1352,7 @@ private fun MatchListScreen(
         .map { group ->
             group.sortedWith(
                 if (filter == "Canlı" && sortLiveByGoalProbability) {
-                    compareByDescending<MatchItem> { liveGoalProbability(liveAnalyses[it.id]) ?: -1.0 }
+                    compareByDescending<MatchItem> { liveGoalProbability(displayedLiveAnalyses[it.id]) ?: -1.0 }
                         .thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
                 } else {
                     compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
@@ -1286,7 +1364,7 @@ private fun MatchListScreen(
             if (filter == "Canlı" && sortLiveByGoalProbability) {
                 groups.sortedWith(
                     compareByDescending<List<MatchItem>> {
-                        it.mapNotNull { match -> liveGoalProbability(liveAnalyses[match.id]) }.maxOrNull() ?: -1.0
+                        it.mapNotNull { match -> liveGoalProbability(displayedLiveAnalyses[match.id]) }.maxOrNull() ?: -1.0
                     }.thenBy { group ->
                         group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
                     }
@@ -1297,8 +1375,11 @@ private fun MatchListScreen(
                 }
             }
         }
+          }
+}
 
-    val listRows = buildList {
+    val listRows = remember(groupedMatches, visible, filter, sortLiveByGoalProbability, displayedLiveAnalyses) {
+      buildList {
         if (filter == "Canlı" && sortLiveByGoalProbability) {
             // In probability-sort mode keep one global ranking across leagues.
             // League grouping here would let a low-probability match in one league
@@ -1333,6 +1414,7 @@ private fun MatchListScreen(
                 }
             }
         }
+      }
     }
 
     LazyColumn(
@@ -1355,7 +1437,7 @@ private fun MatchListScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            countryFlag(header.countryCode, header.country),
+                            countryFlag(header.countryCode, header.country, header.league),
                             style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(Modifier.width(7.dp))
@@ -1464,7 +1546,7 @@ private fun MatchListScreen(
                                 )
                             }
                         }
-                        CompactGoalPrediction(match, liveAnalyses[match.id])
+                        CompactGoalPrediction(match, displayedLiveAnalyses[match.id])
                     }
                 }
             }
@@ -1616,7 +1698,7 @@ private fun MatchDetailScreen(
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(match.league.ifBlank { "Lig bilgisi yok" }, color = Color(0xFFD6B46A), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                Text("${countryFlag(match.countryCode, match.country)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
+                Text("${countryFlag(match.countryCode, match.country, match.league)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
                     style = MaterialTheme.typography.labelMedium)
                 Text("${match.home}  -  ${match.away}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
@@ -2306,9 +2388,12 @@ private fun StatisticsScreen(
         val nested = group.optJSONArray("predictions")
         if (nested != null) {
             for (predictionIndex in 0 until nested.length()) {
-                nested.optJSONObject(predictionIndex)?.let { predictions.put(it) }
+                nested.optJSONObject(predictionIndex)?.let { item ->
+                    if (item.stringAny("predictionType") != "halftime_state") predictions.put(item)
+                }
             }
-        } else if (group.has("probability")) predictions.put(group)
+        } else if (group.has("probability") &&
+            group.stringAny("predictionType") != "halftime_state") predictions.put(group)
     }
     val total = predictions.length()
     // Başarı oranında yalnızca sonucu belli ve geçerli olasılığı bulunan
@@ -2418,79 +2503,228 @@ private fun HistoryScreen(history: JSONObject?) {
         ?: history?.optJSONArray("predictions")
         ?: history?.optJSONArray("history")
         ?: JSONArray()
+    var selectedFilter by remember { mutableStateOf("Tümü") }
+    var expandedMatches by remember { mutableStateOf(setOf<String>()) }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF080D16)).padding(16.dp)) {
-        Text("TAHMİN GEÇMİŞİ", color = Color(0xFFD6B46A), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-        Text("Her maç tek kartta; ilk ve ikinci yarı pazarları birlikte gösterilir.",
-            style = MaterialTheme.typography.bodySmall)
-        if (array.length() == 0) {
+    fun predictionsFor(match: JSONObject): List<JSONObject> {
+        val source = match.optJSONArray("predictions") ?: JSONArray()
+        return (0 until source.length()).mapNotNull { source.optJSONObject(it) }
+            .filter { it.stringAny("predictionType") != "halftime_state" }
+    }
+
+    fun marketLabel(type: String): String = when (type) {
+        "first_half_total" -> "İlk yarı • Maçta gol"
+        "first_half_home" -> "İlk yarı • Ev sahibi golü"
+        "first_half_away" -> "İlk yarı • Deplasman golü"
+        "second_half_total" -> "İkinci yarı • Maçta gol"
+        "second_half_home" -> "İkinci yarı • Ev sahibi golü"
+        "second_half_away" -> "İkinci yarı • Deplasman golü"
+        else -> type.replace('_', ' ').ifBlank { "Gol tahmini" }
+    }
+
+    fun predictionResult(item: JSONObject): String {
+        if (!item.has("outcome") || item.isNull("outcome")) return "Bekliyor"
+        val raw = item.optDouble("probability", Double.NaN)
+        val probability = if (raw in 0.0..1.0) raw * 100.0 else raw
+        if (probability.isNaN() || probability !in 0.0..100.0) return "Değerlendirilemedi"
+        return if ((probability >= 50.0) == item.optBoolean("outcome")) "Doğru" else "Yanlış"
+    }
+
+    val rows = remember(history) {
+        (0 until array.length()).mapNotNull { index ->
+            array.optJSONObject(index)?.let { index to it }
+        }.sortedByDescending { (_, match) ->
+            match.stringAny("createdAt", "updatedAt", "date", "kickoff")
+        }
+    }
+    val filteredRows = rows.filter { (_, match) ->
+        val outcomes = predictionsFor(match).map { predictionResult(it) }
+        when (selectedFilter) {
+            "Bekleyen" -> outcomes.any { it == "Bekliyor" }
+            "Doğru" -> outcomes.any { it == "Doğru" }
+            "Yanlış" -> outcomes.any { it == "Yanlış" }
+            else -> true
+        }
+    }
+
+    val allPredictions = rows.flatMap { (_, match) -> predictionsFor(match) }
+    val results = allPredictions.map { predictionResult(it) }
+    val settled = results.filter { it == "Doğru" || it == "Yanlış" }
+    val wins = settled.count { it == "Doğru" }
+    val losses = settled.count { it == "Yanlış" }
+    val pending = results.count { it == "Bekliyor" }
+    val unscored = results.count { it == "Değerlendirilemedi" }
+
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFF080D16)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("TAHMİN GEÇMİŞİ", color = Color(0xFFD6B46A),
+            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+        Text("Tahminleri maç bazında incele; sonuçlanan ve bekleyen kayıtları ayrı filtrele.",
+            color = Color(0xFFB7C2D0), style = MaterialTheme.typography.bodySmall)
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Tümü", "Bekleyen", "Doğru", "Yanlış").forEach { filter ->
+                val active = selectedFilter == filter
+                Surface(
+                    onClick = { selectedFilter = filter },
+                    color = if (active) Color(0xFFD6B46A) else Color(0xFF172232),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(filter, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        color = if (active) Color(0xFF17130A) else Color(0xFFE4EAF2),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                }
+            }
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Card(Modifier.weight(1f),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF142A25))) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("$wins", color = Color(0xFF8BE0B4),
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Doğru", color = Color(0xFFB7C2D0), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Card(Modifier.weight(1f),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF301D24))) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("$losses", color = Color(0xFFFF9B9B),
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Yanlış", color = Color(0xFFB7C2D0), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Card(Modifier.weight(1f),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF172232))) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("$pending", color = Color(0xFFE4EAF2),
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Bekleyen", color = Color(0xFFB7C2D0), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Card(Modifier.weight(1f),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF242536))) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("$unscored", color = Color(0xFFC5B7F0),
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Değerlendirilemedi", color = Color(0xFFB7C2D0),
+                        style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+
+        if (filteredRows.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                EmptyScreen("Henüz kayıtlı tahmin geçmişi bulunmuyor.")
+                EmptyScreen(if (rows.isEmpty()) "Yeni tahminler burada görünecek."
+                    else "Bu filtrede gösterilecek tahmin yok.")
             }
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(array.length()) { index ->
-                    val match = array.optJSONObject(index)
-                    if (match != null) {
-                        val predictions = match.optJSONArray("predictions") ?: JSONArray()
-                        val mainMarkets = (0 until predictions.length()).mapNotNull {
-                            predictions.optJSONObject(it)
-                        }.filter {
-                            it.stringAny("predictionType") in listOf("first_half_total", "second_half_total")
-                        }
-                        val resolvedMain = mainMarkets.filter { !it.isNull("outcome") }
-                        val allResolved = mainMarkets.isNotEmpty() && resolvedMain.size == mainMarkets.size
-                        val allCorrect = allResolved && resolvedMain.all {
-                            (it.optDouble("probability", 0.0) >= 50.0) == it.optBoolean("outcome")
-                        }
-                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)), shape = RoundedCornerShape(18.dp)) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Text(match.stringAny("home", "homeTeam") + " - " +
-                                    match.stringAny("away", "awayTeam"), fontWeight = FontWeight.Bold)
-                                Text(match.stringAny("league"), style = MaterialTheme.typography.labelSmall)
-                                Text(
-                                    when {
-                                        !allResolved -> "Maç sonucu: Ana gol tahmini bekliyor"
-                                        allCorrect -> "Maç sonucu: Ana gol tahmini doğru"
-                                        else -> "Maç sonucu: Ana gol tahmini tutmadı"
-                                    },
-                                    color = when {
-                                        !allResolved -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        allCorrect -> Color(0xFF22C55E)
-                                        else -> Color(0xFFEF4444)
-                                    },
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                for (pIndex in 0 until predictions.length()) {
-                                    val item = predictions.optJSONObject(pIndex) ?: continue
-                                    val market = when (item.stringAny("predictionType")) {
-                                        "first_half_total" -> "İlk yarı • Gol olur"
-                                        "first_half_home" -> "İlk yarı • Ev sahibi gol atar"
-                                        "first_half_away" -> "İlk yarı • Deplasman gol atar"
-                                        "second_half_total" -> "İkinci yarı • Gol olur"
-                                        "second_half_home" -> "İkinci yarı • Ev sahibi gol atar"
-                                        "second_half_away" -> "İkinci yarı • Deplasman gol atar"
-                                        else -> item.stringAny("predictionType")
-                                    }
-                                    val happened = item.optBoolean("outcome")
-                                    val correct = !item.isNull("outcome") &&
-                                        ((item.optDouble("probability", 0.0) >= 50.0) == happened)
-                                    val result = if (item.isNull("outcome")) "Bekliyor"
-                                        else if (correct) "Doğru" else "Yanlış"
+                items(filteredRows.size, key = { position ->
+                    val match = filteredRows[position].second
+                    match.stringAny("id", "matchId").ifBlank { "history-$position" }
+                }) { position ->
+                    val match = filteredRows[position].second
+                    val matchId = match.stringAny("id", "matchId")
+                        .ifBlank { "history-$position" }
+                    val predictions = predictionsFor(match)
+                    val outcomes = predictions.map { predictionResult(it) }
+                    val resolvedCount = outcomes.count { it == "Doğru" || it == "Yanlış" }
+                    val correctCount = outcomes.count { it == "Doğru" }
+                    val incorrectCount = outcomes.count { it == "Yanlış" }
+                    val pendingCount = outcomes.count { it == "Bekliyor" }
+                    val expanded = matchId in expandedMatches
+                    val statusText = when {
+                        outcomes.isEmpty() -> "Tahmin detayı bulunmuyor"
+                        resolvedCount == 0 -> "Sonuç bekleniyor"
+                        pendingCount > 0 -> "Kısmen sonuçlandı"
+                        incorrectCount == 0 -> "Tüm tahminler doğru"
+                        correctCount == 0 -> "Tahminler başarısız"
+                        else -> "Karışık sonuç"
+                    }
+                    Card(
+                        Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)),
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
+                        Column(Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(
-                                        "$market • OLUR %${item.optDouble("probability", 0.0).toInt()} • $result",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = when (result) {
-                                            "Doğru" -> Color(0xFF22C55E)
-                                            "Yanlış" -> Color(0xFFEF4444)
-                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
-                                    )
+                                        match.stringAny("home", "homeTeam").ifBlank { "Ev sahibi" } +
+                                            "  -  " +
+                                            match.stringAny("away", "awayTeam").ifBlank { "Deplasman" },
+                                        color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text(match.stringAny("league").ifBlank { "Lig bilgisi yok" },
+                                        color = Color(0xFFB7C2D0),
+                                        style = MaterialTheme.typography.labelSmall)
                                 }
-                                Text(match.stringAny("createdAt"), style = MaterialTheme.typography.labelSmall)
+                                Text(statusText, color = when {
+                                    resolvedCount == 0 -> Color(0xFFE5C77B)
+                                    incorrectCount == 0 && pendingCount == 0 -> Color(0xFF8BE0B4)
+                                    correctCount == 0 && pendingCount == 0 -> Color(0xFFFF9B9B)
+                                    else -> Color(0xFFE5C77B)
+                                }, style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold)
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("✓ $correctCount", color = Color(0xFF8BE0B4),
+                                    style = MaterialTheme.typography.labelMedium)
+                                Text("✕ $incorrectCount", color = Color(0xFFFF9B9B),
+                                    style = MaterialTheme.typography.labelMedium)
+                                Text("◷ $pendingCount", color = Color(0xFFE5C77B),
+                                    style = MaterialTheme.typography.labelMedium)
+                            }
+                            TextButton(
+                                onClick = {
+                                    expandedMatches = if (expanded) expandedMatches - matchId
+                                    else expandedMatches + matchId
+                                },
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Text(if (expanded) "Detayları gizle" else "Tahmin detaylarını göster",
+                                    color = Color(0xFFD6B46A))
+                            }
+                            if (expanded) {
+                                HorizontalDivider(color = Color(0xFF293648))
+                                for (item in predictions) {
+                                    val result = predictionResult(item)
+                                    val raw = item.optDouble("probability", Double.NaN)
+                                    val probability = if (raw in 0.0..1.0) raw * 100.0 else raw
+                                    Row(Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(marketLabel(item.stringAny("predictionType")),
+                                                color = Color(0xFFE4EAF2),
+                                                style = MaterialTheme.typography.bodySmall)
+                                            Text(if (probability.isNaN() || probability !in 0.0..100.0)
+                                                "Olasılık verisi yok"
+                                            else "Gol olur olasılığı: %${String.format(Locale.getDefault(), "%.1f", probability)}",
+                                                color = Color(0xFFB7C2D0),
+                                                style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        Text(result, color = when (result) {
+                                            "Doğru" -> Color(0xFF8BE0B4)
+                                            "Yanlış" -> Color(0xFFFF9B9B)
+                                            else -> Color(0xFFE5C77B)
+                                        }, style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            val createdAt = match.stringAny("createdAt", "updatedAt", "date")
+                            if (createdAt.isNotBlank()) {
+                                Text(createdAt, color = Color(0xFF7F8DA0),
+                                    style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
