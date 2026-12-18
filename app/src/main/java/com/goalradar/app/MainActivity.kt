@@ -794,17 +794,23 @@ fun GoalPusulaApp(
 
     LaunchedEffect(hasLiveMatches, page, selectedMatch?.id) {
         if (hasLiveMatches) loadLiveAnalyses() else liveAnalyses = emptyMap()
+        var refreshCycle = 0
         while (true) {
-            delay(if (hasLiveMatches) 30_000L else 300_000L)
+            // PitchAPI SSE snapshots update on roughly a 10-second cadence.
+            // Poll only our backend at that cadence; never query PitchAPI from Android.
+            delay(if (hasLiveMatches) 10_000L else 300_000L)
+            refreshCycle += 1
             loadMatches()
             if (hasLiveMatches) loadLiveAnalyses()
-            if (page == Page.DETAIL) {
+            // Less-frequent detail/history refreshes remain cached on the backend.
+            if (refreshCycle % 3 == 0 && page == Page.DETAIL) {
                 selectedMatch?.let {
                     loadAnalysis(it)
                     loadMatchDetails(it)
                 }
             }
-            if (page == Page.STATISTICS || page == Page.HISTORY) {
+            if (refreshCycle % 3 == 0 &&
+                (page == Page.STATISTICS || page == Page.HISTORY)) {
                 loadHistory()
             }
         }
