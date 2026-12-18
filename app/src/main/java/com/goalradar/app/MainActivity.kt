@@ -300,6 +300,13 @@ private fun isScheduledStatus(value: String): Boolean =
         "tbd", "to_be_determined", "upcoming"
     )
 
+private fun matchStatusPriority(match: MatchItem): Int = when {
+    isFinishedStatus(match.status) -> 3
+    match.live || isLiveStatus(match.status) -> 2
+    isUpcomingMatch(match) -> 1
+    else -> 0
+}
+
 private fun kickoffTimeMillis(value: String): Long? {
     if (value.isBlank()) return null
     val normalized = value.replace(
@@ -582,11 +589,18 @@ fun GoalPusulaApp(
                 if (previous == null) {
                     mergedByFixture[key] = candidate
                 } else {
-                    val candidateIsLive = candidate.live || isLiveStatus(candidate.status)
-                    val previousIsLive = previous.live || isLiveStatus(previous.status)
-                    val preferred = if (candidateIsLive && !previousIsLive) candidate else previous
+                    // Provider feeds can briefly return the same fixture as both
+                    // live/scheduled and completed. A finished record must win,
+                    // otherwise today's Results tab can silently lose the final score.
+                    val preferred = if (
+                        matchStatusPriority(candidate) > matchStatusPriority(previous)
+                    ) candidate else previous
                     val other = if (preferred === candidate) previous else candidate
                     mergedByFixture[key] = preferred.copy(
+                        homeScore = preferred.homeScore.ifBlank { other.homeScore },
+                        awayScore = preferred.awayScore.ifBlank { other.awayScore },
+                        status = preferred.status.ifBlank { other.status },
+                        finishedAt = preferred.finishedAt.ifBlank { other.finishedAt },
                         homeLogo = preferred.homeLogo.ifBlank { other.homeLogo },
                         awayLogo = preferred.awayLogo.ifBlank { other.awayLogo },
                         country = preferred.country.ifBlank { other.country },
