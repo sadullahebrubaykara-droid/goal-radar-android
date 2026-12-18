@@ -42,6 +42,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 
@@ -328,7 +329,9 @@ private fun isFinishedToday(match: MatchItem): Boolean {
     val finished = kickoffTimeMillis(match.finishedAt)
         ?: kickoffTimeMillis(match.kickoff)
         ?: return false
-    val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
+    val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
+        timeZone = TimeZone.getTimeZone("Europe/Istanbul")
+    }
     return dateFormat.format(finished) == dateFormat.format(System.currentTimeMillis())
 }
 
