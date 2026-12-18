@@ -1411,7 +1411,7 @@ private fun MatchDetailScreen(
         }
         val nestedAnalysis = analysis?.optJSONObject("analysis") ?: analysis
         when (selectedModule) {
-            0 -> StatisticsDataCard(nestedAnalysis, match)
+            0 -> StatisticsDataCard(nestedAnalysis, match, details)
             1 -> MatchStandingsModule(match, details)
             2 -> MatchSquadsModule(match, details)
             3 -> MatchRecentMatchesModule(match, details)
@@ -1420,7 +1420,9 @@ private fun MatchDetailScreen(
                 MatchChatScreen(match, onPremiumRequired)
             }
         }
-        if (analysis == null) Text("Analiz yükleniyor veya sunucuda henüz analiz bulunmuyor.")
+        if (analysis == null && !isFinishedStatus(match.status)) {
+            Text("Analiz yükleniyor veya sunucuda henüz analiz bulunmuyor.")
+        }
         Button(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) { Text("Analizi yenile") }
         Text("Bu uygulamadaki analiz ve tahminler bilgilendirme amaçlıdır. Kesin sonuç garantisi vermez.",
             style = MaterialTheme.typography.bodySmall)
@@ -1602,8 +1604,15 @@ private fun PreMatchDataCard(data: JSONObject?) {
 }
 
 @Composable
-private fun StatisticsDataCard(analysis: JSONObject?, match: MatchItem) {
+private fun StatisticsDataCard(
+    analysis: JSONObject?,
+    match: MatchItem,
+    details: JSONObject?
+) {
+    // Finished fixtures have no live analysis response; show the saved final
+    // statistics from the completed-match details endpoint instead.
     val stats = analysis?.optJSONObject("statistics")
+        ?: details?.optJSONObject("statistics")
     if (stats == null) {
         Text("İstatistik verisi henüz mevcut değil.")
         return
