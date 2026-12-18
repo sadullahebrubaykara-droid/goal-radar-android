@@ -1046,9 +1046,8 @@ fun GoalPusulaApp(
                                 .edit().putBoolean("dark_mode_enabled", it).apply()
                         },
                         onPermission = {
-                            if (Build.VERSION.SDK_INT >= 33) {
-                                // İzin isteği aşağıdaki izin ekranından yapılır.
-                            }
+                            PermissionManager.createChannel(context)
+                            FcmTokenRegistrar.fetchAndRegister(context)
                         },
                         onBack = { navigateTo(Page.PROFILE) }
                     )
