@@ -1316,13 +1316,14 @@ private fun CompactHalfPrediction(title: String, data: JSONObject?) {
         Text(title, fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary)
+        // Put the main total-goal markets first in every compact match card.
+        CompactSingleMarketLine("$period gol olur", data?.optJSONObject("total"), useYes = true, fixedGreen = true)
+        CompactSingleMarketLine("$period gol olmaz", data?.optJSONObject("total"), useYes = false, fixedGreen = false)
         Text(
             "Ev sahibi ve deplasmanın gol olasılıkları ayrı hesaplanır; bu yüzdelerin toplamı %100 olmak zorunda değildir.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        CompactSingleMarketLine("$period gol olur", data?.optJSONObject("total"), useYes = true, fixedGreen = true)
-        CompactSingleMarketLine("$period gol olmaz", data?.optJSONObject("total"), useYes = false, fixedGreen = false)
         CompactSingleMarketLine("Ev sahibi gol atar", data?.optJSONObject("home"), useYes = true)
         CompactSingleMarketLine("Deplasman gol atar", data?.optJSONObject("away"), useYes = true)
     }
