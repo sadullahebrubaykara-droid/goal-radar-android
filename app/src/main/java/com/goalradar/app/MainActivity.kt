@@ -2711,15 +2711,77 @@ private fun LegalNoticeScreen(
 
 @Composable
 private fun PremiumScreen(onBack: () -> Unit) {
+    val gold = Color(0xFFD6B46A)
+    val panel = Color(0xFF121A27)
+    val muted = Color(0xFFB7C2D0)
+    val features = listOf(
+        "Gelişmiş canlı maç analiz merkezi",
+        "İlk yarı ve kalan maç için ayrı gol olasılıkları",
+        "Ev sahibi ve deplasman takımına özel gol tahminleri",
+        "Korner, kart ve maç temposu değerlendirmesi",
+        "Tahmin geçmişi ve ölçülen performans raporları",
+        "Kişiselleştirilebilir canlı tahmin bildirimleri",
+        "Reklamsız, sade ve premium arayüz"
+    )
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        Modifier.fillMaxSize()
+            .background(Color(0xFF080D16))
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Premium üyelik", style = MaterialTheme.typography.titleLarge)
-        Text("Premium paketler ileride etkinleştirilecektir.")
-        Text("Şu anda bu ekrandan ödeme alınmaz ve üyelik satılmaz.")
-        Text("Ödeme sistemi, sunucu doğrulaması ve Google Play Billing entegrasyonu gerekir.")
-        Button(onClick = onBack) { Text("Geri dön") }
+        Text("GOAL RADAR  /  MEMBERSHIP", color = gold,
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = panel)
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("ULTRA PREMIUM", color = gold,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
+                Text("Oyunun her anını daha derin analiz et.",
+                    color = Color.White, style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold)
+                Text("Canlı karşılaşmalar, gelişmiş tahminler ve performans takibi tek merkezde.",
+                    color = muted, style = MaterialTheme.typography.bodyMedium)
+                Surface(color = Color(0xFF243326), shape = RoundedCornerShape(50)) {
+                    Text("YENİ ÜYELİK DENEYİMİ", color = Color(0xFF9BE0B8),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Text("ULTRA PREMIUM AVANTAJLARI", color = gold,
+            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = panel)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                features.forEach { feature ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top) {
+                        Text("✦", color = gold, fontWeight = FontWeight.Bold)
+                        Text(feature, color = Color(0xFFF2F5F8),
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF182333)),
+            shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Üyelik paketleri hazırlanıyor", color = Color.White,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Aylık ve yıllık seçenekler, fiyatlar ve satın alma adımı Google Play ödeme altyapısı tamamlandığında burada yayınlanacak.",
+                    color = muted, style = MaterialTheme.typography.bodySmall)
+                Text("Şu anda ödeme alınmaz. Bu ekranda paket satın alma veya otomatik Premium yetkisi verme işlemi yoktur.",
+                    color = gold, style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF17130A))) {
+            Text("Uygulamaya dön", fontWeight = FontWeight.Bold)
+        }
     }
 }
 
