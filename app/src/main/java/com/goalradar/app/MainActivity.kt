@@ -988,6 +988,13 @@ fun GoalPusulaApp(
     }
 }
 
+private data class MatchListRow(
+    val key: String,
+    val header: MatchItem? = null,
+    val match: MatchItem? = null,
+    val count: Int = 0
+)
+
 @Composable
 private fun MatchListScreen(
     matches: List<MatchItem>,
@@ -1039,108 +1046,143 @@ private fun MatchListScreen(
             EmptyScreen("Bu kategoride maç bulunamadı.")
         }
 
-        // Aynı ülke/lig farklı sağlayıcılarda küçük yazım farklarıyla
-        // geldiğinde ayrı başlıklar oluşturma; önce normalize ederek grupla.
-        val groupedMatches = visible
-            .groupBy { match ->
-                val countryKey = match.country.trim().lowercase(Locale.ROOT)
-                    .ifBlank { match.countryCode.trim().lowercase(Locale.ROOT) }
-                val leagueKey = match.league.trim().lowercase(Locale.ROOT)
-                    .ifBlank { "lig bilgisi yok" }
-                "$countryKey|$leagueKey"
-            }
-            .values
-            .map { group ->
-                group.sortedWith(
-                    compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
-                        .thenBy { it.home.lowercase(Locale.ROOT) }
+        // Keep each league header and match in its own LazyColumn row.
+    // The old nested group.forEach composed every match in a league at once,
+    // which increased recompositions and made scrolling feel stuck on busy days.
+    val groupedMatches = visible
+        .groupBy { match ->
+            val countryKey = match.country.trim().lowercase(Locale.ROOT)
+                .ifBlank { match.countryCode.trim().lowercase(Locale.ROOT) }
+            val leagueKey = match.league.trim().lowercase(Locale.ROOT)
+                .ifBlank { "lig bilgisi yok" }
+            "$countryKey|$leagueKey"
+        }
+        .values
+        .map { group ->
+            group.sortedWith(
+                compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                    .thenBy { it.home.lowercase(Locale.ROOT) }
+            )
+        }
+        .sortedBy { group ->
+            group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
+        }
+
+    val listRows = buildList {
+        groupedMatches.forEach { group ->
+            val header = group.first()
+            val countryKey = header.country.trim().lowercase(Locale.ROOT)
+                .ifBlank { header.countryCode.trim().lowercase(Locale.ROOT) }
+            val leagueKey = header.league.trim().lowercase(Locale.ROOT)
+                .ifBlank { "lig bilgisi yok" }
+            val groupKey = "$countryKey|$leagueKey"
+            add(MatchListRow(key = "header:$groupKey", header = header, count = group.size))
+            group.forEach { match ->
+                add(
+                    MatchListRow(
+                        key = "match:${match.id}:${match.home}:${match.away}",
+                        match = match
+                    )
                 )
             }
-            .sortedBy { group ->
-                group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
-            }
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items(groupedMatches) { group ->
-                val header = group.first()
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = MaterialTheme.shapes.medium
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(items = listRows, key = { it.key }) { row ->
+            val header = row.header
+            val match = row.match
+            if (header != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Text(
+                            countryFlag(header.countryCode, header.country),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            header.league.ifBlank { "Lig bilgisi yok" },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "${row.count} maç",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else if (match != null) {
+                Card(
+                    onClick = { onSelect(match) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp)
+                ) {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                            Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                countryFlag(header.countryCode, header.country),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Spacer(Modifier.width(7.dp))
-                            Text(
-                                "${header.league.ifBlank { "Lig bilgisi yok" }}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                group.size.toString() + " maç",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    group.forEach { match ->
-                        Card(
-                            onClick = { onSelect(match) },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
-                        ) {
-                            Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (match.homeLogo.isNotBlank()) {
-                                                AsyncImage(
-                                                    model = match.homeLogo,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(Modifier.width(5.dp))
-                                            }
-                                            Text(match.home, fontWeight = FontWeight.SemiBold,
-                                                style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                                        }
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (match.awayLogo.isNotBlank()) {
-                                                AsyncImage(
-                                                    model = match.awayLogo,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(Modifier.width(5.dp))
-                                            }
-                                            Text(match.away, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                                        }
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(
-                                            "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
+                            Column(
+                                Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (match.homeLogo.isNotBlank()) {
+                                        AsyncImage(
+                                            model = match.homeLogo,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
                                         )
-                                        Text(matchTimeLabel(match), style = MaterialTheme.typography.labelSmall)
+                                        Spacer(Modifier.width(5.dp))
                                     }
+                                    Text(
+                                        match.home,
+                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1
+                                    )
                                 }
-                                CompactGoalPrediction(match)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (match.awayLogo.isNotBlank()) {
+                                        AsyncImage(
+                                            model = match.awayLogo,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                    }
+                                    Text(
+                                        match.away,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    matchTimeLabel(match),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
                             }
                         }
+                        CompactGoalPrediction(match)
                     }
                 }
             }
