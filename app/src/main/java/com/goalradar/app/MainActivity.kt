@@ -1091,21 +1091,45 @@ fun GoalPusulaApp(
                 }
                 if (showSplash) {
                     Box(
-                        Modifier.fillMaxSize().background(Color(0xFF08111F)),
+                        Modifier.fillMaxSize().background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(Color(0xFF050810), Color(0xFF111B2A), Color(0xFF050810))
+                            )
+                        ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.file_0000000017fc8210836125e03078ab95),
-                            contentDescription = "Gol Pusula açılış görseli",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit
-                        )
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp)
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp)
                         ) {
-                            Text("GOL PUSULA", color = Color(0xFF19D98B), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-                            Text("Canlı maç • Akıllı analiz • Gol tahmini", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                            Image(
+                                painter = painterResource(id = R.drawable.goal_radar_emblem),
+                                contentDescription = "Goal Radar premium açılış logosu",
+                                modifier = Modifier.size(286.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                            Text(
+                                "GOAL RADAR",
+                                color = Color(0xFFD6B46A),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Box(
+                                Modifier.width(176.dp).height(2.dp)
+                                    .background(Color(0xFFD6B46A))
+                            )
+                            Text(
+                                "Canlı futbol • Akıllı analiz • Gol tahmini",
+                                color = Color(0xFFE5EAF1),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                "MAÇLARI KAÇIRMAYIN",
+                                color = Color(0xFF16C784),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
