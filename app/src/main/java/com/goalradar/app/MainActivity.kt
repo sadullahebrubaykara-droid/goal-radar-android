@@ -20,6 +20,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -517,6 +519,8 @@ fun GoalPusulaApp(
     var error by remember { mutableStateOf("") }
     var analysis by remember { mutableStateOf<JSONObject?>(null) }
     var liveAnalyses by remember { mutableStateOf<Map<String, JSONObject>>(emptyMap()) }
+    // Keep the match list scroll position while opening and leaving match details.
+    val matchListState = rememberLazyListState()
     var matchDetails by remember { mutableStateOf<JSONObject?>(null) }
     var history by remember { mutableStateOf<JSONObject?>(null) }
 
@@ -815,6 +819,7 @@ fun GoalPusulaApp(
                         onFilterChange = { matchFilter = it },
                         onRefresh = { loadMatches() },
                         liveAnalyses = liveAnalyses,
+                        listState = matchListState,
                         onSelect = {
                             selectedMatch = it
                             navigateTo(Page.DETAIL)
@@ -1028,6 +1033,7 @@ private fun MatchListScreen(
     onFilterChange: (String) -> Unit,
     onRefresh: () -> Unit,
     liveAnalyses: Map<String, JSONObject>,
+    listState: LazyListState,
     onSelect: (MatchItem) -> Unit
 ) {
     val visible = matches.filter { match ->
@@ -1114,7 +1120,9 @@ private fun MatchListScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.weight(1f).fillMaxWidth(),
+        contentPadding = PaddingValues(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(items = listRows, key = { it.key }) { row ->
