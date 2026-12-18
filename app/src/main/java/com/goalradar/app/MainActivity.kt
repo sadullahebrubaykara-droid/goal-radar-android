@@ -16,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
@@ -26,8 +27,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -153,7 +158,7 @@ object PermissionManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 "goal_predictions",
-                "Gol Pusula Tahminleri",
+                "Gol Radar Tahminleri",
                 NotificationManager.IMPORTANCE_DEFAULT
             )
             val manager = context.getSystemService(NotificationManager::class.java)
@@ -501,7 +506,7 @@ private enum class Page(val label: String) {
     PROFILE("Profil"),
     SETTINGS("Ayarlar"),
     DETAIL("Maç Detayı"),
-    AI("Sohbet"),
+    COMMUNITY_CHAT("Sohbet"),
     PREMIUM("Premium"),
     LOGIN("Giriş / Kayıt"),
     LEGAL("Yasal Bilgilendirme")
@@ -533,6 +538,18 @@ fun GoalPusulaApp(
         }
     }
     var matches by remember { mutableStateOf<List<MatchItem>>(emptyList()) }
+    val followedPrefs = remember {
+        context.getSharedPreferences("goal_match_following", Context.MODE_PRIVATE)
+    }
+    var followedMatchIds by remember {
+        mutableStateOf(followedPrefs.getStringSet("match_ids", emptySet())?.toSet() ?: emptySet())
+    }
+    fun toggleFollowMatch(match: MatchItem) {
+        val updated = if (match.id in followedMatchIds) followedMatchIds - match.id
+            else followedMatchIds + match.id
+        followedMatchIds = updated
+        followedPrefs.edit().putStringSet("match_ids", updated).apply()
+    }
     var selectedMatch by remember { mutableStateOf<MatchItem?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -562,11 +579,22 @@ fun GoalPusulaApp(
                 .getBoolean("notifications_enabled", true)
         )
     }
-    var darkMode by remember { mutableStateOf(true) }
+    var darkMode by remember {
+        mutableStateOf(
+            context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
+                .getBoolean("dark_mode_enabled", true)
+        )
+    }
     var showCalibrationDetails by remember {
         mutableStateOf(
             context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
                 .getBoolean("calibration_details_enabled", true)
+        )
+    }
+    var sortLiveByGoalProbability by remember {
+        mutableStateOf(
+            context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
+                .getBoolean("sort_live_by_goal_probability", true)
         )
     }
     var showSplash by remember { mutableStateOf(true) }
@@ -767,17 +795,23 @@ fun GoalPusulaApp(
 
     LaunchedEffect(hasLiveMatches, page, selectedMatch?.id) {
         if (hasLiveMatches) loadLiveAnalyses() else liveAnalyses = emptyMap()
+        var refreshCycle = 0
         while (true) {
-            delay(if (hasLiveMatches) 30_000L else 300_000L)
+            // PitchAPI SSE snapshots update on roughly a 10-second cadence;\n            // keep discovering newly started matches every minute when idle.
+            // Poll only our backend at that cadence; never query PitchAPI from Android.
+            delay(if (hasLiveMatches) 10_000L else 60_000L)
+            refreshCycle += 1
             loadMatches()
             if (hasLiveMatches) loadLiveAnalyses()
-            if (page == Page.DETAIL) {
+            // Less-frequent detail/history refreshes remain cached on the backend.
+            if (refreshCycle % 3 == 0 && page == Page.DETAIL) {
                 selectedMatch?.let {
                     loadAnalysis(it)
                     loadMatchDetails(it)
                 }
             }
-            if (page == Page.STATISTICS || page == Page.HISTORY) {
+            if (refreshCycle % 3 == 0 &&
+                (page == Page.STATISTICS || page == Page.HISTORY)) {
                 loadHistory()
             }
         }
@@ -786,14 +820,14 @@ fun GoalPusulaApp(
     val goalColors = if (darkMode) {
         darkColorScheme(
             primary = Color(0xFF19D98B), onPrimary = Color(0xFF062318),
-            secondary = Color(0xFF35C9B4), background = Color(0xFF08111F),
-            surface = Color(0xFF111D2C), surfaceVariant = Color(0xFF1B2A3B),
+            secondary = Color(0xFFD6B46A), background = Color(0xFF080D16),
+            surface = Color(0xFF121A27), surfaceVariant = Color(0xFF202B3A),
             onBackground = Color(0xFFF2F7F5), onSurface = Color(0xFFF2F7F5),
             onSurfaceVariant = Color(0xFFB7C7C2), error = Color(0xFFFF6B6B)
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF087F52), secondary = Color(0xFF168F83),
+            primary = Color(0xFF087F52), secondary = Color(0xFF9A7838),
             background = Color(0xFFF3F8F5), surface = Color(0xFFFFFFFF),
             surfaceVariant = Color(0xFFE4EFE9)
         )
@@ -805,9 +839,14 @@ fun GoalPusulaApp(
         Scaffold(
             topBar = {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color(0xFF0E1521),
+                        titleContentColor = Color(0xFFF2F5F8),
+                        actionIconContentColor = Color(0xFFD6B46A)
+                    ),
                     title = {
                         Column {
-                            Text("Gol Pusula", fontWeight = FontWeight.Bold)
+                            Text("GOAL RADAR", fontWeight = FontWeight.ExtraBold, color = Color(0xFFD6B46A))
                             Text(
                                 page.label,
                                 style = MaterialTheme.typography.labelSmall
@@ -822,36 +861,45 @@ fun GoalPusulaApp(
                 )
             },
             bottomBar = {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = Color(0xFF0E1521),
+                    contentColor = Color(0xFFB7C2D0),
+                    tonalElevation = 8.dp
+                ) {
                     NavigationBarItem(
                         selected = page == Page.MATCHES,
                         onClick = { navigateTo(Page.MATCHES) },
                         icon = { Text("⚽") },
-                        label = { Text("Maçlar") }
+                        label = { Text("Maçlar") },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFFD6B46A), selectedTextColor = Color(0xFFD6B46A), indicatorColor = Color(0xFF293322), unselectedIconColor = Color(0xFF9AA8B8), unselectedTextColor = Color(0xFF9AA8B8))
                     )
                     NavigationBarItem(
                         selected = page == Page.STATISTICS,
                         onClick = { loadHistory(); navigateTo(Page.STATISTICS) },
                         icon = { Text("📊") },
-                        label = { Text("İstatistik") }
+                        label = { Text("İstatistik") },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFFD6B46A), selectedTextColor = Color(0xFFD6B46A), indicatorColor = Color(0xFF293322), unselectedIconColor = Color(0xFF9AA8B8), unselectedTextColor = Color(0xFF9AA8B8))
                     )
                     NavigationBarItem(
-                        selected = page == Page.AI,
-                        onClick = { navigateTo(Page.AI) },
-                        icon = { Text("✦") },
-                        label = { Text("Sohbet") }
+                        selected = page == Page.COMMUNITY_CHAT,
+                        onClick = { navigateTo(Page.COMMUNITY_CHAT) },
+                        icon = { Text("💬") },
+                        label = { Text("Sohbet") },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFFD6B46A), selectedTextColor = Color(0xFFD6B46A), indicatorColor = Color(0xFF293322), unselectedIconColor = Color(0xFF9AA8B8), unselectedTextColor = Color(0xFF9AA8B8))
                     )
                     NavigationBarItem(
                         selected = page == Page.HELP,
                         onClick = { navigateTo(Page.HELP) },
                         icon = { Text("❔") },
-                        label = { Text("Yardım") }
+                        label = { Text("Yardım") },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFFD6B46A), selectedTextColor = Color(0xFFD6B46A), indicatorColor = Color(0xFF293322), unselectedIconColor = Color(0xFF9AA8B8), unselectedTextColor = Color(0xFF9AA8B8))
                     )
                     NavigationBarItem(
                         selected = page == Page.PROFILE,
                         onClick = { navigateTo(Page.PROFILE) },
                         icon = { Text("👤") },
-                        label = { Text("Profil") }
+                        label = { Text("Profil") },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFFD6B46A), selectedTextColor = Color(0xFFD6B46A), indicatorColor = Color(0xFF293322), unselectedIconColor = Color(0xFF9AA8B8), unselectedTextColor = Color(0xFF9AA8B8))
                     )
                 }
             }
@@ -872,6 +920,9 @@ fun GoalPusulaApp(
                         onRefresh = { loadMatches() },
                         liveAnalyses = liveAnalyses,
                         listState = matchListState,
+                        followedMatchIds = followedMatchIds,
+                        sortLiveByGoalProbability = sortLiveByGoalProbability,
+                        onToggleFollow = { toggleFollowMatch(it) },
                         onSelect = {
                             selectedMatch = it
                             navigateTo(Page.DETAIL)
@@ -894,7 +945,7 @@ fun GoalPusulaApp(
                                     loadAnalysis(match)
                                     loadMatchDetails(match)
                                 },
-                                onAi = { navigateTo(Page.AI) },
+                                onAi = { navigateTo(Page.COMMUNITY_CHAT) },
                                 onPremiumRequired = { navigateTo(Page.PREMIUM) }
                             )
                         }
@@ -907,12 +958,12 @@ fun GoalPusulaApp(
 
                     Page.HISTORY -> HistoryScreen(history)
 
-                    Page.AI -> AiScreen(selectedMatch, analysis) { navigateTo(Page.PREMIUM) }
+                    Page.COMMUNITY_CHAT -> CommunityChatScreen(onLoginRequired = { navigateTo(Page.LOGIN) })
 
                     Page.HELP -> HelpScreen(
                         initialName = name,
                         initialEmail = email,
-                        onAi = { navigateTo(Page.AI) },
+                        onAi = { navigateTo(Page.COMMUNITY_CHAT) },
                         onSubmit = { ticketName, ticketEmail, subject, message ->
                             Backend.post(
                                 "/api/support",
@@ -1006,6 +1057,12 @@ fun GoalPusulaApp(
                         notifications = notificationEnabled,
                         darkMode = darkMode,
                         showCalibrationDetails = showCalibrationDetails,
+                        sortLiveByGoalProbability = sortLiveByGoalProbability,
+                        onSortLiveByGoalProbability = {
+                            sortLiveByGoalProbability = it
+                            context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
+                                .edit().putBoolean("sort_live_by_goal_probability", it).apply()
+                        },
                         onCalibrationDetails = {
                             showCalibrationDetails = it
                             context.getSharedPreferences(
@@ -1021,32 +1078,59 @@ fun GoalPusulaApp(
                             ).edit().putBoolean("notifications_enabled", it).apply()
                             FcmTokenRegistrar.fetchAndRegister(context)
                         },
-                        onDarkMode = { darkMode = it },
+                        onDarkMode = {
+                            darkMode = it
+                            context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
+                                .edit().putBoolean("dark_mode_enabled", it).apply()
+                        },
                         onPermission = {
-                            if (Build.VERSION.SDK_INT >= 33) {
-                                // İzin isteği aşağıdaki izin ekranından yapılır.
-                            }
+                            PermissionManager.createChannel(context)
+                            FcmTokenRegistrar.fetchAndRegister(context)
                         },
                         onBack = { navigateTo(Page.PROFILE) }
                     )
                 }
                 if (showSplash) {
                     Box(
-                        Modifier.fillMaxSize().background(Color(0xFF08111F)),
+                        Modifier.fillMaxSize().background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(Color(0xFF050810), Color(0xFF111B2A), Color(0xFF050810))
+                            )
+                        ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.file_0000000017fc8210836125e03078ab95),
-                            contentDescription = "Gol Pusula açılış görseli",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit
-                        )
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp)
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp)
                         ) {
-                            Text("GOL PUSULA", color = Color(0xFF19D98B), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-                            Text("Canlı maç • Akıllı analiz • Gol tahmini", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                            Image(
+                                painter = painterResource(id = R.drawable.goal_radar_emblem),
+                                contentDescription = "Gol Radar premium açılış logosu",
+                                modifier = Modifier.size(286.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                            Text(
+                                "GOAL RADAR",
+                                color = Color(0xFFD6B46A),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Box(
+                                Modifier.width(176.dp).height(2.dp)
+                                    .background(Color(0xFFD6B46A))
+                            )
+                            Text(
+                                "Canlı futbol • Akıllı analiz • Gol tahmini",
+                                color = Color(0xFFE5EAF1),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                "MAÇLARI KAÇIRMAYIN",
+                                color = Color(0xFF16C784),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
@@ -1086,22 +1170,68 @@ private fun MatchListScreen(
     onRefresh: () -> Unit,
     liveAnalyses: Map<String, JSONObject>,
     listState: LazyListState,
+    followedMatchIds: Set<String>,
+    sortLiveByGoalProbability: Boolean,
+    onToggleFollow: (MatchItem) -> Unit,
     onSelect: (MatchItem) -> Unit
 ) {
     val visible = matches.filter { match ->
         when (filter) {
             "Canlı" -> match.live || isLiveStatus(match.status)
             "Sonuçlanan" -> isFinishedToday(match)
+            "Takip" -> match.id in followedMatchIds
             else -> isUpcomingMatch(match)
         }
+    }.let { filtered ->
+        if (filter == "Canlı" && sortLiveByGoalProbability) {
+            filtered.sortedWith(
+                compareByDescending<MatchItem> { liveGoalProbability(liveAnalyses[it.id]) ?: -1.0 }
+                    .thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+            )
+        } else filtered
     }
 
-    Column(Modifier.fillMaxSize().padding(12.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF080D16)).padding(12.dp)) {
+        // Reuse the selected stadium/radar artwork as a clean cropped hero.
+        // Top crop intentionally excludes the old embedded "Gol Pusula" lettering.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(116.dp)
+                .clip(RoundedCornerShape(18.dp))
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.file_0000000017fc8210836125e03078ab95),
+                contentDescription = "Gol Radar stadyum ve radar kapak görseli",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 14.dp, bottom = 10.dp)
+            ) {
+                Text(
+                    "GOL RADAR",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Black
+                )
+                Text(
+                    "CANLI FUTBOL ANALİZİ",
+                    color = Color(0xFF9AF5B5),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("Bülten", "Canlı", "Sonuçlanan").forEach {
+            listOf("Bülten", "Canlı", "Sonuçlanan", "Takip").forEach {
                 FilterChip(
                     selected = filter == it,
                     onClick = { onFilterChange(it) },
@@ -1143,30 +1273,64 @@ private fun MatchListScreen(
         .values
         .map { group ->
             group.sortedWith(
-                compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
-                    .thenBy { it.home.lowercase(Locale.ROOT) }
+                if (filter == "Canlı" && sortLiveByGoalProbability) {
+                    compareByDescending<MatchItem> { liveGoalProbability(liveAnalyses[it.id]) ?: -1.0 }
+                        .thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                } else {
+                    compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                        .thenBy { it.home.lowercase(Locale.ROOT) }
+                }
             )
         }
-        .sortedBy { group ->
-            group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
+        .let { groups ->
+            if (filter == "Canlı" && sortLiveByGoalProbability) {
+                groups.sortedWith(
+                    compareByDescending<List<MatchItem>> {
+                        it.mapNotNull { match -> liveGoalProbability(liveAnalyses[match.id]) }.maxOrNull() ?: -1.0
+                    }.thenBy { group ->
+                        group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
+                    }
+                )
+            } else {
+                groups.sortedBy { group ->
+                    group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
+                }
+            }
         }
 
     val listRows = buildList {
-        groupedMatches.forEach { group ->
-            val header = group.first()
-            val countryKey = header.country.trim().lowercase(Locale.ROOT)
-                .ifBlank { header.countryCode.trim().lowercase(Locale.ROOT) }
-            val leagueKey = header.league.trim().lowercase(Locale.ROOT)
-                .ifBlank { "lig bilgisi yok" }
-            val groupKey = "$countryKey|$leagueKey"
-            add(MatchListRow(key = "header:$groupKey", header = header, count = group.size))
-            group.forEach { match ->
+        if (filter == "Canlı" && sortLiveByGoalProbability) {
+            // In probability-sort mode keep one global ranking across leagues.
+            // League grouping here would let a low-probability match in one league
+            // appear above a higher-probability match in another league.
+            visible.forEachIndexed { matchIndex, match ->
                 add(
                     MatchListRow(
-                        key = "match:${match.id}:${match.home}:${match.away}",
+                        key = "live-ranked:${match.id}:${match.home}:${match.away}:${match.kickoff}:${matchIndex}",
                         match = match
                     )
                 )
+            }
+        } else {
+            groupedMatches.forEach { group ->
+                val header = group.first()
+                val countryKey = header.country.trim().lowercase(Locale.ROOT)
+                    .ifBlank { header.countryCode.trim().lowercase(Locale.ROOT) }
+                val leagueKey = header.league.trim().lowercase(Locale.ROOT)
+                    .ifBlank { "lig bilgisi yok" }
+                val groupKey = "$countryKey|$leagueKey"
+                add(MatchListRow(key = "header:$groupKey", header = header, count = group.size))
+                group.forEachIndexed { matchIndex, match ->
+                    // LazyColumn requires every item key to be unique. Some providers
+                    // reuse fixture IDs, so include the league and occurrence index
+                    // to prevent Compose from reusing one card's layout for another.
+                    add(
+                        MatchListRow(
+                            key = "match:${groupKey}:${match.id}:${match.home}:${match.away}:${match.kickoff}:${matchIndex}",
+                            match = match
+                        )
+                    )
+                }
             }
         }
     }
@@ -1183,7 +1347,7 @@ private fun MatchListScreen(
             if (header != null) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = Color(0xFF1B2635),
                     shape = MaterialTheme.shapes.medium
                 ) {
                     Row(
@@ -1199,7 +1363,7 @@ private fun MatchListScreen(
                             header.league.ifBlank { "Lig bilgisi yok" },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = Color(0xFFD6B46A)
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
@@ -1212,7 +1376,9 @@ private fun MatchListScreen(
             } else if (match != null) {
                 Card(
                     onClick = { onSelect(match) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Row(
@@ -1277,6 +1443,26 @@ private fun MatchListScreen(
                                     }
                                 )
                             }
+                            IconButton(
+                                onClick = { onToggleFollow(match) },
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                val isFollowed = match.id in followedMatchIds
+                                Icon(
+                                    imageVector = if (isFollowed) {
+                                        Icons.Filled.NotificationsActive
+                                    } else {
+                                        Icons.Outlined.NotificationsNone
+                                    },
+                                    contentDescription = if (isFollowed) {
+                                        "Maç takibini bırak"
+                                    } else {
+                                        "Maçı takip et"
+                                    },
+                                    tint = if (isFollowed) Color(0xFFD6B46A)
+                                        else Color(0xFF8290A3)
+                                )
+                            }
                         }
                         CompactGoalPrediction(match, liveAnalyses[match.id])
                     }
@@ -1285,6 +1471,25 @@ private fun MatchListScreen(
         }
     }
 }
+}
+
+private fun liveGoalProbability(analysis: JSONObject?): Double? {
+    if (analysis == null) return null
+    fun probability(market: JSONObject?): Double? {
+        if (market?.optBoolean("available", false) != true) return null
+        val prediction = market.optJSONObject("prediction") ?: market
+        val value = prediction.optDouble("olur",
+            prediction.optDouble("yesPercentage", prediction.optDouble("yes", Double.NaN)))
+        return value.takeIf { it.isFinite() && it in 0.0..100.0 }
+    }
+    probability(analysis.optJSONObject("remainingMatch"))?.let { return it }
+    val half = analysis.optInt("currentHalf", 0)
+    val active = if (half == 2) {
+        analysis.optJSONObject("secondHalf") ?: analysis.optJSONObject("second_half")
+    } else {
+        analysis.optJSONObject("firstHalf") ?: analysis.optJSONObject("first_half")
+    }
+    return probability(active?.optJSONObject("total"))
 }
 
 @Composable
@@ -1404,19 +1609,19 @@ private fun MatchDetailScreen(
     var selectedModule by remember(match.id) { mutableIntStateOf(0) }
     val moduleNames = listOf("İstatistik", "Puan durumu", "Kadrolar", "Son 5 maç", "Sohbet")
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().background(Color(0xFF080D16)).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         OutlinedButton(onClick = onBack) { Text("← Maçlara dön") }
-        Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(match.league.ifBlank { "Lig bilgisi yok" }, style = MaterialTheme.typography.labelLarge)
+                Text(match.league.ifBlank { "Lig bilgisi yok" }, color = Color(0xFFD6B46A), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 Text("${countryFlag(match.countryCode, match.country)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
                     style = MaterialTheme.typography.labelMedium)
                 Text("${match.home}  -  ${match.away}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                     style = MaterialTheme.typography.headlineLarge,
-                    color = Color(0xFF60A5FA),
+                    color = Color(0xFFD6B46A),
                     fontWeight = FontWeight.ExtraBold)
                 Text(
                     matchTimeLabel(match),
@@ -1540,70 +1745,79 @@ private fun PredictionMarketLine(
 
 @Composable
 private fun PredictionCard(data: JSONObject?) {
-    if (data == null) {
-        Card(Modifier.fillMaxWidth()) {
-            Text(
-                "Bu tahmin için henüz sunucudan veri gelmedi.",
-                Modifier.padding(16.dp)
-            )
-        }
-        return
-    }
+    val panel = Color(0xFF121A27)
+    val gold = Color(0xFFD6B46A)
+    val green = Color(0xFF22C55E)
+    val red = Color(0xFFEF4444)
 
-    val prediction = data.optJSONObject("prediction") ?: data
-    val available = prediction.optBoolean("available", true)
-    val yes = prediction.optDouble(
-        "yesPercentage",
-        prediction.optDouble("yes", prediction.optDouble("olur", Double.NaN))
-    )
-    val no = prediction.optDouble(
-        "noPercentage",
-        prediction.optDouble("no", prediction.optDouble("olmaz", Double.NaN))
-    )
-
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            if (!available) {
-                Text(
-                    prediction.stringAny("reason").ifBlank {
-                        "Bu dönem için henüz kullanılabilir tahmin yok."
-                    }
-                )
-            } else if (yes.isNaN() || no.isNaN()) {
-                Text("Tahmin yüzdeleri sunucu yanıtında bulunamadı.")
-            } else {
-                Text(
-                    if (yes >= 50) "OLUR" else "OLMAZ",
-                    color = if (yes >= 50)
-                        Color(0xFF16803C)
-                    else Color(0xFFDC2626),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("OLUR  ${yes.toInt()}%", color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)
-                    Text("OLMAZ  ${no.toInt()}%", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Box(Modifier.weight(yes.toFloat().coerceAtLeast(0.1f)).fillMaxHeight().background(Color(0xFF22C55E)))
-                    Box(Modifier.weight(no.toFloat().coerceAtLeast(0.1f)).fillMaxHeight().background(Color(0xFFEF4444)))
-                }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = panel),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("GOL RADARI  •  TAHMİN", color = gold,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text("ANALİZ", color = Color(0xFF9CA3AF),
+                    style = MaterialTheme.typography.labelSmall)
             }
-            Text(
-                "Güncelleme: ${data.stringAny("updatedAt", "calculatedAt")}",
-                style = MaterialTheme.typography.labelSmall
-            )
+
+            if (data == null) {
+                Text("Bu tahmin için henüz sunucudan veri gelmedi.",
+                    color = Color(0xFFE5E7EB), style = MaterialTheme.typography.bodyMedium)
+            } else {
+                val prediction = data.optJSONObject("prediction") ?: data
+                val available = prediction.optBoolean("available", true)
+                val yes = prediction.optDouble("yesPercentage",
+                    prediction.optDouble("yes", prediction.optDouble("olur", Double.NaN)))
+                val no = prediction.optDouble("noPercentage",
+                    prediction.optDouble("no", prediction.optDouble("olmaz", Double.NaN)))
+                val valid = yes.isFinite() && no.isFinite() &&
+                    yes in 0.0..100.0 && no in 0.0..100.0
+
+                if (!available) {
+                    Text(prediction.stringAny("reason").ifBlank {
+                        "Bu dönem için henüz kullanılabilir tahmin yok."
+                    }, color = Color(0xFFE5E7EB), style = MaterialTheme.typography.bodyMedium)
+                } else if (!valid) {
+                    Text("Tahmin yüzdeleri geçersiz veya eksik. Güvenilir veri bekleniyor.",
+                        color = Color(0xFFE5E7EB), style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    val likely = yes >= 50.0
+                    Surface(color = (if (likely) green else red).copy(alpha = 0.13f),
+                        shape = RoundedCornerShape(10.dp)) {
+                        Text(if (likely) "GOL OLUR" else "GOL OLMAZ",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            color = if (likely) green else red,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("OLUR  ${yes.toInt()}%", color = green, fontWeight = FontWeight.Bold)
+                        Text("OLMAZ  ${no.toInt()}%", color = red, fontWeight = FontWeight.Bold)
+                    }
+                    Row(Modifier.fillMaxWidth().height(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Box(Modifier.weight(yes.toFloat().coerceAtLeast(0.1f))
+                            .fillMaxHeight().background(green, RoundedCornerShape(6.dp)))
+                        Box(Modifier.weight(no.toFloat().coerceAtLeast(0.1f))
+                            .fillMaxHeight().background(red, RoundedCornerShape(6.dp)))
+                    }
+                }
+                Text("Güncelleme: ${data.stringAny("updatedAt", "calculatedAt").ifBlank { "bilgi yok" }}",
+                    color = Color(0xFF9CA3AF), style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 }
-
 @Composable
 private fun PreMatchDataCard(data: JSONObject?) {
     if (data == null) {
@@ -1909,9 +2123,9 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
     }
     @Composable
     fun sidePanel(team: String, side: String, tint: Color) {
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.08f))) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(team, color = tint, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                Text(team, color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                 var count = 0
                 if (events != null) {
                     for (i in 0 until events.length()) {
@@ -1981,9 +2195,9 @@ private fun MatchStandingsModule(match: MatchItem, details: JSONObject?) {
     }
     @Composable
     fun team(name: String, row: JSONObject?, tint: Color) {
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.08f))) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(name, color = tint, fontWeight = FontWeight.Bold)
+                Text(name, color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold)
                 if (row == null) Text("Puan durumu verisi bulunamadı.", style = MaterialTheme.typography.bodySmall)
                 else {
                     Text("Sıra: " + row.stringAny("overallLeaguePosition", "position", "rank").ifBlank { "—" })
@@ -1994,7 +2208,7 @@ private fun MatchStandingsModule(match: MatchItem, details: JSONObject?) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("LİG PUAN DURUMU", fontWeight = FontWeight.Bold)
+        Text("LİG PUAN DURUMU", color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) { team(match.home, find(match.home, ids?.stringAny("home").orEmpty()), Color(0xFF16A34A)) }
             Box(Modifier.weight(1f)) { team(match.away, find(match.away, ids?.stringAny("away").orEmpty()), Color(0xFF2563EB)) }
@@ -2013,9 +2227,9 @@ private fun MatchSquadsModule(match: MatchItem, details: JSONObject?) {
     @Composable
     fun team(name: String, data: JSONObject?, tint: Color) {
         val players = squad(data)
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.07f))) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(name, color = tint, fontWeight = FontWeight.Bold)
+                Text(name, color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold)
                 Text("İlk 11 / açıklanan futbolcular", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
                 if (players == null || players.length() == 0) Text("Kadro henüz yayımlanmadı.", style = MaterialTheme.typography.bodySmall)
                 else for (i in 0 until players.length()) {
@@ -2040,7 +2254,7 @@ private fun MatchSquadsModule(match: MatchItem, details: JSONObject?) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("TAKIM KADROLARI", fontWeight = FontWeight.Bold)
+        Text("TAKIM KADROLARI", color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold)
         team(match.home, home, Color(0xFF16A34A))
         team(match.away, away, Color(0xFF2563EB))
     }
@@ -2064,16 +2278,16 @@ private fun MatchRecentMatchesModule(match: MatchItem, details: JSONObject?) {
             is JSONObject -> raw.stringAny("form", "guide", "results")
             else -> raw?.toString().orEmpty()
         }
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.08f))) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(12.dp)) {
-                Text(name, color = color, fontWeight = FontWeight.Bold)
+                Text(name, color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold)
                 Text(if (text.isNotBlank()) "Son maç formu: $text" else "Son 5 maçın skor ve rakip bilgileri sağlayıcıdan gelmedi.",
                     style = MaterialTheme.typography.bodySmall)
             }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("SON 5 KARŞILAŞMA", fontWeight = FontWeight.Bold)
+        Text("SON 5 KARŞILAŞMA", color = Color(0xFFD6B46A), fontWeight = FontWeight.Bold)
         team(match.home, Color(0xFF16A34A), listOf("formGuide", "form", "recentForm", "recent_form"))
         team(match.away, Color(0xFF2563EB), listOf("formGuide", "form", "recentForm", "recent_form"))
     }
@@ -2132,23 +2346,23 @@ private fun StatisticsScreen(
     val goalNo = (classifiedPredictions - goalYes).coerceAtLeast(0)
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().background(Color(0xFF080D16)).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Tahmin başarı oranı", style = MaterialTheme.typography.titleLarge)
+        Text("TAHMİN PERFORMANSI", color = Color(0xFFD6B46A), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Card(Modifier.weight(1f)) {
+            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(12.dp)) {
-                    Text("$correct", style = MaterialTheme.typography.headlineMedium, color = Color(0xFF16803C))
+                    Text("$correct", style = MaterialTheme.typography.headlineMedium, color = Color(0xFF8BE0B4))
                     Text("Başarılı")
                 }
             }
             Card(Modifier.weight(1f)) {
                 Column(Modifier.padding(12.dp)) {
-                    Text("$failed", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFDC2626))
+                    Text("$failed", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFFF8A8A))
                     Text("Başarısız")
                 }
             }
@@ -2170,7 +2384,7 @@ private fun StatisticsScreen(
                 }
             }
         }
-        Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(18.dp)) {
                 if (resolved > 0) {
                     Text("$rate%", style = MaterialTheme.typography.displayMedium)
@@ -2190,7 +2404,7 @@ private fun StatisticsScreen(
                 )
             }
         }
-        Button(onClick = onRefresh) { Text("Verileri yenile") }
+        Button(onClick = onRefresh, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD6B46A), contentColor = Color(0xFF17130A))) { Text("Verileri yenile", fontWeight = FontWeight.Bold) }
         Text(
             "Henüz yeterli sonuç kaydı yoksa başarı oranı %0 görünür. " +
                 "Bu, modelin başarısız olduğu anlamına gelmez."
@@ -2205,8 +2419,8 @@ private fun HistoryScreen(history: JSONObject?) {
         ?: history?.optJSONArray("history")
         ?: JSONArray()
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Tahmin geçmişi", style = MaterialTheme.typography.titleLarge)
+    Column(Modifier.fillMaxSize().background(Color(0xFF080D16)).padding(16.dp)) {
+        Text("TAHMİN GEÇMİŞİ", color = Color(0xFFD6B46A), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
         Text("Her maç tek kartta; ilk ve ikinci yarı pazarları birlikte gösterilir.",
             style = MaterialTheme.typography.bodySmall)
         if (array.length() == 0) {
@@ -2232,7 +2446,7 @@ private fun HistoryScreen(history: JSONObject?) {
                         val allCorrect = allResolved && resolvedMain.all {
                             (it.optDouble("probability", 0.0) >= 50.0) == it.optBoolean("outcome")
                         }
-                        Card(Modifier.fillMaxWidth()) {
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)), shape = RoundedCornerShape(18.dp)) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(match.stringAny("home", "homeTeam") + " - " +
                                     match.stringAny("away", "awayTeam"), fontWeight = FontWeight.Bold)
@@ -2391,7 +2605,7 @@ private fun AiScreen(match: MatchItem? = null, currentAnalysis: JSONObject? = nu
             style = MaterialTheme.typography.labelMedium
         )
         Text(
-            "Gol Pusula ve futbol hakkında sorularını sorabilirsin. " +
+            "Gol Radar ve futbol hakkında sorularını sorabilirsin. " +
                 "Asistan gerçek zamanlı maç verisi paylaşılmadıysa skor uydurmaz."
         )
         LazyColumn(
@@ -2408,7 +2622,7 @@ private fun AiScreen(match: MatchItem? = null, currentAnalysis: JSONObject? = nu
                 ) {
                     Column(Modifier.padding(12.dp)) {
                         Text(
-                            if (isUser) "Sen" else "Gol Pusula AI",
+                            if (isUser) "Sen" else "Gol Radar AI",
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(item.second)
@@ -2493,14 +2707,14 @@ private fun HelpScreen(
     var message by remember { mutableStateOf("") }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().background(Color(0xFF080D16)).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Yardım ve destek", style = MaterialTheme.typography.titleLarge)
+        Text("YARDIM VE DESTEK", color = Color(0xFFD6B46A), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
         Text("Maçlar ekranından bir karşılaşma seçerek analiz detaylarına ulaşabilirsin.")
         Text("OLUR / OLMAZ göstergeleri modelin hesapladığı olasılığı ifade eder.")
         Text("Tahminler kesin sonuç veya kazanç garantisi vermez.")
-        Button(onClick = onAi, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = onAi, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD6B46A), contentColor = Color(0xFF17130A))) {
             Text("Yapay zekâ yardım ekranı")
         }
         HorizontalDivider()
@@ -2529,6 +2743,7 @@ private fun HelpScreen(
             Text(resultMessage, color = if (resultMessage.contains("alındı")) Color(0xFF16803C) else MaterialTheme.colorScheme.error)
         }
         Button(
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD6B46A), contentColor = Color(0xFF17130A)),
             enabled = !submitting && name.isNotBlank() && email.contains("@") &&
                 subject.isNotBlank() && message.isNotBlank(),
             onClick = { onSubmit(name.trim(), email.trim(), subject.trim(), message.trim()) },
@@ -2624,23 +2839,52 @@ private fun ProfileScreen(
     onLegal: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val gold = Color(0xFFD6B46A)
+    val panel = Color(0xFF121A27)
+    val signedIn = email.isNotBlank()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        Modifier.fillMaxSize().background(Color(0xFF080D16))
+            .verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Profil", style = MaterialTheme.typography.titleLarge)
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text(name.ifBlank { "Misafir kullanıcı" })
-                Text(email.ifBlank { "Hesap bilgisi eklenmedi" })
-                Text(if (premium) "Premium" else "Ücretsiz üyelik")
+        Text("HESABIM", color = gold, style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = panel),
+            shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(color = Color(0xFF263326), shape = RoundedCornerShape(50)) {
+                    Text(if (premium) "✦ ULTRA PREMIUM" else "GOL RADAR ÜYESİ",
+                        color = gold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold)
+                }
+                Text(name.ifBlank { "Hoş geldin!" }, color = Color.White,
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                Text(email.ifBlank { "Misafir olarak kullanıyorsun" },
+                    color = Color(0xFFB7C2D0), style = MaterialTheme.typography.bodyMedium)
+                Text(if (premium) "Üyelik durumun: Premium" else "Üyelik durumun: Ücretsiz",
+                    color = if (premium) Color(0xFF8BE0B4) else Color(0xFFD6B46A),
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             }
         }
-        Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) {
-            Text("Giriş / Kayıt")
+        Card(Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2635)),
+            shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Daha fazlasını keşfet", color = gold,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text("Canlı analizler ve gelişmiş tahmin araçları için Ultra Premium dünyasına göz at.",
+                    color = Color(0xFFE8EDF3), style = MaterialTheme.typography.bodyMedium)
+                Button(onClick = onPremium, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF17130A))) {
+                    Text("Ultra Premium'u keşfet", fontWeight = FontWeight.Bold)
+                }
+            }
         }
-        OutlinedButton(onClick = onPremium, modifier = Modifier.fillMaxWidth()) {
-            Text("Premium üyelik")
+        Text("HESAP VE UYGULAMA", color = gold,
+            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        OutlinedButton(onClick = onLogin, modifier = Modifier.fillMaxWidth()) {
+            Text(if (signedIn) "Hesap bilgileri" else "Giriş yap / Ücretsiz hesap oluştur")
         }
         OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) {
             Text("Tahmin geçmişim")
@@ -2649,11 +2893,11 @@ private fun ProfileScreen(
             Text("Uygulama ayarları")
         }
         OutlinedButton(onClick = onLegal, modifier = Modifier.fillMaxWidth()) {
-            Text("Yasal Bilgilendirme")
+            Text("Yasal bilgilendirme")
         }
-        if (email.isNotBlank()) {
-            OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
-                Text("Oturumu kapat")
+        if (signedIn) {
+            TextButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
+                Text("Oturumu kapat", color = Color(0xFFFF8A8A))
             }
         }
     }
@@ -2667,19 +2911,19 @@ private fun LegalNoticeScreen(
 ) {
     var checked by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        Modifier.fillMaxSize().background(Color(0xFF080D16))
             .verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("YASAL BİLGİLENDİRME VE SORUMLULUK REDDİ",
-            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            color = Color(0xFFD6B46A), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Önemli: Lütfen uygulamayı kullanmadan önce bu metni dikkatlice okuyun.")
         Text("1. Uygulamanın amacı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Gol Pusula; futbol karşılaşmalarına ilişkin istatistikleri, geçmiş verileri ve algoritmik olasılık tahminlerini bilgilendirme ve analiz amacıyla sunar. Gösterilen OLUR / OLMAZ ifadeleri ve yüzdeler kesin sonuç değil, model tahminidir.")
+        Text("Gol Radar; futbol karşılaşmalarına ilişkin istatistikleri, geçmiş verileri ve algoritmik olasılık tahminlerini bilgilendirme ve analiz amacıyla sunar. Gösterilen OLUR / OLMAZ ifadeleri ve yüzdeler kesin sonuç değil, model tahminidir.")
         Text("2. Bahis ve kazanç garantisi yoktur", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Uygulama bir bahis sitesi veya bahis aracısı değildir. Uygulama üzerinden bahis kabul edilmez; para yatırma, para çekme, kupon oluşturma ya da bahis işlemi gerçekleştirilmez. Herhangi bir tahmin; kazanç, gelir, başarı veya belirli bir maç sonucunu garanti etmez. Geçmiş performans gelecekteki sonuçların göstergesi değildir.")
         Text("3. Verilerin ve tahminlerin sınırları", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Canlı skorlar, maç dakikaları ve istatistikler üçüncü taraf veri sağlayıcılarından gelebilir. Veriler gecikebilir, eksik veya hatalı olabilir. İnternet bağlantısı, sağlayıcı kesintisi, veri güncelleme aralığı ve teknik sorunlar nedeniyle tahminler anlık değişmeyebilir. Gol Pusula tüm verilerin kesintisiz, eksiksiz veya hatasız olacağını taahhüt etmez.")
+        Text("Canlı skorlar, maç dakikaları ve istatistikler üçüncü taraf veri sağlayıcılarından gelebilir. Veriler gecikebilir, eksik veya hatalı olabilir. İnternet bağlantısı, sağlayıcı kesintisi, veri güncelleme aralığı ve teknik sorunlar nedeniyle tahminler anlık değişmeyebilir. Gol Radar tüm verilerin kesintisiz, eksiksiz veya hatasız olacağını taahhüt etmez.")
         Text("4. Kullanıcı sorumluluğu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Uygulamadaki içerikler profesyonel finansal, yatırım, hukuki veya bahis tavsiyesi değildir. Kullanıcı, uygulamadaki bilgileri tek başına karar verme veya bahis oynama gerekçesi olarak kullanmamalıdır. Her türlü kararın ve bu kararların sonuçlarının sorumluluğu kullanıcıya aittir. Bahis veya şans oyunlarına katılmayı seçen kişiler, bulundukları yerdeki mevzuata uymakla kendileri yükümlüdür.")
         Text("5. Yaş ve sorumlu davranış", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -2695,11 +2939,11 @@ private fun LegalNoticeScreen(
                 Checkbox(checked = checked, onCheckedChange = { checked = it })
                 Text("Yasal bilgilendirmeyi okudum ve kabul ediyorum.")
             }
-            Button(onClick = onAccept, enabled = checked, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = onAccept, enabled = checked, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD6B46A), contentColor = Color(0xFF17130A))) {
                 Text("Kabul et ve devam et")
             }
         } else {
-            OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD6B46A))) {
                 Text("Profile dön")
             }
         }
@@ -2708,15 +2952,77 @@ private fun LegalNoticeScreen(
 
 @Composable
 private fun PremiumScreen(onBack: () -> Unit) {
+    val gold = Color(0xFFD6B46A)
+    val panel = Color(0xFF121A27)
+    val muted = Color(0xFFB7C2D0)
+    val features = listOf(
+        "Gelişmiş canlı maç analiz merkezi",
+        "İlk yarı ve kalan maç için ayrı gol olasılıkları",
+        "Ev sahibi ve deplasman takımına özel gol tahminleri",
+        "Korner, kart ve maç temposu değerlendirmesi",
+        "Tahmin geçmişi ve ölçülen performans raporları",
+        "Kişiselleştirilebilir canlı tahmin bildirimleri",
+        "Reklamsız, sade ve premium arayüz"
+    )
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        Modifier.fillMaxSize()
+            .background(Color(0xFF080D16))
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Premium üyelik", style = MaterialTheme.typography.titleLarge)
-        Text("Premium paketler ileride etkinleştirilecektir.")
-        Text("Şu anda bu ekrandan ödeme alınmaz ve üyelik satılmaz.")
-        Text("Ödeme sistemi, sunucu doğrulaması ve Google Play Billing entegrasyonu gerekir.")
-        Button(onClick = onBack) { Text("Geri dön") }
+        Text("GOAL RADAR  /  MEMBERSHIP", color = gold,
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = panel)
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("ULTRA PREMIUM", color = gold,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
+                Text("Oyunun her anını daha derin analiz et.",
+                    color = Color.White, style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold)
+                Text("Canlı karşılaşmalar, gelişmiş tahminler ve performans takibi tek merkezde.",
+                    color = muted, style = MaterialTheme.typography.bodyMedium)
+                Surface(color = Color(0xFF243326), shape = RoundedCornerShape(50)) {
+                    Text("YENİ ÜYELİK DENEYİMİ", color = Color(0xFF9BE0B8),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Text("ULTRA PREMIUM AVANTAJLARI", color = gold,
+            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = panel)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                features.forEach { feature ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top) {
+                        Text("✦", color = gold, fontWeight = FontWeight.Bold)
+                        Text(feature, color = Color(0xFFF2F5F8),
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF182333)),
+            shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Üyelik paketleri hazırlanıyor", color = Color.White,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Aylık ve yıllık seçenekler, fiyatlar ve satın alma adımı Google Play ödeme altyapısı tamamlandığında burada yayınlanacak.",
+                    color = muted, style = MaterialTheme.typography.bodySmall)
+                Text("Şu anda ödeme alınmaz. Bu ekranda paket satın alma veya otomatik Premium yetkisi verme işlemi yoktur.",
+                    color = gold, style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF17130A))) {
+            Text("Uygulamaya dön", fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -2725,6 +3031,8 @@ private fun SettingsScreen(
     notifications: Boolean,
     darkMode: Boolean,
     showCalibrationDetails: Boolean,
+    sortLiveByGoalProbability: Boolean,
+    onSortLiveByGoalProbability: (Boolean) -> Unit,
     onCalibrationDetails: (Boolean) -> Unit,
     onNotifications: (Boolean) -> Unit,
     onDarkMode: (Boolean) -> Unit,
@@ -2732,98 +3040,175 @@ private fun SettingsScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    var calibrationText by remember { mutableStateOf("Geçmiş tahmin sonuçları yükleniyor…") }
+    val gold = Color(0xFFD6B46A)
+    val panel = Color(0xFF121A27)
+    val muted = Color(0xFFB7C2D0)
+    var calibrationText by remember { mutableStateOf("Performans verisi yükleniyor…") }
+    var calibrationError by remember { mutableStateOf(false) }
+
     LaunchedEffect(showCalibrationDetails) {
         if (showCalibrationDetails) {
+            calibrationError = false
+            calibrationText = "Performans verisi yükleniyor…"
             Backend.get("/api/calibration") { response ->
                 val calibration = response?.optJSONObject("calibration")
-                val count = calibration?.optInt("evaluatedMatches", 0) ?: 0
-                val accuracy = if (calibration?.isNull("measuredAccuracy") == false)
-                    calibration.optDouble("measuredAccuracy").toString() + "%"
-                else "Henüz ölçülemiyor"
-                calibrationText = "Tekil maç sayısı: $count • Ölçülen doğruluk: $accuracy"
+                if (calibration == null) {
+                    calibrationText = "Kalibrasyon verisine şu anda ulaşılamıyor."
+                    calibrationError = true
+                } else {
+                    val count = calibration.optInt("evaluatedMatches", 0).coerceAtLeast(0)
+                    val hasAccuracy = calibration.has("measuredAccuracy") &&
+                        !calibration.isNull("measuredAccuracy")
+                    val rawAccuracy = if (hasAccuracy)
+                        calibration.optDouble("measuredAccuracy", Double.NaN)
+                    else Double.NaN
+                    val accuracy = if (!rawAccuracy.isNaN() && rawAccuracy in 0.0..100.0)
+                        String.format(Locale.getDefault(), "%.1f%%", rawAccuracy)
+                    else "Henüz ölçülemiyor"
+                    calibrationText = "Değerlendirilen maç: $count • Ölçülen doğruluk: $accuracy"
+                }
             }
         }
     }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { granted ->
+        if (granted) onPermission()
+    }
+    val permissionGranted = PermissionManager.hasNotificationPermission(context)
 
     Column(
-        Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        Modifier.fillMaxSize()
+            .background(Color(0xFF080D16))
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Uygulama ayarları", style = MaterialTheme.typography.titleLarge)
+        Text("GOAL RADAR  /  PREFERENCES", color = gold,
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Text("Uygulama ayarları", color = Color.White,
+            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        Text("Bildirimlerini, görünümünü ve analiz performansı bilgilerini buradan yönet.",
+            color = muted, style = MaterialTheme.typography.bodyMedium)
 
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("Bildirim tercihleri")
-            Switch(
-                checked = notifications,
-                onCheckedChange = onNotifications
-            )
-        }
-
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Kalibrasyon performansını göster")
-                    Switch(
-                        checked = showCalibrationDetails,
-                        onCheckedChange = onCalibrationDetails
-                    )
+        Card(Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = panel),
+            shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("BİLDİRİMLER", color = gold,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Tahmin bildirimleri", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Gol olur/olmaz tahminlerindeki güncellemeleri al.",
+                            color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = notifications, onCheckedChange = onNotifications)
                 }
-                Text("Sunucudaki otomatik kalibrasyon, geçmiş sonuçları benzer olasılıklarla karşılaştırır. Bu anahtar yalnızca performans bilgisini gösterir veya gizler.")
-                if (showCalibrationDetails) {
-                    Text(calibrationText, style = MaterialTheme.typography.bodySmall)
-                    Text("Hedef: %100 doğruluk. Bu bir hedef değeridir; gerçek maç sonuçlarıyla ölçülür, garanti değildir.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary)
+                HorizontalDivider(color = Color(0xFF293648))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Android bildirim izni", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(if (permissionGranted) "Sistem izni verilmiş."
+                            else "Bildirimlerin gösterilmesi için sistem izni gerekli.",
+                            color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(if (permissionGranted) "AÇIK" else "KAPALI",
+                        color = if (permissionGranted) Color(0xFF8BE0B4) else Color(0xFFFF9B9B),
+                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+                Button(onClick = {
+                    if (Build.VERSION.SDK_INT >= 33 && !permissionGranted) {
+                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        context.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        )
+                    }
+                }, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF17130A))) {
+                    Text(if (permissionGranted) "Bildirim ayarlarını güncelle" else "Bildirim iznini etkinleştir",
+                        fontWeight = FontWeight.Bold)
                 }
             }
         }
 
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("Koyu tema")
-            Switch(
-                checked = darkMode,
-                onCheckedChange = onDarkMode
-            )
-        }
-
-        Button(
-            onClick = {
-                if (Build.VERSION.SDK_INT >= 33 &&
-                    !PermissionManager.hasNotificationPermission(context)
-                ) {
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        Card(Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = panel),
+            shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("CANLI MAÇ SIRALAMASI", color = gold,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Gol olur olasılığına göre sırala", color = Color.White,
+                            fontWeight = FontWeight.SemiBold)
+                        Text("Verisi güncel ve tahmini kullanılabilir maçlar üstte; verisi olmayan veya eski kalan maçlar en altta görünür.",
+                            color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = sortLiveByGoalProbability,
+                        onCheckedChange = onSortLiveByGoalProbability)
                 }
-                onPermission()
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Bildirim iznini etkinleştir")
+            }
         }
 
-        Text(
-            if (PermissionManager.hasNotificationPermission(context))
-                "Bildirim izni verilmiş."
-            else
-                "Bildirim izni verilmemiş veya Android sürümünde ayrıca istenmesi gerekiyor."
-        )
+        Card(Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = panel),
+            shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("GÖRÜNÜM", color = gold,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Koyu tema", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Gol Radar'ın koyu premium görünümünü kullan.",
+                            color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = darkMode, onCheckedChange = onDarkMode)
+                }
+            }
+        }
 
-        OutlinedButton(onClick = onBack) { Text("Geri dön") }
+        Card(Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = panel),
+            shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("MODEL PERFORMANSI", color = gold,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Kalibrasyon raporunu göster", color = Color.White,
+                            fontWeight = FontWeight.SemiBold)
+                        Text("Yalnızca sunucuda gerçek sonuçlarla ölçülen performansı gösterir.",
+                            color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = showCalibrationDetails, onCheckedChange = onCalibrationDetails)
+                }
+                if (showCalibrationDetails) {
+                    Surface(color = Color(0xFF1B2635), shape = RoundedCornerShape(14.dp)) {
+                        Text(calibrationText, modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            color = if (calibrationError) Color(0xFFFFB0B0) else Color(0xFFE8EDF3),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("Performans yalnızca sonuçlanmış ve doğrulanabilir maç kayıtlarından hesaplanır. Henüz ölçülemeyen veriler başarı olarak gösterilmez.",
+                        color = muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = gold)) {
+            Text("Geri dön")
+        }
     }
 }
-
 @Composable
 private fun EmptyScreen(message: String) {
     Box(
