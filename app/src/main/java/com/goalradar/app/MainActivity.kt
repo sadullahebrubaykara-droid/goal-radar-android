@@ -320,6 +320,13 @@ private fun isUpcomingMatch(match: MatchItem): Boolean {
         normalizedStatus(match.status) in setOf("pending", "notstarted", "not_yet_started", "created")
 }
 
+private fun isFinishedToday(match: MatchItem): Boolean {
+    if (!isFinishedStatus(match.status)) return false
+    val kickoff = kickoffTimeMillis(match.kickoff) ?: return false
+    val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
+    return dateFormat.format(kickoff) == dateFormat.format(System.currentTimeMillis())
+}
+
 private fun parseMatches(
     json: JSONObject?,
     forceLive: Boolean = false
@@ -998,6 +1005,7 @@ private fun MatchListScreen(
     val visible = matches.filter { match ->
         when (filter) {
             "Canlı" -> match.live || isLiveStatus(match.status)
+            "Sonuçlanan" -> isFinishedToday(match)
             else -> isUpcomingMatch(match)
         }
     }
@@ -1007,12 +1015,12 @@ private fun MatchListScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("Bülten", "Canlı").forEach {
+            listOf("Bülten", "Canlı", "Sonuçlanan").forEach {
                 FilterChip(
                     selected = filter == it,
                     onClick = { onFilterChange(it) },
                     modifier = Modifier.weight(1f),
-                    label = { Text(it) }
+                    label = { Text(it, maxLines = 1) }
                 )
             }
         }
