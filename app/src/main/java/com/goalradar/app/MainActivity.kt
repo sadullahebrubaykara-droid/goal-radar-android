@@ -1191,6 +1191,41 @@ private fun MatchListScreen(
     }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF080D16)).padding(12.dp)) {
+        // Reuse the selected stadium/radar artwork as a clean cropped hero.
+        // Top crop intentionally excludes the old embedded "Gol Pusula" lettering.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(116.dp)
+                .clip(RoundedCornerShape(18.dp))
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.file_0000000017fc8210836125e03078ab95),
+                contentDescription = "Gol Radar stadyum ve radar kapak görseli",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 14.dp, bottom = 10.dp)
+            ) {
+                Text(
+                    "GOL RADAR",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Black
+                )
+                Text(
+                    "CANLI FUTBOL ANALİZİ",
+                    color = Color(0xFF9AF5B5),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
