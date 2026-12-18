@@ -456,26 +456,74 @@ private fun formatKickoff(value: String): String {
     }
 }
 
-private fun countryFlag(code: String, country: String = ""): String {
-    val aliases = mapOf(
-        "TURKEY" to "TR", "TÜRKİYE" to "TR", "ENGLAND" to "GB",
-        "SCOTLAND" to "GB", "WALES" to "GB", "GERMANY" to "DE",
-        "SPAIN" to "ES", "ITALY" to "IT", "FRANCE" to "FR",
-        "NETHERLANDS" to "NL", "HOLLAND" to "NL", "PORTUGAL" to "PT",
-        "BELGIUM" to "BE", "BRAZIL" to "BR", "ARGENTINA" to "AR",
-        "USA" to "US", "UNITED STATES" to "US", "MEXICO" to "MX",
-        "JAPAN" to "JP", "SOUTH KOREA" to "KR", "SAUDI ARABIA" to "SA",
-        "UAE" to "AE", "UNITED ARAB EMIRATES" to "AE", "GREECE" to "GR",
-        "SWITZERLAND" to "CH", "AUSTRIA" to "AT", "POLAND" to "PL",
-        "UKRAINE" to "UA", "RUSSIA" to "RU", "DENMARK" to "DK",
-        "SWEDEN" to "SE", "NORWAY" to "NO", "CROATIA" to "HR",
-        "SERBIA" to "RS", "CZECH REPUBLIC" to "CZ", "CZECHIA" to "CZ",
-        "AUSTRALIA" to "AU", "CANADA" to "CA", "EGYPT" to "EG", "MOROCCO" to "MA"
+private fun countryFlag(code: String, country: String = "", league: String = ""): String {
+    fun key(value: String) = value.trim().uppercase(Locale.ROOT)
+        .replace("&", "AND").replace(Regex("[^A-Z0-9]+"), " ").trim()
+
+    val countries = mapOf(
+        "TURKEY" to "TR", "TURKIYE" to "TR", "TÜRKİYE" to "TR",
+        "ENGLAND" to "GB", "SCOTLAND" to "GB", "WALES" to "GB",
+        "NORTHERN IRELAND" to "GB", "UNITED KINGDOM" to "GB", "UK" to "GB", "GREAT BRITAIN" to "GB",
+        "GERMANY" to "DE", "DEUTSCHLAND" to "DE", "SPAIN" to "ES", "ESPANA" to "ES",
+        "ITALY" to "IT", "FRANCE" to "FR", "NETHERLANDS" to "NL", "HOLLAND" to "NL",
+        "PORTUGAL" to "PT", "BELGIUM" to "BE", "BRAZIL" to "BR", "ARGENTINA" to "AR",
+        "USA" to "US", "UNITED STATES" to "US", "UNITED STATES OF AMERICA" to "US",
+        "MEXICO" to "MX", "JAPAN" to "JP", "SOUTH KOREA" to "KR", "KOREA REPUBLIC" to "KR",
+        "SAUDI ARABIA" to "SA", "UAE" to "AE", "UNITED ARAB EMIRATES" to "AE",
+        "GREECE" to "GR", "SWITZERLAND" to "CH", "AUSTRIA" to "AT", "POLAND" to "PL",
+        "UKRAINE" to "UA", "RUSSIA" to "RU", "DENMARK" to "DK", "SWEDEN" to "SE",
+        "NORWAY" to "NO", "CROATIA" to "HR", "SERBIA" to "RS", "CZECH REPUBLIC" to "CZ",
+        "CZECHIA" to "CZ", "AUSTRALIA" to "AU", "CANADA" to "CA", "EGYPT" to "EG",
+        "MOROCCO" to "MA", "SCOTLAND" to "GB", "IRELAND" to "IE", "REPUBLIC OF IRELAND" to "IE",
+        "NORTHERN MACEDONIA" to "MK", "MACEDONIA" to "MK", "BOSNIA AND HERZEGOVINA" to "BA",
+        "BOSNIA HERZEGOVINA" to "BA", "MONTENEGRO" to "ME", "SLOVENIA" to "SI",
+        "SLOVAKIA" to "SK", "HUNGARY" to "HU", "ROMANIA" to "RO", "BULGARIA" to "BG",
+        "CYPRUS" to "CY", "ICELAND" to "IS", "FINLAND" to "FI", "LUXEMBOURG" to "LU",
+        "ALBANIA" to "AL", "KOSOVO" to "XK", "TURKMENISTAN" to "TM", "UZBEKISTAN" to "UZ",
+        "KAZAKHSTAN" to "KZ", "CHINA" to "CN", "CHINA PR" to "CN", "INDIA" to "IN",
+        "INDONESIA" to "ID", "MALAYSIA" to "MY", "THAILAND" to "TH", "VIETNAM" to "VN",
+        "IRAN" to "IR", "IRAN ISLAMIC REPUBLIC" to "IR", "IRAQ" to "IQ", "QATAR" to "QA",
+        "BAHRAIN" to "BH", "KUWAIT" to "KW", "OMAN" to "OM", "JORDAN" to "JO",
+        "ISRAEL" to "IL", "LEBANON" to "LB", "SYRIA" to "SY", "SOUTH AFRICA" to "ZA",
+        "NIGERIA" to "NG", "GHANA" to "GH", "CAMEROON" to "CM", "SENEGAL" to "SN",
+        "IVORY COAST" to "CI", "COTE D IVOIRE" to "CI", "TUNISIA" to "TN", "ALGERIA" to "DZ",
+        "KENYA" to "KE", "AUSTRIA" to "AT", "NEW ZEALAND" to "NZ", "CHILE" to "CL",
+        "COLOMBIA" to "CO", "URUGUAY" to "UY", "PARAGUAY" to "PY", "PERU" to "PE",
+        "ECUADOR" to "EC", "VENEZUELA" to "VE", "BOLIVIA" to "BO", "COSTA RICA" to "CR",
+        "PANAMA" to "PA", "JAMAICA" to "JM", "HONDURAS" to "HN", "GUATEMALA" to "GT",
+        "EL SALVADOR" to "SV", "DOMINICAN REPUBLIC" to "DO", "PUERTO RICO" to "PR"
     )
-    val raw = code.trim().uppercase(Locale.ROOT)
-    val normalized = if (raw.length == 2 && raw.all { it in 'A'..'Z' }) raw
-        else aliases[country.trim().uppercase(Locale.ROOT)] ?: ""
-    if (normalized.length != 2) return "🌍"
+    val leagueCountries = mapOf(
+        "SUPER LIG" to "TR", "TFF 1 LIG" to "TR", "TFF 2 LIG" to "TR", "TFF 3 LIG" to "TR",
+        "PREMIER LEAGUE" to "GB", "CHAMPIONSHIP" to "GB", "FA CUP" to "GB", "EFL CUP" to "GB",
+        "LA LIGA" to "ES", "LALIGA" to "ES", "COPA DEL REY" to "ES",
+        "BUNDESLIGA" to "DE", "2 BUNDESLIGA" to "DE", "DFB POKAL" to "DE",
+        "SERIE A" to "IT", "SERIE B" to "IT", "COPPA ITALIA" to "IT",
+        "LIGUE 1" to "FR", "LIGUE 2" to "FR", "COUPE DE FRANCE" to "FR",
+        "EREDIVISIE" to "NL", "KNVB BEKER" to "NL", "PRIMEIRA LIGA" to "PT",
+        "LIGA PORTUGAL" to "PT", "JUPILER PRO LEAGUE" to "BE", "PRO LEAGUE" to "BE",
+        "MLS" to "US", "MAJOR LEAGUE SOCCER" to "US", "LIGA MX" to "MX",
+        "BRASILEIRAO" to "BR", "BRASILEIRAO SERIE A" to "BR", "ARGENTINA PRIMERA" to "AR",
+        "J LEAGUE" to "JP", "K LEAGUE 1" to "KR", "SAUDI PRO LEAGUE" to "SA",
+        "SCOTTISH PREMIERSHIP" to "GB", "SUPER LEAGUE GREECE" to "GR",
+        "SWISS SUPER LEAGUE" to "CH", "A LEAGUE" to "AU", "INDIAN SUPER LEAGUE" to "IN"
+    )
+    val rawCode = key(code).replace(" ", "")
+    val codeAliases = mapOf(
+        "TUR" to "TR", "ENG" to "GB", "SCO" to "GB", "WAL" to "GB",
+        "GER" to "DE", "ESP" to "ES", "ITA" to "IT", "FRA" to "FR",
+        "NED" to "NL", "POR" to "PT", "BRA" to "BR", "ARG" to "AR",
+        "USA" to "US", "KSA" to "SA", "UAE" to "AE", "GRE" to "GR",
+        "SUI" to "CH", "CRO" to "HR", "CZE" to "CZ", "RSA" to "ZA"
+    )
+    val normalized = when {
+        rawCode.length == 2 && rawCode.all { it in 'A'..'Z' } -> rawCode
+        codeAliases.containsKey(rawCode) -> codeAliases[rawCode]!!
+        countries.containsKey(key(country)) -> countries[key(country)]!!
+        leagueCountries.containsKey(key(league)) -> leagueCountries[key(league)]!!
+        else -> ""
+    }
+    if (normalized.length != 2) return "🏳️"
     return normalized.map { character ->
         String(Character.toChars(0x1F1E6 + character.code - 'A'.code))
     }.joinToString("")
@@ -1361,7 +1409,7 @@ private fun MatchListScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            countryFlag(header.countryCode, header.country),
+                            countryFlag(header.countryCode, header.country, header.league),
                             style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(Modifier.width(7.dp))
@@ -1622,7 +1670,7 @@ private fun MatchDetailScreen(
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(match.league.ifBlank { "Lig bilgisi yok" }, color = Color(0xFFD6B46A), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                Text("${countryFlag(match.countryCode, match.country)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
+                Text("${countryFlag(match.countryCode, match.country, match.league)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
                     style = MaterialTheme.typography.labelMedium)
                 Text("${match.home}  -  ${match.away}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
