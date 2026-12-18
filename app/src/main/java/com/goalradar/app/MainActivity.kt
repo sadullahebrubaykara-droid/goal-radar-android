@@ -1758,8 +1758,8 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?, analysis: J
                         val timeObject = item.optJSONObject("time") ?: item.optJSONObject("clock")
                         val minute = item.stringAny("minute", "elapsed", "elapsed_time", "timeElapsed")
                             .ifBlank { timeObject?.stringAny("minute", "elapsed", "elapsed_time", "elapsedMinute").orEmpty() }
-                        val extra = item.stringAny("extra", "added", "added_time", "injury_time")
-                            .ifBlank { timeObject?.stringAny("extra", "added", "added_time").orEmpty() }
+                        val extra = item.stringAny("minute_added", "minuteAdded", "extra", "added", "added_time", "injury_time")
+                            .ifBlank { timeObject?.stringAny("minute_added", "minuteAdded", "extra", "added", "added_time").orEmpty() }
                         val playerObject = item.optJSONObject("player")
                         val player = playerObject?.stringAny("name", "display_name", "displayName")
                             ?: item.stringAny("playerName", "player_name", "player", "name")
