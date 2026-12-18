@@ -1401,11 +1401,14 @@ private fun HalfPredictionTable(title: String, data: JSONObject?) {
         Text(title, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                PredictionMarketLine("$period gol olur / olmaz", data?.optJSONObject("total"),
+                PredictionMarketLine("$period toplam gol olur / olmaz", data?.optJSONObject("total"),
                     "GOL OLUR", "GOL OLMAZ")
                 HorizontalDivider()
-                PredictionMarketLine("$period gol olursa hangi takım atar?", data?.optJSONObject("home"),
-                    "EV SAHİBİ ATAR", "DEPLASMAN ATAR")
+                PredictionMarketLine("$period ev sahibi gol atar / atamaz", data?.optJSONObject("home"),
+                    "EV SAHİBİ ATAR", "EV SAHİBİ ATAMAZ")
+                HorizontalDivider()
+                PredictionMarketLine("$period deplasman gol atar / atamaz", data?.optJSONObject("away"),
+                    "DEPLASMAN ATAR", "DEPLASMAN ATAMAZ")
             }
         }
     }
