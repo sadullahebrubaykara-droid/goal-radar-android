@@ -2851,98 +2851,152 @@ private fun SettingsScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    var calibrationText by remember { mutableStateOf("Geçmiş tahmin sonuçları yükleniyor…") }
+    val gold = Color(0xFFD6B46A)
+    val panel = Color(0xFF121A27)
+    val muted = Color(0xFFB7C2D0)
+    var calibrationText by remember { mutableStateOf("Performans verisi yükleniyor…") }
+    var calibrationError by remember { mutableStateOf(false) }
+
     LaunchedEffect(showCalibrationDetails) {
         if (showCalibrationDetails) {
+            calibrationError = false
+            calibrationText = "Performans verisi yükleniyor…"
             Backend.get("/api/calibration") { response ->
                 val calibration = response?.optJSONObject("calibration")
-                val count = calibration?.optInt("evaluatedMatches", 0) ?: 0
-                val accuracy = if (calibration?.isNull("measuredAccuracy") == false)
-                    calibration.optDouble("measuredAccuracy").toString() + "%"
-                else "Henüz ölçülemiyor"
-                calibrationText = "Tekil maç sayısı: $count • Ölçülen doğruluk: $accuracy"
+                if (calibration == null) {
+                    calibrationText = "Kalibrasyon verisine şu anda ulaşılamıyor."
+                    calibrationError = true
+                } else {
+                    val count = calibration.optInt("evaluatedMatches", 0).coerceAtLeast(0)
+                    val hasAccuracy = calibration.has("measuredAccuracy") &&
+                        !calibration.isNull("measuredAccuracy")
+                    val rawAccuracy = if (hasAccuracy)
+                        calibration.optDouble("measuredAccuracy", Double.NaN)
+                    else Double.NaN
+                    val accuracy = if (!rawAccuracy.isNaN() && rawAccuracy in 0.0..100.0)
+                        String.format(Locale.getDefault(), "%.1f%%", rawAccuracy)
+                    else "Henüz ölçülemiyor"
+                    calibrationText = "Değerlendirilen maç: $count • Ölçülen doğruluk: $accuracy"
+                }
             }
         }
     }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { granted ->
+        if (granted) onPermission()
+    }
+    val permissionGranted = PermissionManager.hasNotificationPermission(context)
 
     Column(
-        Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        Modifier.fillMaxSize()
+            .background(Color(0xFF080D16))
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Uygulama ayarları", style = MaterialTheme.typography.titleLarge)
+        Text("GOAL RADAR  /  PREFERENCES", color = gold,
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Text("Uygulama ayarları", color = Color.White,
+            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        Text("Bildirimlerini, görünümünü ve analiz performansı bilgilerini buradan yönet.",
+            color = muted, style = MaterialTheme.typography.bodyMedium)
 
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("Bildirim tercihleri")
-            Switch(
-                checked = notifications,
-                onCheckedChange = onNotifications
-            )
-        }
-
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Kalibrasyon performansını göster")
-                    Switch(
-                        checked = showCalibrationDetails,
-                        onCheckedChange = onCalibrationDetails
-                    )
+        Card(Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = panel),
+            shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("BİLDİRİMLER", color = gold,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Tahmin bildirimleri", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Gol olur/olmaz tahminlerindeki güncellemeleri al.",
+                            color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = notifications, onCheckedChange = onNotifications)
                 }
-                Text("Sunucudaki otomatik kalibrasyon, geçmiş sonuçları benzer olasılıklarla karşılaştırır. Bu anahtar yalnızca performans bilgisini gösterir veya gizler.")
-                if (showCalibrationDetails) {
-                    Text(calibrationText, style = MaterialTheme.typography.bodySmall)
-                    Text("Hedef: %100 doğruluk. Bu bir hedef değeridir; gerçek maç sonuçlarıyla ölçülür, garanti değildir.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary)
+                HorizontalDivider(color = Color(0xFF293648))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Android bildirim izni", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(if (permissionGranted) "Sistem izni verilmiş."
+                            else "Bildirimlerin gösterilmesi için sistem izni gerekli.",
+                            color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(if (permissionGranted) "AÇIK" else "KAPALI",
+                        color = if (permissionGranted) Color(0xFF8BE0B4) else Color(0xFFFF9B9B),
+                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+                Button(onClick = {
+                    if (Build.VERSION.SDK_INT >= 33 && !permissionGranted) {
+                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        onPermission()
+                    }
+                }, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF17130A))) {
+                    Text(if (permissionGranted) "Bildirim ayarlarını güncelle" else "Bildirim iznini etkinleştir",
+                        fontWeight = FontWeight.Bold)
                 }
             }
         }
 
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("Koyu tema")
-            Switch(
-                checked = darkMode,
-                onCheckedChange = onDarkMode
-            )
-        }
-
-        Button(
-            onClick = {
-                if (Build.VERSION.SDK_INT >= 33 &&
-                    !PermissionManager.hasNotificationPermission(context)
-                ) {
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        Card(Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = panel),
+            shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("GÖRÜNÜM", color = gold,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Koyu tema", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Goal Radar'ın koyu premium görünümünü kullan.",
+                            color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = darkMode, onCheckedChange = onDarkMode)
                 }
-                onPermission()
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Bildirim iznini etkinleştir")
+            }
         }
 
-        Text(
-            if (PermissionManager.hasNotificationPermission(context))
-                "Bildirim izni verilmiş."
-            else
-                "Bildirim izni verilmemiş veya Android sürümünde ayrıca istenmesi gerekiyor."
-        )
+        Card(Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = panel),
+            shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("MODEL PERFORMANSI", color = gold,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Kalibrasyon raporunu göster", color = Color.White,
+                            fontWeight = FontWeight.SemiBold)
+                        Text("Yalnızca sunucuda gerçek sonuçlarla ölçülen performansı gösterir.",
+                            color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = showCalibrationDetails, onCheckedChange = onCalibrationDetails)
+                }
+                if (showCalibrationDetails) {
+                    Surface(color = Color(0xFF1B2635), shape = RoundedCornerShape(14.dp)) {
+                        Text(calibrationText, modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            color = if (calibrationError) Color(0xFFFFB0B0) else Color(0xFFE8EDF3),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("Performans yalnızca sonuçlanmış ve doğrulanabilir maç kayıtlarından hesaplanır. Henüz ölçülemeyen veriler başarı olarak gösterilmez.",
+                        color = muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
 
-        OutlinedButton(onClick = onBack) { Text("Geri dön") }
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = gold)) {
+            Text("Geri dön")
+        }
     }
 }
-
 @Composable
 private fun EmptyScreen(message: String) {
     Box(
