@@ -826,6 +826,7 @@ fun GoalPusulaApp(
                                     loadAnalysis(match)
                                     loadMatchDetails(match)
                                 },
+                                onRefreshDetails = { loadMatchDetails(match) },
                                 onAi = { navigateTo(Page.AI) },
                                 onPremiumRequired = { navigateTo(Page.PREMIUM) }
                             )
@@ -1104,7 +1105,7 @@ private fun MatchListScreen(
                     }.thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
                 ) else group.sortedWith(compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
                     .thenBy { it.home.lowercase(Locale.ROOT) })
-                items(items = ordered, key = { m -> "match:${m.id}:${m.home}:${m.away}" }) { match ->
+                items(items = ordered, key = { m -> "match:${entry.key}:${m.id}:${m.home}:${m.away}" }, contentType = { "match" }) { match ->
                     Card(onClick = { onSelect(match) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
                         Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1223,10 +1224,20 @@ private fun MatchDetailScreen(
     details: JSONObject?,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
+    onRefreshDetails: () -> Unit,
     onAi: () -> Unit,
     onPremiumRequired: () -> Unit
 ) {
     var selectedModule by remember(match.id) { mutableIntStateOf(0) }
+
+    LaunchedEffect(match.id, match.live, match.status) {
+        if (match.live || isLiveStatus(match.status)) {
+            while (true) {
+                delay(60_000L)
+                onRefreshDetails()
+            }
+        }
+    }
     val moduleNames = listOf("İstatistik", "Puan durumu", "Kadrolar", "Son 5 maç", "Sohbet")
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
