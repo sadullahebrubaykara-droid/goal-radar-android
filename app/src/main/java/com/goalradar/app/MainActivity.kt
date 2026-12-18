@@ -1078,7 +1078,8 @@ private fun MatchListScreen(
                         val minute = m.minute.filter { it.isDigit() }.toIntOrNull() ?: 0
                         val total = (if (minute >= 46) second else first)?.optJSONObject("total")
                         total?.optBoolean("available", false) == true &&
-                            total.optDouble("olur", Double.NaN).isFinite() && total.optDouble("olmaz", Double.NaN).isFinite()
+                            total.optDouble("olur", Double.NaN).let { it.isFinite() && it in 0.0..100.0 } &&
+                            total.optDouble("olmaz", Double.NaN).let { it.isFinite() && it in 0.0..100.0 }
                     }.thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
                 ) else group.sortedWith(compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
                     .thenBy { it.home.lowercase(Locale.ROOT) })
