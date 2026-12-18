@@ -768,7 +768,7 @@ fun GoalPusulaApp(
     LaunchedEffect(hasLiveMatches, page, selectedMatch?.id) {
         if (hasLiveMatches) loadLiveAnalyses() else liveAnalyses = emptyMap()
         while (true) {
-            delay(if (hasLiveMatches) 30_000L else 300_000L)
+            delay(if (hasLiveMatches) 10_000L else 300_000L)
             loadMatches()
             if (hasLiveMatches) loadLiveAnalyses()
             if (page == Page.DETAIL) {
