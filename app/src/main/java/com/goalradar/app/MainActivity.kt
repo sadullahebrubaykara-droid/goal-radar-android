@@ -1734,9 +1734,9 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?, analysis: J
         val awayIds = listOf(pitchIds?.stringAny("away"), goalIds?.stringAny("away")).filterNotNull()
         if (eventTeamId.isNotBlank() && eventTeamId in homeIds) return "home"
         if (eventTeamId.isNotBlank() && eventTeamId in awayIds) return "away"
-        val teamName = team?.stringAny("name", "title") ?: item.stringAny(
-            "teamName", "team_name", "participant_name", "participantName"
-        )
+        val teamName = team?.stringAny("name", "title").orEmpty().ifBlank {
+            item.stringAny("teamName", "team_name", "participant_name", "participantName")
+        }
         return when (normalizedTeam(teamName)) {
             normalizedTeam(match.home) -> "home"
             normalizedTeam(match.away) -> "away"
@@ -1766,9 +1766,9 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?, analysis: J
                             ?: item.stringAny("assistName", "assist_name")
                         val typeObject = item.optJSONObject("type")
                         val detailObject = item.optJSONObject("detail")
-                        val type = (typeObject?.stringAny("name", "type", "description", "label")
-                            ?: detailObject?.stringAny("name", "type", "description", "label")
-                            ?: item.stringAny("type", "kind", "incident", "eventType", "event_type", "detail", "description"))
+                        val type = typeObject?.stringAny("name", "type", "description", "label").orEmpty()
+                            .ifBlank { detailObject?.stringAny("name", "type", "description", "label").orEmpty() }
+                            .ifBlank { item.stringAny("type", "kind", "incident", "eventType", "event_type", "detail", "description") }
                             .lowercase(Locale.ROOT)
                         val symbol = when {
                             type.contains("goal") || type.contains("gol") -> "⚽"
@@ -1784,7 +1784,7 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?, analysis: J
                             append("'")
                             if (player.isNotBlank()) append("  ").append(player)
                             if (assist.isNotBlank() && (type.contains("goal") || type.contains("gol"))) append(" (").append(assist).append(")")
-                            if (type.isNotBlank()) append("\\n").append(type.replaceFirstChar { it.uppercase() })
+                            if (type.isNotBlank()) append("\n").append(type.replaceFirstChar { it.uppercase() })
                         }, style = MaterialTheme.typography.bodySmall)
                     }
                 }
