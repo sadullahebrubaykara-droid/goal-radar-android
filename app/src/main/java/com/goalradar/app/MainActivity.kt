@@ -668,7 +668,12 @@ fun GoalPusulaApp(
                 .getBoolean("notifications_enabled", true)
         )
     }
-    var darkMode by remember { mutableStateOf(true) }
+    var darkMode by remember {
+        mutableStateOf(
+            context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
+                .getBoolean("dark_mode", true)
+        )
+    }
     var showCalibrationDetails by remember {
         mutableStateOf(
             context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
@@ -1001,9 +1006,12 @@ fun GoalPusulaApp(
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF087F52), secondary = Color(0xFF168F83),
-            background = Color(0xFFF3F8F5), surface = Color(0xFFFFFFFF),
-            surfaceVariant = Color(0xFFE4EFE9)
+            primary = Color(0xFF087F52), onPrimary = Color(0xFFFFFFFF),
+            secondary = Color(0xFF168F83), onSecondary = Color(0xFFFFFFFF),
+            background = Color(0xFFF3F8F5), onBackground = Color(0xFF17231D),
+            surface = Color(0xFFFFFFFF), onSurface = Color(0xFF17231D),
+            surfaceVariant = Color(0xFFE4EFE9), onSurfaceVariant = Color(0xFF52645A),
+            outline = Color(0xFFB7C9BE), error = Color(0xFFB3261E)
         )
     }
     MaterialTheme(
@@ -1024,10 +1032,10 @@ fun GoalPusulaApp(
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color(0xFF060B09),
-                        titleContentColor = Color(0xFFF2F7F4),
-                        actionIconContentColor = Color(0xFF34D399),
-                        scrolledContainerColor = Color(0xFF060B09)
+                        containerColor = if (darkMode) Color(0xFF060B09) else MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                        actionIconContentColor = MaterialTheme.colorScheme.primary,
+                        scrolledContainerColor = if (darkMode) Color(0xFF060B09) else MaterialTheme.colorScheme.surface
                     ),
                     title = {
                         Column {
@@ -1047,8 +1055,8 @@ fun GoalPusulaApp(
             },
             bottomBar = {
                 NavigationBar(
-                    containerColor = Color(0xFF0A130F),
-                    contentColor = Color(0xFFA3B5AA),
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     windowInsets = NavigationBarDefaults.windowInsets,
                     tonalElevation = 0.dp
                 ) {
@@ -1253,7 +1261,11 @@ fun GoalPusulaApp(
                             ).edit().putBoolean("notifications_enabled", it).apply()
                             FcmTokenRegistrar.fetchAndRegister(context)
                         },
-                        onDarkMode = { darkMode = it },
+                        onDarkMode = {
+                            darkMode = it
+                            context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
+                                .edit().putBoolean("dark_mode", it).apply()
+                        },
                         onPermission = {
                             if (Build.VERSION.SDK_INT >= 33) {
                                 // İzin isteği aşağıdaki izin ekranından yapılır.
@@ -1596,7 +1608,7 @@ private fun MatchListScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp),
                     shape = RoundedCornerShape(18.dp),
                     border = BorderStroke(1.dp, Color(0xFF294638)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -1809,7 +1821,7 @@ private fun MatchDetailScreen(
         ) { Text("← Maçlara dön", fontWeight = FontWeight.SemiBold) }
         Card(
             Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
         ) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -3122,12 +3134,12 @@ private fun ProfileScreen(
     onLegal: () -> Unit,
     onSignOut: () -> Unit
 ) {
-    val green = Color(0xFF34D399)
-    val text = Color(0xFFF2F7F4)
-    val muted = Color(0xFFA3B5AA)
-    val panel = Color(0xFF111B16)
+    val green = MaterialTheme.colorScheme.primary
+    val text = MaterialTheme.colorScheme.onSurface
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val panel = MaterialTheme.colorScheme.surface
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF080D0B))
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -3140,7 +3152,7 @@ private fun ProfileScreen(
         Card(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(1.dp, Color(0xFF294638)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             colors = CardDefaults.cardColors(containerColor = panel),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
@@ -3167,7 +3179,7 @@ private fun ProfileScreen(
                     Text(email.ifBlank { "Hesap bilgisi eklenmedi" }, color = muted,
                         style = MaterialTheme.typography.bodySmall)
                     Surface(
-                        color = if (premium) Color(0xFF183F30) else Color(0xFF202C26),
+                        color = if (premium) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
@@ -3185,8 +3197,8 @@ private fun ProfileScreen(
             onClick = onPremium,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, Color(0xFF2B7658)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF10271E)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Row(
@@ -3217,7 +3229,7 @@ private fun ProfileScreen(
                 onClick = item.third,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, Color(0xFF263D32)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 colors = CardDefaults.cardColors(containerColor = panel),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
@@ -3295,13 +3307,13 @@ private fun LegalNoticeScreen(
 
 @Composable
 private fun PremiumScreen(onBack: () -> Unit) {
-    val premiumGreen = Color(0xFF34D399)
-    val premiumText = Color(0xFFF2F7F4)
-    val premiumMuted = Color(0xFFA3B5AA)
-    val panel = Color(0xFF111B16)
+    val premiumGreen = MaterialTheme.colorScheme.primary
+    val premiumText = MaterialTheme.colorScheme.onSurface
+    val premiumMuted = MaterialTheme.colorScheme.onSurfaceVariant
+    val panel = MaterialTheme.colorScheme.surface
     Column(
         Modifier.fillMaxSize()
-            .background(Color(0xFF080D0B))
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -3337,8 +3349,8 @@ private fun PremiumScreen(onBack: () -> Unit) {
         Card(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(26.dp),
-            border = BorderStroke(1.dp, Color(0xFF2B7658)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF10271E)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
@@ -3386,7 +3398,7 @@ private fun PremiumScreen(onBack: () -> Unit) {
             Card(
                 Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, Color(0xFF263D32)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 colors = CardDefaults.cardColors(containerColor = panel),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
@@ -3416,7 +3428,7 @@ private fun PremiumScreen(onBack: () -> Unit) {
             style = MaterialTheme.typography.titleMedium
         )
         Text(
-            "Bu ekran şu anda premium tasarım önizlemesidir. Henüz ücret alınmaz veya ücretli özellik açılmaz. Gerçek üyelik için Google Play Billing, sunucu tarafı satın alma doğrulaması ve hesap yetkilendirmesi tamamlanmalıdır.",
+            "Önemli: Bu sürümde Premium yalnızca tasarım önizlemesidir. Google Play satın alma/abonelik bağlantısı ve sunucu tarafı doğrulaması henüz bulunmadığından buradan üyelik satın alınamaz ve Premium yetkisi açılamaz.",
             color = premiumMuted,
             style = MaterialTheme.typography.bodySmall
         )
@@ -3482,7 +3494,7 @@ private fun SettingsScreen(
 
         Card(
             Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3549,7 +3561,7 @@ private fun EmptyScreen(message: String) {
         contentAlignment = Alignment.Center
     ) {
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
             Text(
