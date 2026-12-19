@@ -962,7 +962,16 @@ fun GoalPusulaApp(
             surfaceVariant = Color(0xFFE4EFE9)
         )
     }
-    MaterialTheme(colorScheme = goalColors) {
+    MaterialTheme(
+        colorScheme = goalColors,
+        shapes = Shapes(
+            extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+            small = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+            medium = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+            large = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+            extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(30.dp)
+        )
+    ) {
       androidx.compose.runtime.CompositionLocalProvider(
         LocalDensity provides androidx.compose.ui.unit.Density(LocalDensity.current.density, 0.90f)
       ) {
@@ -1518,7 +1527,9 @@ private fun MatchListScreen(
             } else if (match != null) {
                 Card(
                     onClick = { onSelect(match) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
                 ) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Row(
@@ -1574,7 +1585,7 @@ private fun MatchListScreen(
                                     "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF60A5FA)
+                                    color = Color(0xFF34D399)
                                 )
                                 Text(
                                     matchTimeLabel(match),
@@ -1722,15 +1733,19 @@ private fun MatchDetailScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         OutlinedButton(onClick = onBack) { Text("← Maçlara dön") }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(match.league.ifBlank { "Lig bilgisi yok" }, style = MaterialTheme.typography.labelLarge)
                 Text("${countryFlag(match.countryCode, match.country)} ${match.country.ifBlank { "Ülke bilgisi yok" }}",
                     style = MaterialTheme.typography.labelMedium)
                 Text("${match.home}  -  ${match.away}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                     style = MaterialTheme.typography.headlineLarge,
-                    color = Color(0xFF60A5FA),
+                    color = Color(0xFF34D399),
                     fontWeight = FontWeight.ExtraBold)
                 Text(
                     matchTimeLabel(match),
@@ -2517,10 +2532,12 @@ private fun StatisticsScreen(
     val goalNo = (classifiedPredictions - goalYes).coerceAtLeast(0)
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Tahmin başarı oranı", style = MaterialTheme.typography.titleLarge)
+        Text("Tahmin başarı oranı", style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -3010,15 +3027,24 @@ private fun ProfileScreen(
     onSignOut: () -> Unit
 ) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Profil", style = MaterialTheme.typography.titleLarge)
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text(name.ifBlank { "Misafir kullanıcı" })
+        Text("Profil", style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(name.ifBlank { "Misafir kullanıcı" }, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium, color = Color(0xFFF2F7F4))
                 Text(email.ifBlank { "Hesap bilgisi eklenmedi" })
-                Text(if (premium) "Premium" else "Ücretsiz üyelik")
+                Text(if (premium) "✦ PREMIUM" else "● ÜCRETSİZ ÜYELİK",
+                    color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelLarge)
             }
         }
         Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) {
@@ -3094,11 +3120,24 @@ private fun LegalNoticeScreen(
 @Composable
 private fun PremiumScreen(onBack: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Premium üyelik", style = MaterialTheme.typography.titleLarge)
-        Text("Premium paketler ileride etkinleştirilecektir.")
+        Text("✦ PREMIUM", style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold)
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Gol Pusula Premium", style = MaterialTheme.typography.titleLarge,
+                    color = Color(0xFFF2F7F4), fontWeight = FontWeight.Bold)
+                Text("Daha kapsamlı analiz deneyimi için hazırlanıyor.",
+                    color = Color(0xFF91A49A))
+            }
+        }
         Text("Şu anda bu ekrandan ödeme alınmaz ve üyelik satılmaz.")
         Text("Ödeme sistemi, sunucu doğrulaması ve Google Play Billing entegrasyonu gerekir.")
         Button(onClick = onBack) { Text("Geri dön") }
