@@ -588,6 +588,12 @@ fun GoalPusulaApp(
             .getStringSet("ids", emptySet())?.toSet() ?: emptySet())
     }
     var followNotice by remember { mutableStateOf("") }
+    LaunchedEffect(followNotice) {
+        if (followNotice.isNotBlank()) {
+            delay(4500)
+            followNotice = ""
+        }
+    }
     var selectedMatch by remember { mutableStateOf<MatchItem?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
