@@ -1384,7 +1384,7 @@ private fun MatchListScreen(
     onToggleFollow: (MatchItem) -> Unit,
     onSelect: (MatchItem) -> Unit
 ) {
-    val visible = remember(matches, filter, liveAnalyses) { matches.filter { match ->
+    val visible = remember(matches, filter, liveAnalyses, followedMatchIds) { matches.filter { match ->
         val live = match.live || isLiveStatus(match.status)
         val matchAnalysis = liveAnalyses[match.id]
         val half = activePredictionHalf(match, matchAnalysis)
@@ -1394,6 +1394,7 @@ private fun MatchListScreen(
             // The main Live tab must include every live fixture, even when
             // the provider has not supplied a usable goal-analysis payload yet.
             "Canlı" -> live
+            "Takip" -> match.id in followedMatchIds
             "İlk Yarı" -> live && half == 1 && hasCurrentHalfMarkets
             "İkinci Yarı" -> live && half == 2 && hasCurrentHalfMarkets
             "Biten" -> isFinishedToday(match)
@@ -1466,13 +1467,13 @@ private fun MatchListScreen(
             }
         }
         ScrollableTabRow(
-            selectedTabIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
+            selectedTabIndex = listOf("Bülten", "Canlı", "Takip", "İlk Yarı", "İkinci Yarı", "Biten")
                 .indexOf(filter).coerceAtLeast(0),
             containerColor = Color(0xFF0E1521),
             contentColor = Color(0xFFB7C2D0),
             edgePadding = 4.dp,
             indicator = { positions ->
-                val selectedIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
+                val selectedIndex = listOf("Bülten", "Canlı", "Takip", "İlk Yarı", "İkinci Yarı", "Biten")
                     .indexOf(filter).coerceAtLeast(0)
                 TabRowDefaults.SecondaryIndicator(
                     modifier = Modifier.tabIndicatorOffset(positions[selectedIndex]),
@@ -1483,7 +1484,7 @@ private fun MatchListScreen(
             divider = { HorizontalDivider(color = Color(0xFF293648), thickness = 1.dp) },
             modifier = Modifier.fillMaxWidth()
         ) {
-            listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten").forEach { tab ->
+            listOf("Bülten", "Canlı", "Takip", "İlk Yarı", "İkinci Yarı", "Biten").forEach { tab ->
                 Tab(
                     selected = filter == tab,
                     onClick = { onFilterChange(tab) },
@@ -1491,7 +1492,12 @@ private fun MatchListScreen(
                     unselectedContentColor = Color(0xFF9AA8B8),
                     text = {
                         Text(
-                            if (tab == "Canlı" && liveCount > 0) "Canlı ($liveCount)" else tab,
+                            when {
+                                tab == "Canlı" && liveCount > 0 -> "Canlı ($liveCount)"
+                                tab == "Takip" && followedMatchIds.isNotEmpty() -> "🧭 Takip (${followedMatchIds.size})"
+                                tab == "Takip" -> "🧭 Takip"
+                                else -> tab
+                            },
                             maxLines = 1,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (filter == tab) FontWeight.Bold else FontWeight.Medium
@@ -1516,7 +1522,7 @@ private fun MatchListScreen(
         }
 
         if (!loading && visible.isEmpty() && error.isBlank()) {
-            EmptyScreen("Bu kategoride maç bulunamadı.")
+            EmptyScreen(if (filter == "Takip") "Henüz takibe aldığın maç yok. Maç kartındaki pusulaya dokunarak takip listene ekleyebilirsin." else "Bu kategoride maç bulunamadı.")
         }
 
         // Keep each league header and match in its own LazyColumn row.
