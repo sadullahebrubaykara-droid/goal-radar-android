@@ -675,7 +675,7 @@ fun GoalPusulaApp(
         followedMatchIds = updated
         context.getSharedPreferences("goal_followed_matches", Context.MODE_PRIVATE)
             .edit().putStringSet("ids", updated.toSet()).apply()
-        followNotice = if (nowFollowing) "📡 ${match.home} - ${match.away} takibe alındı." else "Takip kaldırıldı: ${match.home} - ${match.away}"
+        followNotice = if (nowFollowing) "🧭 ${match.home} - ${match.away} takibe alındı." else "Takip kaldırıldı: ${match.home} - ${match.away}"
         if (nowFollowing) {
             NotificationService(context).showPrediction(
                 title = "Maç takibe alındı",
@@ -1519,47 +1519,47 @@ private fun MatchListScreen(
         }
 
         // Keep each league header and match in its own LazyColumn row.
-    // The old nested group.forEach composed every match in a league at once,
-    // which increased recompositions and made scrolling feel stuck on busy days.
-    val listRows = remember(visible) {
-        val groupedMatches = visible
-        .groupBy { match ->
-            val countryKey = match.country.trim().lowercase(Locale.ROOT)
-                .ifBlank { match.countryCode.trim().lowercase(Locale.ROOT) }
-            val leagueKey = match.league.trim().lowercase(Locale.ROOT)
-                .ifBlank { "lig bilgisi yok" }
-            "$countryKey|$leagueKey"
-        }
-        .values
-        .map { group ->
-            group.sortedWith(
-                compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
-                    .thenBy { it.home.lowercase(Locale.ROOT) }
-            )
-        }
-        .sortedBy { group ->
-            group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
-        }
-
-    val listRows = buildList {
-        groupedMatches.forEach { group ->
-            val header = group.first()
-            val countryKey = header.country.trim().lowercase(Locale.ROOT)
-                .ifBlank { header.countryCode.trim().lowercase(Locale.ROOT) }
-            val leagueKey = header.league.trim().lowercase(Locale.ROOT)
-                .ifBlank { "lig bilgisi yok" }
-            val groupKey = "$countryKey|$leagueKey"
-            add(MatchListRow(key = "header:$groupKey", header = header, count = group.size))
-            group.forEach { match ->
-                add(
-                    MatchListRow(
-                        key = "match:${match.id}:${match.home}:${match.away}",
-                        match = match
+        // Build the flattened rows only when the filtered match set changes.
+        val listRows = remember(visible) {
+            val groupedMatches = visible
+                .groupBy { match ->
+                    val countryKey = match.country.trim().lowercase(Locale.ROOT)
+                        .ifBlank { match.countryCode.trim().lowercase(Locale.ROOT) }
+                    val leagueKey = match.league.trim().lowercase(Locale.ROOT)
+                        .ifBlank { "lig bilgisi yok" }
+                    "${countryKey}|${leagueKey}"
+                }
+                .values
+                .map { group ->
+                    group.sortedWith(
+                        compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                            .thenBy { it.home.lowercase(Locale.ROOT) }
                     )
-                )
+                }
+                .sortedBy { group ->
+                    group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
+                }
+
+            buildList {
+                groupedMatches.forEach { group ->
+                    val header = group.first()
+                    val countryKey = header.country.trim().lowercase(Locale.ROOT)
+                        .ifBlank { header.countryCode.trim().lowercase(Locale.ROOT) }
+                    val leagueKey = header.league.trim().lowercase(Locale.ROOT)
+                        .ifBlank { "lig bilgisi yok" }
+                    val groupKey = "${countryKey}|${leagueKey}"
+                    add(MatchListRow(key = "header:${groupKey}", header = header, count = group.size))
+                    group.forEach { match ->
+                        add(
+                            MatchListRow(
+                                key = "match:${match.id}:${match.home}:${match.away}",
+                                match = match
+                            )
+                        )
+                    }
+                }
             }
         }
-    } }
 
     LazyColumn(
         state = listState,
