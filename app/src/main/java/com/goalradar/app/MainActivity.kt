@@ -1492,7 +1492,12 @@ private fun MatchListScreen(
                     unselectedContentColor = Color(0xFF9AA8B8),
                     text = {
                         Text(
-                            if (tab == "Canlı" && liveCount > 0) "Canlı ($liveCount)" else tab,
+                            when {
+                                tab == "Canlı" && liveCount > 0 -> "Canlı ($liveCount)"
+                                tab == "Takip" && followedMatchIds.isNotEmpty() -> "🧭 Takip (${followedMatchIds.size})"
+                                tab == "Takip" -> "🧭 Takip"
+                                else -> tab
+                            },
                             maxLines = 1,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (filter == tab) FontWeight.Bold else FontWeight.Medium
