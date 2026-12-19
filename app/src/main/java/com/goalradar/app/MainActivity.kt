@@ -150,6 +150,7 @@ object ProfileService {
             .getString("email", "") ?: ""
 }
 
+// Premium access is granted only after a fresh server-side Firebase token check.
 object MembershipService {
     @Volatile
     private var verifiedPremium = false
