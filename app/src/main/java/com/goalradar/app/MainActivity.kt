@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
@@ -63,7 +64,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         pendingNotificationMatchId.value =
             intent.getStringExtra(NotificationService.EXTRA_MATCH_ID)
-        FcmTokenRegistrar.fetchAndRegister(this)
+        runCatching { FcmTokenRegistrar.fetchAndRegister(this) }
+            .onFailure { Log.w("GolPusulaStartup", "FCM registration skipped; app startup continues", it) }
         // Keep splash timing owned by the Activity, not by the large app composition.
         splashHandler.postDelayed({ splashVisible.value = false }, 2200L)
         setContent {
@@ -653,10 +655,10 @@ fun GoalPusulaApp(
     BackHandler(enabled = pageStack.size > 1) { navigateBack() }
 
     var name by remember {
-        mutableStateOf(FirebaseAccountService.currentName().ifBlank { ProfileService.name(context) })
+        mutableStateOf(runCatching { FirebaseAccountService.currentName() }.getOrDefault("").ifBlank { ProfileService.name(context) })
     }
     var email by remember {
-        mutableStateOf(FirebaseAccountService.currentEmail().orEmpty().ifBlank { ProfileService.email(context) })
+        mutableStateOf(runCatching { FirebaseAccountService.currentEmail().orEmpty() }.getOrDefault("").ifBlank { ProfileService.email(context) })
     }
     var authMessage by remember { mutableStateOf("") }
     var authLoading by remember { mutableStateOf(false) }
@@ -993,11 +995,11 @@ fun GoalPusulaApp(
 
     val goalColors = if (darkMode) {
         darkColorScheme(
-            primary = Color(0xFF10B981), onPrimary = Color(0xFF062318),
-            secondary = Color(0xFF34D399), background = Color(0xFF080D0B),
-            surface = Color(0xFF111B16), surfaceVariant = Color(0xFF1B2923),
-            onBackground = Color(0xFFF2F7F4), onSurface = Color(0xFFF2F7F4),
-            onSurfaceVariant = Color(0xFF91A49A), error = Color(0xFFEF5350)
+            primary = Color(0xFFD6B46A), onPrimary = Color(0xFF17130A),
+            secondary = Color(0xFF9BE0B8), background = Color(0xFF080D16),
+            surface = Color(0xFF121A27), surfaceVariant = Color(0xFF202B3A),
+            onBackground = Color(0xFFF2F5F8), onSurface = Color(0xFFF2F5F8),
+            onSurfaceVariant = Color(0xFFB7C2D0), error = Color(0xFFFF6B6B)
         )
     } else {
         lightColorScheme(
@@ -1024,14 +1026,14 @@ fun GoalPusulaApp(
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color(0xFF060B09),
-                        titleContentColor = Color(0xFFF2F7F4),
-                        actionIconContentColor = Color(0xFF34D399),
-                        scrolledContainerColor = Color(0xFF060B09)
+                        containerColor = Color(0xFF0E1521),
+                        titleContentColor = Color(0xFFF2F5F8),
+                        actionIconContentColor = Color(0xFFD6B46A),
+                        scrolledContainerColor = Color(0xFF0E1521)
                     ),
                     title = {
                         Column {
-                            Text("Gol Pusula", fontWeight = FontWeight.Bold)
+                            Text("GOAL RADAR", fontWeight = FontWeight.ExtraBold, color = Color(0xFFD6B46A))
                             Text(
                                 page.label,
                                 style = MaterialTheme.typography.labelSmall
@@ -1047,8 +1049,8 @@ fun GoalPusulaApp(
             },
             bottomBar = {
                 NavigationBar(
-                    containerColor = Color(0xFF0A130F),
-                    contentColor = Color(0xFFA3B5AA),
+                    containerColor = Color(0xFF0E1521),
+                    contentColor = Color(0xFFB7C2D0),
                     windowInsets = NavigationBarDefaults.windowInsets,
                     tonalElevation = 0.dp
                 ) {
@@ -3295,139 +3297,76 @@ private fun LegalNoticeScreen(
 
 @Composable
 private fun PremiumScreen(onBack: () -> Unit) {
-    val premiumGreen = Color(0xFF34D399)
-    val premiumText = Color(0xFFF2F7F4)
-    val premiumMuted = Color(0xFFA3B5AA)
-    val panel = Color(0xFF111B16)
+    val gold = Color(0xFFD6B46A)
+    val panel = Color(0xFF121A27)
+    val muted = Color(0xFFB7C2D0)
+    val features = listOf(
+        "Gelişmiş canlı maç analiz merkezi",
+        "İlk yarı ve kalan maç için ayrı gol olasılıkları",
+        "Ev sahibi ve deplasman takımına özel gol tahminleri",
+        "Korner, kart ve maç temposu değerlendirmesi",
+        "Tahmin geçmişi ve ölçülen performans raporları",
+        "Kişiselleştirilebilir canlı tahmin bildirimleri",
+        "Reklamsız, sade ve premium arayüz"
+    )
     Column(
         Modifier.fillMaxSize()
-            .background(Color(0xFF080D0B))
+            .background(Color(0xFF080D16))
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "GOL PUSULA",
-                    color = premiumMuted,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "PREMIUM",
-                    color = premiumGreen,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            }
-            Surface(
-                color = Color(0xFF153A2C),
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, Color(0xFF2B7658))
-            ) {
-                Text("✦ ELITE DENEYİM", Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    color = premiumGreen, style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold)
-            }
-        }
+        Text("GOAL RADAR  /  MEMBERSHIP", color = gold,
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         Card(
             Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(26.dp),
-            border = BorderStroke(1.dp, Color(0xFF2B7658)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF10271E)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            colors = CardDefaults.cardColors(containerColor = panel)
         ) {
-            Column(
-                Modifier.fillMaxWidth().padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("✦", color = premiumGreen, style = MaterialTheme.typography.headlineLarge)
-                Text(
-                    "Oyunun verisini daha derin keşfet.",
-                    color = premiumText,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    "Gol Pusula'nın gelişmiş analiz deneyimi için tasarlanan premium alan.",
-                    color = premiumMuted,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Surface(
-                    color = Color(0xFF183F30),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(
-                        "ÜYELİK SATIŞI HENÜZ AÇIK DEĞİL",
-                        Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        color = premiumGreen,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("ULTRA PREMIUM", color = gold,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
+                Text("Oyunun her anını daha derin analiz et.",
+                    color = Color.White, style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold)
+                Text("Canlı karşılaşmalar, gelişmiş tahminler ve performans takibi tek merkezde.",
+                    color = muted, style = MaterialTheme.typography.bodyMedium)
+                Surface(color = Color(0xFF243326), shape = RoundedCornerShape(50)) {
+                    Text("YENİ ÜYELİK DENEYİMİ", color = Color(0xFF9BE0B8),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        Text(
-            "PREMIUM DENEYİM",
-            color = premiumGreen,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold
-        )
-        val features = listOf(
-            Triple("01", "Gelişmiş maç görünümü", "Maç verilerini ve karşılaşma detaylarını tek yerde takip et."),
-            Triple("02", "Radar ve takip deneyimi", "Takip ettiğin karşılaşmalara daha hızlı ulaş."),
-            Triple("03", "Performans şeffaflığı", "Tahmin geçmişi ve ölçülen kalibrasyon verilerini incele.")
-        )
-        features.forEach { feature ->
-            Card(
-                Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, Color(0xFF263D32)),
-                colors = CardDefaults.cardColors(containerColor = panel),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Surface(
-                        color = Color(0xFF183F30),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(feature.first, Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            color = premiumGreen, fontWeight = FontWeight.ExtraBold)
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(feature.second, color = premiumText, fontWeight = FontWeight.Bold)
-                        Text(feature.third, color = premiumMuted, style = MaterialTheme.typography.bodySmall)
+        Text("ULTRA PREMIUM AVANTAJLARI", color = gold,
+            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = panel)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                features.forEach { feature ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top) {
+                        Text("✦", color = gold, fontWeight = FontWeight.Bold)
+                        Text(feature, color = Color(0xFFF2F5F8),
+                            style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
         }
-        Text(
-            "Şeffaf bilgilendirme",
-            color = premiumText,
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.titleMedium
-        )
-        Text(
-            "Bu ekran şu anda premium tasarım önizlemesidir. Henüz ücret alınmaz veya ücretli özellik açılmaz. Gerçek üyelik için Google Play Billing, sunucu tarafı satın alma doğrulaması ve hesap yetkilendirmesi tamamlanmalıdır.",
-            color = premiumMuted,
-            style = MaterialTheme.typography.bodySmall
-        )
-        OutlinedButton(
-            onClick = onBack,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, Color(0xFF2B7658)),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = premiumGreen)
-        ) {
-            Text("Profile dön", fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF182333)),
+            shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Üyelik paketleri hazırlanıyor", color = Color.White,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Aylık ve yıllık seçenekler, fiyatlar ve satın alma adımı Google Play ödeme altyapısı tamamlandığında burada yayınlanacak.",
+                    color = muted, style = MaterialTheme.typography.bodySmall)
+                Text("Şu anda ödeme alınmaz. Bu ekranda paket satın alma veya otomatik Premium yetkisi verme işlemi yoktur.",
+                    color = gold, style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF17130A))) {
+            Text("Uygulamaya dön", fontWeight = FontWeight.Bold)
         }
     }
 }
