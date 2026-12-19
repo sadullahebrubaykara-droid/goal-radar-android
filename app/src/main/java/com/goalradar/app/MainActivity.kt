@@ -571,6 +571,7 @@ private fun matchTimeLabel(match: MatchItem): String {
 
 private enum class Page(val label: String) {
     MATCHES("Maçlar"),
+    FOLLOWED("Takip Ettiklerim"),
     STATISTICS("İstatistik"),
     HISTORY("Geçmiş"),
     HELP("Yardım"),
@@ -1085,6 +1086,12 @@ fun GoalPusulaApp(
                         label = { Text("Maçlar") }
                     )
                     NavigationBarItem(
+                        selected = page == Page.FOLLOWED,
+                        onClick = { navigateTo(Page.FOLLOWED) },
+                        icon = { Text("🧭") },
+                        label = { Text("Takip") }
+                    )
+                    NavigationBarItem(
                         selected = page == Page.STATISTICS,
                         onClick = { loadHistory(); navigateTo(Page.STATISTICS) },
                         icon = { Text("📊") },
@@ -1157,6 +1164,27 @@ fun GoalPusulaApp(
                             )
                         }
                     }
+
+                    Page.FOLLOWED -> MatchListScreen(
+                        matches = matches,
+                        loading = loading,
+                        error = error,
+                        filter = "Takip",
+                        onFilterChange = {},
+                        onRefresh = { loadMatches() },
+                        liveAnalyses = liveAnalyses,
+                        listState = matchListState,
+                        followedMatchIds = followedMatchIds,
+                        followNotice = followNotice,
+                        onToggleFollow = { toggleFollow(it) },
+                        showFilters = false,
+                        onSelect = {
+                            selectedMatch = it
+                            navigateTo(Page.DETAIL)
+                            loadAnalysis(it)
+                            loadMatchDetails(it)
+                        }
+                    )
 
                     Page.STATISTICS -> StatisticsScreen(
                         history = history,
@@ -1401,6 +1429,7 @@ private fun MatchListScreen(
     followedMatchIds: Set<String>,
     followNotice: String,
     onToggleFollow: (MatchItem) -> Unit,
+    showFilters: Boolean = true,
     onSelect: (MatchItem) -> Unit
 ) {
     val visible = matches.filter { match ->
@@ -1414,6 +1443,7 @@ private fun MatchListScreen(
             "İlk Yarı" -> live && half == 1 && hasCurrentHalfMarkets
             "İkinci Yarı" -> live && half == 2 && hasCurrentHalfMarkets
             "Biten" -> isFinishedToday(match)
+            "Takip" -> match.id in followedMatchIds
             else -> isUpcomingMatch(match)
         }
     }
@@ -1482,40 +1512,43 @@ private fun MatchListScreen(
                 )
             }
         }
-        ScrollableTabRow(
-            selectedTabIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
-                .indexOf(filter).coerceAtLeast(0),
-            containerColor = Color(0xFF0C1511),
-            contentColor = Color(0xFFA3B5AA),
-            edgePadding = 4.dp,
-            indicator = { positions ->
-                val selectedIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
-                    .indexOf(filter).coerceAtLeast(0)
-                TabRowDefaults.SecondaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(positions[selectedIndex]),
-                    color = Color(0xFF34D399),
-                    height = 3.dp
-                )
-            },
-            divider = { HorizontalDivider(color = Color(0xFF20352B), thickness = 1.dp) },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten").forEach { tab ->
-                Tab(
-                    selected = filter == tab,
-                    onClick = { onFilterChange(tab) },
-                    selectedContentColor = Color(0xFF34D399),
-                    unselectedContentColor = Color(0xFF91A49A),
-                    text = {
-                        Text(
-                            tab,
-                            maxLines = 1,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (filter == tab) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
-                )
+        if (showFilters) {
+            ScrollableTabRow(
+                selectedTabIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
+                    .indexOf(filter).coerceAtLeast(0),
+                containerColor = Color(0xFF0C1511),
+                contentColor = Color(0xFFA3B5AA),
+                edgePadding = 4.dp,
+                indicator = { positions ->
+                    val selectedIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
+                        .indexOf(filter).coerceAtLeast(0)
+                    TabRowDefaults.SecondaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(positions[selectedIndex]),
+                        color = Color(0xFF34D399),
+                        height = 3.dp
+                    )
+                },
+                divider = { HorizontalDivider(color = Color(0xFF20352B), thickness = 1.dp) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten").forEach { tab ->
+                    Tab(
+                        selected = filter == tab,
+                        onClick = { onFilterChange(tab) },
+                        selectedContentColor = Color(0xFF34D399),
+                        unselectedContentColor = Color(0xFF91A49A),
+                        text = {
+                            Text(
+                                tab,
+                                maxLines = 1,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (filter == tab) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
+                    )
+                }
             }
+    
         }
 
         if (loading) {
@@ -1533,7 +1566,7 @@ private fun MatchListScreen(
         }
 
         if (!loading && visible.isEmpty() && error.isBlank()) {
-            EmptyScreen("Bu kategoride maç bulunamadı.")
+            EmptyScreen(if (filter == "Takip") "Henüz takip ettiğin maç yok. Maç kartındaki 🧭 simgesine dokunarak takip etmeye başlayabilirsin." else "Bu kategoride maç bulunamadı.")
         }
 
         // Keep each league header and match in its own LazyColumn row.
