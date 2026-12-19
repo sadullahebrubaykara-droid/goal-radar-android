@@ -2803,7 +2803,8 @@ private fun localAssistantReply(
     }
     val analysis = currentAnalysis?.optJSONObject("analysis") ?: currentAnalysis
     val stats = analysis?.optJSONObject("statistics")
-        ?: currentAnalysis?.optJSONObject("statistics")    val half = analysis?.optInt("currentHalf", 0) ?: 0
+        ?: currentAnalysis?.optJSONObject("statistics")
+    val half = analysis?.optInt("currentHalf", 0) ?: 0
     val period = if (half == 1) "İlk yarı" else if (half == 2) "İkinci yarı" else "Devre arası / maç öncesi"
     val market = when (half) {
         1 -> analysis?.optJSONObject("firstHalf")
@@ -3502,7 +3503,8 @@ private fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Kalibrasyon performansını göster")
-                    Switch(                        checked = showCalibrationDetails,
+                    Switch(
+                        checked = showCalibrationDetails,
                         onCheckedChange = onCalibrationDetails
                     )
                 }
