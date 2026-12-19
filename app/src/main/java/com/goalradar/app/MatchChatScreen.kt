@@ -58,7 +58,6 @@ fun MatchChatScreen(match: MatchItem, onPremiumRequired: () -> Unit = {}) {
             val room = db.collection("matchRooms").document(match.id).collection("messages")
 
             registrations += room.whereEqualTo("status", "approved")
-                .orderBy("createdAt", Query.Direction.ASCENDING)
                 .limit(100)
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
@@ -84,7 +83,6 @@ fun MatchChatScreen(match: MatchItem, onPremiumRequired: () -> Unit = {}) {
 
             if (isModerator) {
                 registrations += room.whereEqualTo("status", "pending")
-                    .orderBy("createdAt", Query.Direction.ASCENDING)
                     .limit(100)
                     .addSnapshotListener { snapshot, error ->
                         if (error == null) {
