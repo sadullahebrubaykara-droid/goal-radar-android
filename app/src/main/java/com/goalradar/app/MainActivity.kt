@@ -588,15 +588,28 @@ fun GoalPusulaApp(
         // One request avoids two competing lists and reduces UI/network churn.
         Backend.get("/api/matches/today?tz=Europe%2FIstanbul") { response ->
             val parsed = parseMatches(response)
-            val mergedByFixture = linkedMapOf<String, MatchItem>()
-            parsed.forEach { candidate ->
-                val teamsKey = listOf(candidate.home, candidate.away)
+            // A daily-feed response can be temporarily incomplete while providers
+            // rotate live fixtures. Never make an already-visible live match vanish
+            // just because one refresh omitted it. A matching finished fixture in
+            // the incoming response still wins and replaces the retained live row.
+            fun fixtureKey(match: MatchItem): String {
+                val teamsKey = listOf(match.home, match.away)
                     .map { it.trim().lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "") }
                     .sorted().joinToString("|")
-                val kickoffKey = candidate.kickoff.take(16)
-                val key = if (teamsKey.isNotBlank() && kickoffKey.isNotBlank()) {
+                val kickoffKey = match.kickoff.take(16)
+                return if (teamsKey.isNotBlank() && kickoffKey.isNotBlank()) {
                     "$teamsKey|$kickoffKey"
-                } else candidate.id
+                } else match.id
+            }
+            val incomingKeys = parsed.mapTo(mutableSetOf()) { fixtureKey(it) }
+            val retainedLive = matches.filter { old ->
+                (old.live || isLiveStatus(old.status)) &&
+                    !isFinishedStatus(old.status) &&
+                    fixtureKey(old) !in incomingKeys
+            }
+            val mergedByFixture = linkedMapOf<String, MatchItem>()
+            (parsed + retainedLive).forEach { candidate ->
+                val key = fixtureKey(candidate)
                 val previous = mergedByFixture[key]
                 if (previous == null) {
                     mergedByFixture[key] = candidate
