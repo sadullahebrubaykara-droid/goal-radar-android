@@ -1749,7 +1749,11 @@ private fun MatchDetailScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        OutlinedButton(onClick = onBack) { Text("← Maçlara dön") }
+        OutlinedButton(
+            onClick = onBack,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF34D399)),
+            border = BorderStroke(1.dp, Color(0xFF2C6B53))
+        ) { Text("← Maçlara dön", fontWeight = FontWeight.SemiBold) }
         Card(
             Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
@@ -1783,7 +1787,17 @@ private fun MatchDetailScreen(
         ScrollableTabRow(
             selectedTabIndex = selectedModule,
             edgePadding = 0.dp,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = Color(0xFF111B16),
+            contentColor = Color(0xFF34D399),
+            indicator = { positions ->
+                if (selectedModule in positions.indices) {
+                    androidx.compose.material3.TabRowDefaults.SecondaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(positions[selectedModule]),
+                        color = Color(0xFF34D399)
+                    )
+                }
+            }
         ) {
             moduleNames.forEachIndexed { index, label ->
                 Tab(
@@ -1807,7 +1821,15 @@ private fun MatchDetailScreen(
         if (analysis == null && !isFinishedStatus(match.status)) {
             Text("Analiz yükleniyor veya sunucuda henüz analiz bulunmuyor.")
         }
-        Button(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) { Text("Analizi yenile") }
+        Button(
+            onClick = onRefresh,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF087F5B),
+                contentColor = Color(0xFFF2F7F4)
+            ),
+            shape = RoundedCornerShape(14.dp)
+        ) { Text("Analizi yenile", fontWeight = FontWeight.Bold) }
         Text("Bu uygulamadaki analiz ve tahminler bilgilendirme amaçlıdır. Kesin sonuç garantisi vermez.",
             style = MaterialTheme.typography.bodySmall)
     }
