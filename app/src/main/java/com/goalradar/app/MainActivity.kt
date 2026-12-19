@@ -3122,46 +3122,125 @@ private fun ProfileScreen(
     onLegal: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val green = Color(0xFF34D399)
+    val text = Color(0xFFF2F7F4)
+    val muted = Color(0xFFA3B5AA)
+    val panel = Color(0xFF111B16)
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        Modifier.fillMaxSize().background(Color(0xFF080D0B))
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Profil", style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("GOL PUSULA", color = muted, style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold)
+            Text("Profil", style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold, color = text)
+        }
         Card(
             Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, Color(0xFF294638)),
+            colors = CardDefaults.cardColors(containerColor = panel),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(name.ifBlank { "Misafir kullanıcı" }, fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium, color = Color(0xFFF2F7F4))
-                Text(email.ifBlank { "Hesap bilgisi eklenmedi" })
-                Text(if (premium) "✦ PREMIUM" else "● ÜCRETSİZ ÜYELİK",
-                    color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.labelLarge)
+            Row(
+                Modifier.fillMaxWidth().padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Surface(
+                    color = Color(0xFF183F30),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, Color(0xFF2B7658))
+                ) {
+                    Text(
+                        (name.ifBlank { "G" }.firstOrNull()?.uppercase() ?: "G"),
+                        Modifier.padding(horizontal = 18.dp, vertical = 13.dp),
+                        color = green, style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(name.ifBlank { "Misafir kullanıcı" }, color = text,
+                        fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Text(email.ifBlank { "Hesap bilgisi eklenmedi" }, color = muted,
+                        style = MaterialTheme.typography.bodySmall)
+                    Surface(
+                        color = if (premium) Color(0xFF183F30) else Color(0xFF202C26),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            if (premium) "✦ PREMIUM ÜYE" else "ÜCRETSİZ HESAP",
+                            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            color = if (premium) green else muted,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
         }
-        Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) {
-            Text("Giriş / Kayıt")
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, Color(0xFF2B7658)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF10271E)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            onClick = onPremium
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("✦ GOL PUSULA PREMIUM", color = green,
+                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold)
+                    Text("Daha derin maç deneyimi", color = text,
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Premium alanını keşfet", color = muted,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                Text("›", color = green, style = MaterialTheme.typography.headlineLarge)
+            }
         }
-        OutlinedButton(onClick = onPremium, modifier = Modifier.fillMaxWidth()) {
-            Text("Premium üyelik")
-        }
-        OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) {
-            Text("Tahmin geçmişim")
-        }
-        OutlinedButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) {
-            Text("Uygulama ayarları")
-        }
-        OutlinedButton(onClick = onLegal, modifier = Modifier.fillMaxWidth()) {
-            Text("Yasal Bilgilendirme")
+        Text("HESAP VE UYGULAMA", color = green,
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        val menu = listOf(
+            Triple("↗", "Giriş / Kayıt", onLogin),
+            Triple("◷", "Tahmin geçmişim", onHistory),
+            Triple("⚙", "Uygulama ayarları", onSettings),
+            Triple("§", "Yasal bilgilendirme", onLegal)
+        )
+        menu.forEach { item ->
+            Card(
+                onClick = item.third,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color(0xFF263D32)),
+                colors = CardDefaults.cardColors(containerColor = panel),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(item.first, color = green, style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.width(13.dp))
+                    Text(item.second, Modifier.weight(1f), color = text,
+                        fontWeight = FontWeight.SemiBold)
+                    Text("›", color = muted, style = MaterialTheme.typography.titleLarge)
+                }
+            }
         }
         if (email.isNotBlank()) {
-            OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
-                Text("Oturumu kapat")
-            }
+            OutlinedButton(
+                onClick = onSignOut,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, Color(0xFF754242)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF28B82))
+            ) { Text("Oturumu kapat", fontWeight = FontWeight.Bold) }
         }
     }
 }
