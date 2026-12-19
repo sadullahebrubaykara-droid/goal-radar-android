@@ -3448,10 +3448,17 @@ private fun SettingsScreen(
             Backend.get("/api/calibration") { response ->
                 val calibration = response?.optJSONObject("calibration")
                 val count = calibration?.optInt("evaluatedMatches", 0) ?: 0
+                val marketCount = calibration?.optInt("resolvedMarkets", 0) ?: 0
                 val accuracy = if (calibration?.isNull("measuredAccuracy") == false)
-                    calibration.optDouble("measuredAccuracy").toString() + "%"
+                    "%%%s".format(calibration.optDouble("measuredAccuracy"))
                 else "Henüz ölçülemiyor"
-                calibrationText = "Tekil maç sayısı: $count • Ölçülen doğruluk: $accuracy"
+                val matchAccuracy = if (calibration?.isNull("measuredMatchAccuracy") == false)
+                    "%%%s".format(calibration.optDouble("measuredMatchAccuracy"))
+                else "Henüz ölçülemiyor"
+                val sampleNote = if (marketCount < 100)
+                    " • Örneklem henüz küçük; sonuç kesin performans göstergesi değildir."
+                else ""
+                calibrationText = "Çözümlenen maç/pazar: $marketCount • Ölçülen doğruluk: $accuracy • Tüm pazarları doğru bilinen maç: $matchAccuracy ($count maç)$sampleNote"
             }
         }
     }
@@ -3497,7 +3504,7 @@ private fun SettingsScreen(
                 Text("Sunucudaki otomatik kalibrasyon, geçmiş sonuçları benzer olasılıklarla karşılaştırır. Bu anahtar yalnızca performans bilgisini gösterir veya gizler.")
                 if (showCalibrationDetails) {
                     Text(calibrationText, style = MaterialTheme.typography.bodySmall)
-                    Text("Hedef: %100 doğruluk. Bu bir hedef değeridir; gerçek maç sonuçlarıyla ölçülür, garanti değildir.",
+                    Text("Ölçüm geçmiş sonuçlara dayanır; küçük örneklemde dalgalanabilir ve gelecekteki başarıyı garanti etmez.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary)
                 }
