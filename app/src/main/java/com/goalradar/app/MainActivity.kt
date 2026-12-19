@@ -1240,7 +1240,9 @@ fun GoalPusulaApp(
 private data class RadarSignal(
     val match: MatchItem,
     val label: String,
-    val probability: Double
+    val probability: Double,
+    val verified: Boolean,
+    val calibrationSamples: Int
 )
 
 private fun collectRadarSignals(
@@ -1273,7 +1275,16 @@ private fun collectRadarSignals(
             if (!yes.isFinite() || !no.isFinite() ||
                 yes !in 0.0..100.0 || no !in 0.0..100.0) continue
             if (requireComplement && kotlin.math.abs(yes + no - 100.0) > 1.1) continue
-            if (yes >= 65.0) signals.add(RadarSignal(match, label, yes))
+            if (yes >= 65.0) {
+                val calibrated = market.optBoolean("calibrated", false)
+                val samples = market.optInt("calibrationSamples", 0)
+                // Team-side markets have not yet passed a separate confidence-band
+                // validation. They remain visible as watch signals, never as verified.
+                val verified = key == "total" && calibrated && samples >= 50 &&
+                    analysis.optString("dataFreshness", "current") == "current"
+                val signalLabel = if (verified) label else "$label • doğrulama bekliyor"
+                signals.add(RadarSignal(match, signalLabel, yes, verified, samples))
+            }
         }
     }
     return signals.sortedByDescending { it.probability }.take(5)
@@ -1330,7 +1341,9 @@ private fun MatchListScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("📡 RADAR GÜÇLÜ SİNYALLER", fontWeight = FontWeight.Bold,
+                        Text(
+                            if (radarSignals.any { it.verified }) "📡 DOĞRULANMIŞ RADAR SİNYALLERİ" else "📡 RADAR İZLEME SİNYALLERİ",
+                            fontWeight = FontWeight.Bold,
                             color = Color(0xFF35E6A0), style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.weight(1f))
                         Text("≥ %65", color = Color(0xFF35E6A0),
@@ -1339,7 +1352,7 @@ private fun MatchListScreen(
                     radarSignals.forEach { signal ->
                         Surface(
                             onClick = { onSelect(signal.match) },
-                            color = Color(0xFF1A4034),
+                            color = if (signal.verified) Color(0xFF1A4034) else Color(0xFF34301D),
                             shape = MaterialTheme.shapes.small
                         ) {
                             Row(
@@ -1350,15 +1363,15 @@ private fun MatchListScreen(
                                     Text("${signal.match.home} - ${signal.match.away}",
                                         color = Color.White, fontWeight = FontWeight.SemiBold,
                                         style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                                    Text(signal.label, color = Color(0xFFB7DCCB),
+                                    Text(signal.label, color = if (signal.verified) Color(0xFFB7DCCB) else Color(0xFFE7D39A),
                                         style = MaterialTheme.typography.labelSmall)
                                 }
                                 Text("%" + String.format(Locale("tr", "TR"), "%.1f", signal.probability),
-                                    color = Color(0xFF35E6A0), fontWeight = FontWeight.ExtraBold)
+                                    color = if (signal.verified) Color(0xFF35E6A0) else Color(0xFFE7D39A), fontWeight = FontWeight.ExtraBold)
                             }
                         }
                     }
-                    Text("İstatistiksel göstergedir; kesin sonuç veya garanti değildir.",
+                    Text("Doğrulama bekleyen sinyaller tahmin göstergesidir; doğrulanmış başarı veya garanti değildir.",
                         color = Color(0xFFB7DCCB), style = MaterialTheme.typography.labelSmall)
                 }
             }
