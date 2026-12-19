@@ -2590,34 +2590,52 @@ private fun StatisticsScreen(
         } else if (group.has("probability")) predictions.put(group)
     }
     val total = predictions.length()
-    // Başarı oranında yalnızca sonucu belli ve geçerli olasılığı bulunan
-    // tahminleri değerlendir. Eksik/bozuk olasılık yanlış tahmin sayılmaz.
-    val resolved = (0 until predictions.length()).count { index ->
-        val item = predictions.optJSONObject(index) ?: return@count false
-        if (!item.has("outcome") || item.isNull("outcome")) return@count false
+    // Aynı maç/pazar için beş dakikada bir saklanan tekrar tahminleri
+    // bağımsız maç sonucu değildir. Her maç ve pazar için yalnızca en son
+    // tahmini say; dakika eşitse oluşturulma zamanı ile son kaydı seç.
+    val latestByMarket = linkedMapOf<String, JSONObject>()
+    fun forecastMinute(item: JSONObject): Double =
+        item.optDouble("minute", 0.0).coerceAtLeast(0.0) +
+            item.optDouble("addedMinute", 0.0).coerceAtLeast(0.0) / 10.0
+    fun forecastTimestamp(item: JSONObject): String =
+        item.optString("createdAt").ifBlank { item.optString("resolvedAt") }
+    for (index in 0 until predictions.length()) {
+        val item = predictions.optJSONObject(index) ?: continue
+        val matchId = item.optString("matchId")
+        val predictionType = item.optString("predictionType")
+        if (matchId.isBlank() || predictionType.isBlank() ||
+            predictionType == "halftime_state") continue
+        val key = "$matchId:$predictionType"
+        val previous = latestByMarket[key]
+        if (previous == null ||
+            forecastMinute(item) > forecastMinute(previous) ||
+            (forecastMinute(item) == forecastMinute(previous) &&
+                forecastTimestamp(item) >= forecastTimestamp(previous))) {
+            latestByMarket[key] = item
+        }
+    }
+    val latestPredictions = latestByMarket.values.toList()
+    // Sonuçlanmayan veya olasılığı bozuk kayıtlar paydaya girmez.
+    val resolvedPredictions = latestPredictions.filter { item ->
+        if (!item.has("outcome") || item.isNull("outcome")) return@filter false
         val raw = item.optDouble("probability", Double.NaN)
         val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
         !percent.isNaN() && percent in 0.0..100.0
     }
-    val correct = (0 until predictions.length()).count { index ->
-        val item = predictions.optJSONObject(index) ?: return@count false
-        if (!item.has("outcome") || item.isNull("outcome")) return@count false
+    val resolved = resolvedPredictions.size
+    val correct = resolvedPredictions.count { item ->
         val raw = item.optDouble("probability", Double.NaN)
         val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
-        if (percent.isNaN() || percent !in 0.0..100.0) return@count false
-        val predictedGoal = percent >= 50.0
-        predictedGoal == item.optBoolean("outcome")
+        (percent >= 50.0) == item.optBoolean("outcome")
     }
     val rate = StatisticsService.percentage(correct, resolved)
     val failed = (resolved - correct).coerceAtLeast(0)
-    val classifiedPredictions = (0 until predictions.length()).count { index ->
-        val item = predictions.optJSONObject(index) ?: return@count false
+    val classifiedPredictions = latestPredictions.count { item ->
         val raw = item.optDouble("probability", Double.NaN)
         val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
         !percent.isNaN() && percent in 0.0..100.0
     }
-    val goalYes = (0 until predictions.length()).count { index ->
-        val item = predictions.optJSONObject(index) ?: return@count false
+    val goalYes = latestPredictions.count { item ->
         val raw = item.optDouble("probability", Double.NaN)
         val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
         !percent.isNaN() && percent in 50.0..100.0
