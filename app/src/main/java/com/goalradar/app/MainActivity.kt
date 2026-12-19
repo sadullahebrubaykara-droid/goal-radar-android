@@ -151,18 +151,34 @@ object ProfileService {
 }
 
 object MembershipService {
+    private fun clearUnverified(context: Context) {
+        context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("premium", false)
+            .putString("plan", "free")
+            .remove("verified_at")
+            .apply()
+    }
+
     fun isPremium(context: Context): Boolean =
         context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
             .getBoolean("premium", false)
 
     suspend fun refreshFromServer(context: Context): Boolean =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val token = FirebaseAccountService.currentIdToken() ?: return@withContext false
+            val token = FirebaseAccountService.currentIdToken()
+            if (token.isNullOrBlank()) {
+                clearUnverified(context)
+                return@withContext false
+            }
             val response = runCatching {
                 ApiClient.service.getMembership("Bearer $token")
-            }.getOrNull() ?: return@withContext false
-            if (!response.isSuccessful) return@withContext false
-            val body = response.body() ?: return@withContext false
+            }.getOrNull()
+            if (response == null || !response.isSuccessful || response.body() == null) {
+                clearUnverified(context)
+                return@withContext false
+            }
+            val body = response.body()!!
             val premium = body.get("isPremium")?.asBoolean == true
             context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
                 .edit()
