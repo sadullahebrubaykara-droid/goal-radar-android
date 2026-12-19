@@ -1717,16 +1717,18 @@ private fun CompactSingleMarketLine(
     val probabilityLabel = String.format(Locale("tr", "TR"), "%.1f", probability)
     val green = fixedGreen ?: (probability >= 50.0)
     val tint = if (green) Color(0xFF16A34A) else Color(0xFFDC2626)
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
-            Text("%$probabilityLabel", style = MaterialTheme.typography.labelSmall,
-                color = tint, fontWeight = FontWeight.Bold)
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text("%$probabilityLabel", style = MaterialTheme.typography.labelMedium,
+                color = tint, fontWeight = FontWeight.ExtraBold)
         }
-        Box(Modifier.fillMaxWidth().height(5.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)) {
+        Box(Modifier.fillMaxWidth().height(7.dp)
+            .background(Color(0xFF26352F), RoundedCornerShape(50))) {
             Box(Modifier.fillMaxWidth((probability / 100.0).toFloat()).fillMaxHeight()
-                .background(tint, MaterialTheme.shapes.small))
+                .background(tint, RoundedCornerShape(50)))
         }
     }
 }
@@ -1859,22 +1861,23 @@ private fun PredictionMarketLine(
                 val yes = (rawYes / total * 100.0).toInt().coerceIn(0, 100)
                 val no = 100 - yes
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("$yesLabel %$yes", color = Color(0xFF16A34A), fontWeight = FontWeight.Bold,
+                    Text("$yesLabel %$yes", color = Color(0xFF34D399), fontWeight = FontWeight.ExtraBold,
                         style = MaterialTheme.typography.labelMedium)
-                    Text("$noLabel %$no", color = Color(0xFFDC2626), fontWeight = FontWeight.Bold,
+                    Text("$noLabel %$no", color = Color(0xFFF87171), fontWeight = FontWeight.ExtraBold,
                         style = MaterialTheme.typography.labelMedium)
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(9.dp)
+                        .background(Color(0xFF26352F), RoundedCornerShape(50)),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     if (yes > 0) {
                         Box(Modifier.weight(yes.toFloat()).fillMaxHeight()
-                            .background(Color(0xFF16A34A), MaterialTheme.shapes.small))
+                            .background(Color(0xFF34D399), RoundedCornerShape(50)))
                     }
                     if (no > 0) {
                         Box(Modifier.weight(no.toFloat()).fillMaxHeight()
-                            .background(Color(0xFFDC2626), MaterialTheme.shapes.small))
+                            .background(Color(0xFFF87171), RoundedCornerShape(50)))
                     }
                 }
             }
