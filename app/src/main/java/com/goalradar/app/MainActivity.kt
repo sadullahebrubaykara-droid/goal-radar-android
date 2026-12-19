@@ -1462,27 +1462,27 @@ private fun MatchListScreen(
         ScrollableTabRow(
             selectedTabIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
                 .indexOf(filter).coerceAtLeast(0),
-            containerColor = Color(0xFF0C1511),
-            contentColor = Color(0xFFA3B5AA),
+            containerColor = Color(0xFF0E1521),
+            contentColor = Color(0xFFB7C2D0),
             edgePadding = 4.dp,
             indicator = { positions ->
                 val selectedIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
                     .indexOf(filter).coerceAtLeast(0)
                 TabRowDefaults.SecondaryIndicator(
                     modifier = Modifier.tabIndicatorOffset(positions[selectedIndex]),
-                    color = Color(0xFF34D399),
+                    color = Color(0xFFD6B46A),
                     height = 3.dp
                 )
             },
-            divider = { HorizontalDivider(color = Color(0xFF20352B), thickness = 1.dp) },
+            divider = { HorizontalDivider(color = Color(0xFF293648), thickness = 1.dp) },
             modifier = Modifier.fillMaxWidth()
         ) {
             listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten").forEach { tab ->
                 Tab(
                     selected = filter == tab,
                     onClick = { onFilterChange(tab) },
-                    selectedContentColor = Color(0xFF34D399),
-                    unselectedContentColor = Color(0xFF91A49A),
+                    selectedContentColor = Color(0xFFD6B46A),
+                    unselectedContentColor = Color(0xFF9AA8B8),
                     text = {
                         Text(
                             tab,
@@ -1567,8 +1567,9 @@ private fun MatchListScreen(
             if (header != null) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = MaterialTheme.shapes.medium
+                    color = Color(0xFF182333),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Color(0xFF39465A))
                 ) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1583,7 +1584,7 @@ private fun MatchListScreen(
                             header.league.ifBlank { "Lig bilgisi yok" },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = Color(0xFFD6B46A)
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
@@ -1598,9 +1599,9 @@ private fun MatchListScreen(
                     onClick = { onSelect(match) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp),
                     shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, Color(0xFF294638)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    border = BorderStroke(1.dp, Color(0xFF9A7838)),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
                 ) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Row(
@@ -1656,7 +1657,7 @@ private fun MatchListScreen(
                                     "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF34D399)
+                                    color = Color(0xFFD6B46A)
                                 )
                                 Text(
                                     matchTimeLabel(match),
@@ -1807,12 +1808,14 @@ private fun MatchDetailScreen(
     ) {
         OutlinedButton(
             onClick = onBack,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF34D399)),
-            border = BorderStroke(1.dp, Color(0xFF2C6B53))
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD6B46A)),
+            border = BorderStroke(1.dp, Color(0xFF9A7838))
         ) { Text("← Maçlara dön", fontWeight = FontWeight.SemiBold) }
         Card(
             Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)),
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, Color(0xFF9A7838)),
             elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
         ) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1822,7 +1825,7 @@ private fun MatchDetailScreen(
                 Text("${match.home}  -  ${match.away}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                     style = MaterialTheme.typography.headlineLarge,
-                    color = Color(0xFF34D399),
+                    color = Color(0xFFD6B46A),
                     fontWeight = FontWeight.ExtraBold)
                 Text(
                     matchTimeLabel(match),
@@ -1844,13 +1847,13 @@ private fun MatchDetailScreen(
             selectedTabIndex = selectedModule,
             edgePadding = 0.dp,
             modifier = Modifier.fillMaxWidth(),
-            containerColor = Color(0xFF111B16),
-            contentColor = Color(0xFF34D399),
+            containerColor = Color(0xFF121A27),
+            contentColor = Color(0xFFD6B46A),
             indicator = { positions ->
                 if (selectedModule in positions.indices) {
                     androidx.compose.material3.TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(positions[selectedModule]),
-                        color = Color(0xFF34D399)
+                        color = Color(0xFFD6B46A)
                     )
                 }
             }
@@ -1881,7 +1884,7 @@ private fun MatchDetailScreen(
             onClick = onRefresh,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF087F5B),
+                containerColor = Color(0xFF9A7838),
                 contentColor = Color(0xFFF2F7F4)
             ),
             shape = RoundedCornerShape(14.dp)
@@ -2628,17 +2631,17 @@ private fun StatisticsScreen(
     val goalNo = (classifiedPredictions - goalYes).coerceAtLeast(0)
 
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        Modifier.fillMaxSize().background(Color(0xFF080D16))
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("Tahmin başarı oranı", style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            fontWeight = FontWeight.Bold, color = Color(0xFFD6B46A))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Card(Modifier.weight(1f)) {
+            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFF293648))) {
                 Column(Modifier.padding(12.dp)) {
                     Text("$correct", style = MaterialTheme.typography.headlineMedium, color = Color(0xFF16803C))
                     Text("Başarılı")
@@ -2668,7 +2671,7 @@ private fun StatisticsScreen(
                 }
             }
         }
-        Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)), shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, Color(0xFF39465A))) {
             Column(Modifier.padding(18.dp)) {
                 if (resolved > 0) {
                     Text("$rate%", style = MaterialTheme.typography.displayMedium)
@@ -3125,12 +3128,12 @@ private fun ProfileScreen(
     onLegal: () -> Unit,
     onSignOut: () -> Unit
 ) {
-    val green = Color(0xFF34D399)
+    val green = Color(0xFFD6B46A)
     val text = Color(0xFFF2F7F4)
-    val muted = Color(0xFFA3B5AA)
-    val panel = Color(0xFF111B16)
+    val muted = Color(0xFFB7C2D0)
+    val panel = Color(0xFF121A27)
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF080D0B))
+        Modifier.fillMaxSize().background(Color(0xFF080D16))
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -3143,7 +3146,7 @@ private fun ProfileScreen(
         Card(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(1.dp, Color(0xFF294638)),
+            border = BorderStroke(1.dp, Color(0xFF39465A)),
             colors = CardDefaults.cardColors(containerColor = panel),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
@@ -3153,9 +3156,9 @@ private fun ProfileScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Surface(
-                    color = Color(0xFF183F30),
+                    color = Color(0xFF17130A),
                     shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, Color(0xFF2B7658))
+                    border = BorderStroke(1.dp, Color(0xFF9A7838))
                 ) {
                     Text(
                         (name.ifBlank { "G" }.firstOrNull()?.uppercase() ?: "G"),
@@ -3189,7 +3192,7 @@ private fun ProfileScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             border = BorderStroke(1.dp, Color(0xFF2B7658)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF10271E)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF17130A)),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Row(
@@ -3220,7 +3223,7 @@ private fun ProfileScreen(
                 onClick = item.third,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, Color(0xFF263D32)),
+                border = BorderStroke(1.dp, Color(0xFF293648)),
                 colors = CardDefaults.cardColors(containerColor = panel),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
