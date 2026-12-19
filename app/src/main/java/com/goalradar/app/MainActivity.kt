@@ -1024,9 +1024,10 @@ fun GoalPusulaApp(
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color(0xFF080D0B),
+                        containerColor = Color(0xFF060B09),
                         titleContentColor = Color(0xFFF2F7F4),
-                        actionIconContentColor = Color(0xFF10B981)
+                        actionIconContentColor = Color(0xFF34D399),
+                        scrolledContainerColor = Color(0xFF060B09)
                     ),
                     title = {
                         Column {
@@ -1046,8 +1047,8 @@ fun GoalPusulaApp(
             },
             bottomBar = {
                 NavigationBar(
-                    containerColor = Color(0xFF111B16),
-                    contentColor = Color(0xFF91A49A),
+                    containerColor = Color(0xFF0A130F),
+                    contentColor = Color(0xFFA3B5AA),
                     windowInsets = NavigationBarDefaults.windowInsets,
                     tonalElevation = 0.dp
                 ) {
@@ -1458,14 +1459,35 @@ private fun MatchListScreen(
         ScrollableTabRow(
             selectedTabIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
                 .indexOf(filter).coerceAtLeast(0),
-            edgePadding = 0.dp,
+            containerColor = Color(0xFF0C1511),
+            contentColor = Color(0xFFA3B5AA),
+            edgePadding = 4.dp,
+            indicator = { positions ->
+                val selectedIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
+                    .indexOf(filter).coerceAtLeast(0)
+                TabRowDefaults.SecondaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(positions[selectedIndex]),
+                    color = Color(0xFF34D399),
+                    height = 3.dp
+                )
+            },
+            divider = { HorizontalDivider(color = Color(0xFF20352B), thickness = 1.dp) },
             modifier = Modifier.fillMaxWidth()
         ) {
             listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten").forEach { tab ->
                 Tab(
                     selected = filter == tab,
                     onClick = { onFilterChange(tab) },
-                    text = { Text(tab, maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                    selectedContentColor = Color(0xFF34D399),
+                    unselectedContentColor = Color(0xFF91A49A),
+                    text = {
+                        Text(
+                            tab,
+                            maxLines = 1,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (filter == tab) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
                 )
             }
         }
@@ -1572,8 +1594,10 @@ private fun MatchListScreen(
                 Card(
                     onClick = { onSelect(match) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, Color(0xFF294638)),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Row(
