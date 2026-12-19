@@ -2097,7 +2097,7 @@ private fun StatisticsDataCard(
     fun teamPanel(title: String, keySuffix: String, tint: Color) {
         Card(
             Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.09f))
+            shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))
         ) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(title, color = tint, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
@@ -2152,14 +2152,14 @@ private fun SpecialMarketModelsCard(models: JSONObject?) {
         Triple("SARI KART MODELİ", "yellowCards", "Beklenen toplam sarı kart"),
         Triple("KIRMIZI KART MODELİ", "redCards", "Beklenen toplam kırmızı kart")
     )
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, Color(0xFF39465A)), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
         Column(
             Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text("AYRI KORNER VE KART MODELLERİ",
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary)
+                color = Color(0xFFD6B46A))
             Text("Bu modeller gol tahmininden bağımsızdır. Yeterli geçmiş veri yoksa yüzde üretilmez.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2408,7 +2408,7 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
     }
     @Composable
     fun sidePanel(team: String, side: String, tint: Color) {
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.08f))) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(team, color = tint, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                 var count = 0
@@ -2451,7 +2451,7 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("MAÇ OLAYLARI", fontWeight = FontWeight.Bold)
+        Text("MAÇ OLAYLARI", fontWeight = FontWeight.Bold, color = Color(0xFFD6B46A))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             Box(Modifier.weight(1f)) { sidePanel(match.home, "home", Color(0xFF16A34A)) }
             Box(Modifier.weight(1f)) { sidePanel(match.away, "away", Color(0xFF2563EB)) }
@@ -2480,7 +2480,7 @@ private fun MatchStandingsModule(match: MatchItem, details: JSONObject?) {
     }
     @Composable
     fun team(name: String, row: JSONObject?, tint: Color) {
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.08f))) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(name, color = tint, fontWeight = FontWeight.Bold)
                 if (row == null) Text("Puan durumu verisi bulunamadı.", style = MaterialTheme.typography.bodySmall)
@@ -2493,7 +2493,7 @@ private fun MatchStandingsModule(match: MatchItem, details: JSONObject?) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("LİG PUAN DURUMU", fontWeight = FontWeight.Bold)
+        Text("LİG PUAN DURUMU", fontWeight = FontWeight.Bold, color = Color(0xFFD6B46A))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) { team(match.home, find(match.home, ids?.stringAny("home").orEmpty()), Color(0xFF16A34A)) }
             Box(Modifier.weight(1f)) { team(match.away, find(match.away, ids?.stringAny("away").orEmpty()), Color(0xFF2563EB)) }
@@ -2512,7 +2512,7 @@ private fun MatchSquadsModule(match: MatchItem, details: JSONObject?) {
     @Composable
     fun team(name: String, data: JSONObject?, tint: Color) {
         val players = squad(data)
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.07f))) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(name, color = tint, fontWeight = FontWeight.Bold)
                 Text("İlk 11 / açıklanan futbolcular", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
@@ -2539,7 +2539,7 @@ private fun MatchSquadsModule(match: MatchItem, details: JSONObject?) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("TAKIM KADROLARI", fontWeight = FontWeight.Bold)
+        Text("TAKIM KADROLARI", fontWeight = FontWeight.Bold, color = Color(0xFFD6B46A))
         team(match.home, home, Color(0xFF16A34A))
         team(match.away, away, Color(0xFF2563EB))
     }
@@ -2563,7 +2563,7 @@ private fun MatchRecentMatchesModule(match: MatchItem, details: JSONObject?) {
             is JSONObject -> raw.stringAny("form", "guide", "results")
             else -> raw?.toString().orEmpty()
         }
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.08f))) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, color.copy(alpha = 0.35f)), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(12.dp)) {
                 Text(name, color = color, fontWeight = FontWeight.Bold)
                 Text(if (text.isNotBlank()) "Son maç formu: $text" else "Son 5 maçın skor ve rakip bilgileri sağlayıcıdan gelmedi.",
@@ -2572,7 +2572,7 @@ private fun MatchRecentMatchesModule(match: MatchItem, details: JSONObject?) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("SON 5 KARŞILAŞMA", fontWeight = FontWeight.Bold)
+        Text("SON 5 KARŞILAŞMA", fontWeight = FontWeight.Bold, color = Color(0xFFD6B46A))
         team(match.home, Color(0xFF16A34A), listOf("formGuide", "form", "recentForm", "recent_form"))
         team(match.away, Color(0xFF2563EB), listOf("formGuide", "form", "recentForm", "recent_form"))
     }
