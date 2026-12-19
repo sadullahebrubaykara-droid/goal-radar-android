@@ -314,6 +314,43 @@ private fun isScheduledStatus(value: String): Boolean =
         "tbd", "to_be_determined", "upcoming"
     )
 
+private fun activePredictionHalf(match: MatchItem, analysis: JSONObject?): Int {
+    val status = normalizedStatus(match.status)
+    if (isHalfTimeStatus(status)) return 0
+    if (status in setOf("2h", "second_half", "secondhalf", "extra_time_second_half")) return 2
+    if (status in setOf("1h", "first_half", "firsthalf", "extra_time_first_half")) return 1
+
+    val backendHalf = analysis?.optInt("currentHalf", 0) ?: 0
+    if (backendHalf == 1 || backendHalf == 2) return backendHalf
+
+    val minute = Regex("\\d+").find(match.minute)?.value?.toIntOrNull() ?: 0
+    return when {
+        minute >= 46 -> 2
+        match.live || isLiveStatus(match.status) -> 1
+        else -> 0
+    }
+}
+
+private fun hasAvailableGoalMarkets(analysis: JSONObject?, half: Int): Boolean {
+    if (analysis == null || half !in 1..2) return false
+    val nested = analysis.optJSONObject("analysis") ?: analysis
+    val period = if (half == 1) {
+        nested.optJSONObject("firstHalf") ?: nested.optJSONObject("first_half")
+    } else {
+        nested.optJSONObject("secondHalf") ?: nested.optJSONObject("second_half")
+    } ?: return false
+
+    // A match only enters a prediction tab when the core total-goal
+    // OLUR/OLMAZ market is genuinely available with valid complementary values.
+    val total = period.optJSONObject("total") ?: return false
+    if (!total.optBoolean("available", false)) return false
+    val olur = total.optDouble("olur", Double.NaN)
+    val olmaz = total.optDouble("olmaz", Double.NaN)
+    return olur.isFinite() && olmaz.isFinite() &&
+        olur in 0.0..100.0 && olmaz in 0.0..100.0 &&
+        kotlin.math.abs((olur + olmaz) - 100.0) <= 1.1
+}
+
 private fun matchStatusPriority(match: MatchItem): Int = when {
     isFinishedStatus(match.status) -> 3
     match.live || isLiveStatus(match.status) -> 2
@@ -1115,24 +1152,32 @@ private fun MatchListScreen(
     onSelect: (MatchItem) -> Unit
 ) {
     val visible = matches.filter { match ->
+        val live = match.live || isLiveStatus(match.status)
+        val matchAnalysis = liveAnalyses[match.id]
+        val half = activePredictionHalf(match, matchAnalysis)
+        val hasCurrentHalfMarkets = hasAvailableGoalMarkets(matchAnalysis, half)
+
         when (filter) {
-            "Canlı" -> match.live || isLiveStatus(match.status)
-            "Sonuçlanan" -> isFinishedToday(match)
+            "Canlı" -> live && !hasCurrentHalfMarkets
+            "İlk Yarı" -> live && half == 1 && hasCurrentHalfMarkets
+            "İkinci Yarı" -> live && half == 2 && hasCurrentHalfMarkets
+            "Biten" -> isFinishedToday(match)
             else -> isUpcomingMatch(match)
         }
     }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ScrollableTabRow(
+            selectedTabIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
+                .indexOf(filter).coerceAtLeast(0),
+            edgePadding = 0.dp,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            listOf("Bülten", "Canlı", "Sonuçlanan").forEach {
-                FilterChip(
-                    selected = filter == it,
-                    onClick = { onFilterChange(it) },
-                    modifier = Modifier.weight(1f),
-                    label = { Text(it, maxLines = 1) }
+            listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten").forEach { tab ->
+                Tab(
+                    selected = filter == tab,
+                    onClick = { onFilterChange(tab) },
+                    text = { Text(tab, maxLines = 1, style = MaterialTheme.typography.labelSmall) }
                 )
             }
         }
