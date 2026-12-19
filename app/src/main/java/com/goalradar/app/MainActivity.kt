@@ -3216,28 +3216,140 @@ private fun LegalNoticeScreen(
 
 @Composable
 private fun PremiumScreen(onBack: () -> Unit) {
+    val premiumGreen = Color(0xFF34D399)
+    val premiumText = Color(0xFFF2F7F4)
+    val premiumMuted = Color(0xFFA3B5AA)
+    val panel = Color(0xFF111B16)
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        Modifier.fillMaxSize()
+            .background(Color(0xFF080D0B))
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("✦ PREMIUM", style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold)
-        Card(
+        Row(
             Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Gol Pusula Premium", style = MaterialTheme.typography.titleLarge,
-                    color = Color(0xFFF2F7F4), fontWeight = FontWeight.Bold)
-                Text("Daha kapsamlı analiz deneyimi için hazırlanıyor.",
-                    color = Color(0xFF91A49A))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "GOL PUSULA",
+                    color = premiumMuted,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "PREMIUM",
+                    color = premiumGreen,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+            Surface(
+                color = Color(0xFF153A2C),
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, Color(0xFF2B7658))
+            ) {
+                Text("✦ ELITE DENEYİM", Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    color = premiumGreen, style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold)
             }
         }
-        Text("Şu anda bu ekrandan ödeme alınmaz ve üyelik satılmaz.")
-        Text("Ödeme sistemi, sunucu doğrulaması ve Google Play Billing entegrasyonu gerekir.")
-        Button(onClick = onBack) { Text("Geri dön") }
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(26.dp),
+            border = BorderStroke(1.dp, Color(0xFF2B7658)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF10271E)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("✦", color = premiumGreen, style = MaterialTheme.typography.headlineLarge)
+                Text(
+                    "Oyunun verisini daha derin keşfet.",
+                    color = premiumText,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    "Gol Pusula'nın gelişmiş analiz deneyimi için tasarlanan premium alan.",
+                    color = premiumMuted,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Surface(
+                    color = Color(0xFF183F30),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        "ÜYELİK SATIŞI HENÜZ AÇIK DEĞİL",
+                        Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        color = premiumGreen,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+        Text(
+            "PREMIUM DENEYİM",
+            color = premiumGreen,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold
+        )
+        val features = listOf(
+            Triple("01", "Gelişmiş maç görünümü", "Maç verilerini ve karşılaşma detaylarını tek yerde takip et."),
+            Triple("02", "Radar ve takip deneyimi", "Takip ettiğin karşılaşmalara daha hızlı ulaş."),
+            Triple("03", "Performans şeffaflığı", "Tahmin geçmişi ve ölçülen kalibrasyon verilerini incele.")
+        )
+        features.forEach { feature ->
+            Card(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, Color(0xFF263D32)),
+                colors = CardDefaults.cardColors(containerColor = panel),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Surface(
+                        color = Color(0xFF183F30),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(feature.first, Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            color = premiumGreen, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(feature.second, color = premiumText, fontWeight = FontWeight.Bold)
+                        Text(feature.third, color = premiumMuted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        Text(
+            "Şeffaf bilgilendirme",
+            color = premiumText,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMedium
+        )
+        Text(
+            "Bu ekran şu anda premium tasarım önizlemesidir. Henüz ücret alınmaz veya ücretli özellik açılmaz. Gerçek üyelik için Google Play Billing, sunucu tarafı satın alma doğrulaması ve hesap yetkilendirmesi tamamlanmalıdır.",
+            color = premiumMuted,
+            style = MaterialTheme.typography.bodySmall
+        )
+        OutlinedButton(
+            onClick = onBack,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Color(0xFF2B7658)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = premiumGreen)
+        ) {
+            Text("Profile dön", fontWeight = FontWeight.Bold)
+        }
     }
 }
 
