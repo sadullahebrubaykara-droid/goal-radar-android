@@ -78,7 +78,7 @@ class FirebaseMessagingService : FirebaseMessagingService() {
 
 object FcmTokenRegistrar {
     private const val SERVER_URL =
-        "https://goal-radar-backend-ont2.onrender.com"
+        "https://goal-radar-backend.onrender.com"
 
     fun fetchAndRegister(context: android.content.Context) {
         val enabled = context.getSharedPreferences(
