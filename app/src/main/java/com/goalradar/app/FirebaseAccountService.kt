@@ -3,6 +3,8 @@ package com.goalradar.app
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.UserProfileChangeRequest
+import com.google.android.gms.tasks.Tasks
+import java.util.concurrent.TimeUnit
 
 /**
  * Firebase Email/Password authentication.
@@ -15,6 +17,11 @@ object FirebaseAccountService {
     fun currentEmail(): String? = auth.currentUser?.email
     fun currentName(): String = auth.currentUser?.displayName.orEmpty()
     fun currentUid(): String? = auth.currentUser?.uid
+
+    fun currentIdToken(): String? {
+        val user = auth.currentUser ?: return null
+        return runCatching { Tasks.await(user.getIdToken(false), 10, TimeUnit.SECONDS).token }.getOrNull()
+    }
     fun isSignedIn(): Boolean = auth.currentUser != null
 
     private fun readableAuthError(error: Exception?, action: String): String {
