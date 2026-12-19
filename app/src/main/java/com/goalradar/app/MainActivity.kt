@@ -49,7 +49,9 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private const val SERVER_URL = "https://goal-radar-backend.onrender.com"
 
@@ -608,26 +610,8 @@ fun GoalPusulaApp(
             page = pageStack.last()
         }
     }
-    var matches by remember {
-        mutableStateOf(
-            runCatching {
-                val cache = context.getSharedPreferences("goal_matches_cache", Context.MODE_PRIVATE)
-                val savedAt = cache.getLong("saved_at", 0L)
-                val payload = cache.getString("payload", null)
-                if (payload.isNullOrBlank() ||
-                    System.currentTimeMillis() - savedAt > 12L * 60L * 60L * 1000L
-                ) {
-                    emptyList()
-                } else {
-                    // Show cached fixtures immediately while Render wakes up.
-                    // Do not present an old live score/minute as if it were current.
-                    parseMatches(JSONObject(payload)).filterNot {
-                        it.live || isLiveStatus(it.status)
-                    }
-                }
-            }.getOrDefault(emptyList())
-        )
-    }
+    // Keep the first composition lightweight; cached JSON is parsed off the UI thread.
+    var matches by remember { mutableStateOf<List<MatchItem>>(emptyList()) }
     var followedMatchIds by remember {
         mutableStateOf(context.getSharedPreferences("goal_followed_matches", Context.MODE_PRIVATE)
             .getStringSet("ids", emptySet())?.toSet() ?: emptySet())
@@ -950,6 +934,25 @@ fun GoalPusulaApp(
     }
 
     LaunchedEffect(Unit) {
+        val cachedMatches = withContext(Dispatchers.IO) {
+            runCatching {
+                val cache = context.getSharedPreferences("goal_matches_cache", Context.MODE_PRIVATE)
+                val savedAt = cache.getLong("saved_at", 0L)
+                val payload = cache.getString("payload", null)
+                if (payload.isNullOrBlank() ||
+                    System.currentTimeMillis() - savedAt > 12L * 60L * 60L * 1000L
+                ) {
+                    emptyList()
+                } else {
+                    // Keep cached fixtures available while the backend wakes up.
+                    // Never show stale live scores or minutes as current.
+                    parseMatches(JSONObject(payload)).filterNot {
+                        it.live || isLiveStatus(it.status)
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+        if (matches.isEmpty() && cachedMatches.isNotEmpty()) matches = cachedMatches
         PermissionManager.createChannel(context)
         loadMatches()
         loadHistory()
