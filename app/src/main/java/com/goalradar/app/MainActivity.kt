@@ -1558,6 +1558,10 @@ private fun MatchListScreen(
             group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
         }
 
+    // Providers can briefly return duplicate fixture rows or reuse an ID
+    // across a rescheduled fixture. LazyColumn requires every visible key to
+    // be unique; include the league/kickoff and a deterministic occurrence suffix.
+    val matchKeyOccurrences = mutableMapOf<String, Int>()
     val listRows = buildList {
         groupedMatches.forEach { group ->
             val header = group.first()
@@ -1568,9 +1572,12 @@ private fun MatchListScreen(
             val groupKey = "$countryKey|$leagueKey"
             add(MatchListRow(key = "header:$groupKey", header = header, count = group.size))
             group.forEach { match ->
+                val baseKey = "match:$groupKey:${match.id}:${match.home}:${match.away}:${kickoffTimeMillis(match.kickoff) ?: "unknown"}"
+                val occurrence = matchKeyOccurrences[baseKey] ?: 0
+                matchKeyOccurrences[baseKey] = occurrence + 1
                 add(
                     MatchListRow(
-                        key = "match:${match.id}:${match.home}:${match.away}",
+                        key = "$baseKey:$occurrence",
                         match = match
                     )
                 )
