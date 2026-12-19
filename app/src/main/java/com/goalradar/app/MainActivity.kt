@@ -49,7 +49,10 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val SERVER_URL = "https://goal-radar-backend.onrender.com"
 
@@ -69,18 +72,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Color(0xFF34D399),
-                    onPrimary = Color(0xFF06251B),
-                    secondary = Color(0xFF6EE7B7),
-                    onSecondary = Color(0xFF06251B),
-                    background = Color(0xFF080D0B),
-                    onBackground = Color(0xFFF2F7F4),
-                    surface = Color(0xFF111B16),
-                    onSurface = Color(0xFFF2F7F4),
-                    surfaceVariant = Color(0xFF1A2922),
-                    onSurfaceVariant = Color(0xFFB5C5BC),
-                    outline = Color(0xFF40564A),
-                    error = Color(0xFFEF5350)
+                    primary = Color(0xFFD6B46A),
+                    onPrimary = Color(0xFF17130A),
+                    secondary = Color(0xFFE8D29A),
+                    onSecondary = Color(0xFF17130A),
+                    background = Color(0xFF080D16),
+                    onBackground = Color(0xFFF2F5F8),
+                    surface = Color(0xFF121A27),
+                    onSurface = Color(0xFFF2F5F8),
+                    surfaceVariant = Color(0xFF202B3A),
+                    onSurfaceVariant = Color(0xFFB7C2D0),
+                    outline = Color(0xFF39465A),
+                    error = Color(0xFFFF6B6B)
                 )
             ) {
                 GoalPusulaApp(
@@ -608,26 +611,8 @@ fun GoalPusulaApp(
             page = pageStack.last()
         }
     }
-    var matches by remember {
-        mutableStateOf(
-            runCatching {
-                val cache = context.getSharedPreferences("goal_matches_cache", Context.MODE_PRIVATE)
-                val savedAt = cache.getLong("saved_at", 0L)
-                val payload = cache.getString("payload", null)
-                if (payload.isNullOrBlank() ||
-                    System.currentTimeMillis() - savedAt > 12L * 60L * 60L * 1000L
-                ) {
-                    emptyList()
-                } else {
-                    // Show cached fixtures immediately while Render wakes up.
-                    // Do not present an old live score/minute as if it were current.
-                    parseMatches(JSONObject(payload)).filterNot {
-                        it.live || isLiveStatus(it.status)
-                    }
-                }
-            }.getOrDefault(emptyList())
-        )
-    }
+    // Keep the first composition lightweight; cached JSON is parsed off the UI thread.
+    var matches by remember { mutableStateOf<List<MatchItem>>(emptyList()) }
     var followedMatchIds by remember {
         mutableStateOf(context.getSharedPreferences("goal_followed_matches", Context.MODE_PRIVATE)
             .getStringSet("ids", emptySet())?.toSet() ?: emptySet())
@@ -681,6 +666,7 @@ fun GoalPusulaApp(
     }
 
     var matchesRequestInFlight by remember { mutableStateOf(false) }
+    val matchProcessingScope = rememberCoroutineScope()
 
     fun toggleFollow(match: MatchItem) {
         val updated = followedMatchIds.toMutableSet()
@@ -689,7 +675,7 @@ fun GoalPusulaApp(
         followedMatchIds = updated
         context.getSharedPreferences("goal_followed_matches", Context.MODE_PRIVATE)
             .edit().putStringSet("ids", updated.toSet()).apply()
-        followNotice = if (nowFollowing) "📡 ${match.home} - ${match.away} takibe alındı." else "Takip kaldırıldı: ${match.home} - ${match.away}"
+        followNotice = if (nowFollowing) "🧭 ${match.home} - ${match.away} takibe alındı." else "Takip kaldırıldı: ${match.home} - ${match.away}"
         if (nowFollowing) {
             NotificationService(context).showPrediction(
                 title = "Maç takibe alındı",
@@ -707,151 +693,153 @@ fun GoalPusulaApp(
         loading = matches.isEmpty()
         error = ""
 
-        // The daily endpoint already contains live, scheduled and completed fixtures.
-        // One request avoids two competing lists and reduces UI/network churn.
+        // Snapshot Compose state on the main thread, then parse, deduplicate and sort
+        // the provider payload on a worker. Large live slates must never block frames.
+        val previousMatches = matches
+        val followedIdsSnapshot = followedMatchIds
+        val notificationsEnabledSnapshot = notificationEnabled
+
+        // The daily endpoint contains live, scheduled and completed fixtures.
         Backend.get("/api/matches/today?tz=Europe%2FIstanbul") { response ->
-            val parsed = parseMatches(response)
+            matchProcessingScope.launch(Dispatchers.Default) {
+                val parsed = parseMatches(response)
 
-            // Providers may change fixture IDs, shift kickoff timestamps by timezone,
-            // or briefly label an already-live match as scheduled. Match identity is
-            // therefore based primarily on the two teams, with kickoff used only as
-            // a broad guard against confusing separate fixtures.
-            fun teamKey(value: String): String = value.trim()
-                .lowercase(Locale.ROOT)
-                .replace(Regex("[^\\p{L}\\p{N}]"), "")
+                fun teamKey(value: String): String = value.trim()
+                    .lowercase(Locale.ROOT)
+                    .replace(Regex("[^\\p{L}\\p{N}]"), "")
 
-            fun sameFixture(a: MatchItem, b: MatchItem): Boolean {
-                val aTeams = listOf(teamKey(a.home), teamKey(a.away)).sorted()
-                val bTeams = listOf(teamKey(b.home), teamKey(b.away)).sorted()
-                if (aTeams.any { it.isBlank() } || aTeams != bTeams) return false
-                val aKickoff = kickoffTimeMillis(a.kickoff)
-                val bKickoff = kickoffTimeMillis(b.kickoff)
-                // A missing kickoff is common in partial live snapshots. Team pair
-                // still identifies the already-known live fixture in that case.
-                return aKickoff == null || bKickoff == null ||
-                    kotlin.math.abs(aKickoff - bKickoff) <= 18 * 60 * 60 * 1000L
-            }
-
-            fun mergeFixture(previous: MatchItem, incoming: MatchItem): MatchItem {
-                val previousLive = previous.live || isLiveStatus(previous.status)
-                val incomingLive = incoming.live || isLiveStatus(incoming.status)
-                val incomingFinished = isFinishedStatus(incoming.status)
-                // A scheduled/unknown snapshot must never downgrade a fixture that
-                // this device has already observed live. A fresh live snapshot still
-                // wins so its score and minute continue advancing.
-                val keepLiveState = previousLive && !incomingFinished && !incomingLive
-                val preferred = if (keepLiveState ||
-                    matchStatusPriority(previous) > matchStatusPriority(incoming)
-                ) previous else incoming
-                val other = if (preferred === previous) incoming else previous
-                return preferred.copy(
-                    id = previous.id, // stable LazyColumn key and follow-subscription ID
-                    homeScore = incoming.homeScore.ifBlank { previous.homeScore.ifBlank { preferred.homeScore } },
-                    awayScore = incoming.awayScore.ifBlank { previous.awayScore.ifBlank { preferred.awayScore } },
-                    status = if (keepLiveState) previous.status else preferred.status.ifBlank { other.status },
-                    minute = if (incomingLive && incoming.minute.isNotBlank()) incoming.minute
-                        else if (keepLiveState) previous.minute else preferred.minute.ifBlank { other.minute },
-                    addedMinute = incoming.addedMinute.ifBlank { previous.addedMinute.ifBlank { preferred.addedMinute } },
-                    live = if (keepLiveState) true else preferred.live || isLiveStatus(preferred.status),
-                    kickoff = preferred.kickoff.ifBlank { other.kickoff },
-                    finishedAt = preferred.finishedAt.ifBlank { other.finishedAt },
-                    homeLogo = preferred.homeLogo.ifBlank { other.homeLogo },
-                    awayLogo = preferred.awayLogo.ifBlank { other.awayLogo },
-                    country = preferred.country.ifBlank { other.country },
-                    countryCode = preferred.countryCode.ifBlank { other.countryCode },
-                    league = preferred.league.ifBlank { other.league }
-                )
-            }
-
-            val mergedByFixture = mutableListOf<MatchItem>()
-            for (candidate in parsed) {
-                val existingIndex = mergedByFixture.indexOfFirst { existing ->
-                    existing.id == candidate.id || sameFixture(existing, candidate)
+                fun sameFixture(a: MatchItem, b: MatchItem): Boolean {
+                    val aTeams = listOf(teamKey(a.home), teamKey(a.away)).sorted()
+                    val bTeams = listOf(teamKey(b.home), teamKey(b.away)).sorted()
+                    if (aTeams.any { it.isBlank() } || aTeams != bTeams) return false
+                    val aKickoff = kickoffTimeMillis(a.kickoff)
+                    val bKickoff = kickoffTimeMillis(b.kickoff)
+                    return aKickoff == null || bKickoff == null ||
+                        kotlin.math.abs(aKickoff - bKickoff) <= 18 * 60 * 60 * 1000L
                 }
-                if (existingIndex >= 0) {
-                    mergedByFixture[existingIndex] =
-                        mergeFixture(mergedByFixture[existingIndex], candidate)
-                } else {
-                    mergedByFixture.add(candidate)
-                }
-            }
 
-            // Keep every previously visible live match if a refresh omits it.
-            // Also collapse it into a newly returned record if its provider ID or
-            // kickoff timestamp changed between refreshes.
-            for (old in matches.filter {
-                (it.live || isLiveStatus(it.status)) && !isFinishedStatus(it.status)
-            }) {
-                val existingIndex = mergedByFixture.indexOfFirst { existing ->
-                    existing.id == old.id || sameFixture(existing, old)
+                fun mergeFixture(previous: MatchItem, incoming: MatchItem): MatchItem {
+                    val previousLive = previous.live || isLiveStatus(previous.status)
+                    val incomingLive = incoming.live || isLiveStatus(incoming.status)
+                    val incomingFinished = isFinishedStatus(incoming.status)
+                    val keepLiveState = previousLive && !incomingFinished && !incomingLive
+                    val preferred = if (keepLiveState ||
+                        matchStatusPriority(previous) > matchStatusPriority(incoming)
+                    ) previous else incoming
+                    val other = if (preferred === previous) incoming else previous
+                    return preferred.copy(
+                        id = previous.id,
+                        homeScore = incoming.homeScore.ifBlank { previous.homeScore.ifBlank { preferred.homeScore } },
+                        awayScore = incoming.awayScore.ifBlank { previous.awayScore.ifBlank { preferred.awayScore } },
+                        status = if (keepLiveState) previous.status else preferred.status.ifBlank { other.status },
+                        minute = if (incomingLive && incoming.minute.isNotBlank()) incoming.minute
+                            else if (keepLiveState) previous.minute else preferred.minute.ifBlank { other.minute },
+                        addedMinute = incoming.addedMinute.ifBlank { previous.addedMinute.ifBlank { preferred.addedMinute } },
+                        live = if (keepLiveState) true else preferred.live || isLiveStatus(preferred.status),
+                        kickoff = preferred.kickoff.ifBlank { other.kickoff },
+                        finishedAt = preferred.finishedAt.ifBlank { other.finishedAt },
+                        homeLogo = preferred.homeLogo.ifBlank { other.homeLogo },
+                        awayLogo = preferred.awayLogo.ifBlank { other.awayLogo },
+                        country = preferred.country.ifBlank { other.country },
+                        countryCode = preferred.countryCode.ifBlank { other.countryCode },
+                        league = preferred.league.ifBlank { other.league }
+                    )
                 }
-                if (existingIndex >= 0) {
-                    mergedByFixture[existingIndex] =
-                        mergeFixture(old, mergedByFixture[existingIndex])
-                } else {
-                    mergedByFixture.add(old)
-                }
-            }
 
-            val merged = mergedByFixture.sortedWith(
-                compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
-                    .thenByDescending { it.live || isLiveStatus(it.status) }
-                    .thenBy { it.league }
-                    .thenBy { it.home }
-            )
-
-            // Compare only previously loaded fixtures to avoid false alerts on first load.
-            if (notificationEnabled) {
-                val previousById = matches.associateBy { it.id }
-                merged.filter { it.id in followedMatchIds }.forEach { updatedMatch ->
-                    val previous = previousById[updatedMatch.id] ?: return@forEach
-                    val oldScore = "${previous.homeScore}:${previous.awayScore}"
-                    val newScore = "${updatedMatch.homeScore}:${updatedMatch.awayScore}"
-                    if (oldScore != newScore && previous.homeScore.isNotBlank() &&
-                        previous.awayScore.isNotBlank() && updatedMatch.homeScore.isNotBlank() &&
-                        updatedMatch.awayScore.isNotBlank()) {
-                        followNotice = "⚽ ${updatedMatch.home} - ${updatedMatch.away}: ${updatedMatch.homeScore}-${updatedMatch.awayScore}"
-                        NotificationService(context).showPrediction(
-                            title = "Takip ettiğin maçta gol!",
-                            message = "${updatedMatch.home} ${updatedMatch.homeScore} - ${updatedMatch.awayScore} ${updatedMatch.away}",
-                            notificationId = updatedMatch.id.hashCode(), matchId = updatedMatch.id,
-                            notificationType = "follow_goal"
-                        )
-                    } else if (!isLiveStatus(previous.status) && isLiveStatus(updatedMatch.status)) {
-                        NotificationService(context).showPrediction(
-                            title = "Takip ettiğin maç başladı",
-                            message = "${updatedMatch.home} - ${updatedMatch.away}",
-                            notificationId = updatedMatch.id.hashCode() xor 0x51A7,
-                            matchId = updatedMatch.id, notificationType = "follow_started_live"
-                        )
-                    } else if (!isFinishedStatus(previous.status) && isFinishedStatus(updatedMatch.status)) {
-                        NotificationService(context).showPrediction(
-                            title = "Takip ettiğin maç sona erdi",
-                            message = "${updatedMatch.home} ${updatedMatch.homeScore} - ${updatedMatch.awayScore} ${updatedMatch.away}",
-                            notificationId = updatedMatch.id.hashCode() xor 0x71A7,
-                            matchId = updatedMatch.id, notificationType = "follow_finished"
-                        )
+                val mergedByFixture = mutableListOf<MatchItem>()
+                for (candidate in parsed) {
+                    val existingIndex = mergedByFixture.indexOfFirst { existing ->
+                        existing.id == candidate.id || sameFixture(existing, candidate)
+                    }
+                    if (existingIndex >= 0) {
+                        mergedByFixture[existingIndex] =
+                            mergeFixture(mergedByFixture[existingIndex], candidate)
+                    } else {
+                        mergedByFixture.add(candidate)
                     }
                 }
-            }
 
-            matchesRequestInFlight = false
-            loading = false
-            if (response != null && response.optBoolean("success", true) && merged.isNotEmpty()) {
-                context.getSharedPreferences("goal_matches_cache", Context.MODE_PRIVATE)
-                    .edit()
-                    .putString("payload", response.toString())
-                    .putLong("saved_at", System.currentTimeMillis())
-                    .apply()
-                matches = merged
-                selectedMatch?.let { selected ->
-                    merged.firstOrNull { it.id == selected.id }?.let { selectedMatch = it }
+                // Retain live fixtures briefly omitted by an incomplete provider refresh.
+                for (old in previousMatches.filter {
+                    (it.live || isLiveStatus(it.status)) && !isFinishedStatus(it.status)
+                }) {
+                    val existingIndex = mergedByFixture.indexOfFirst { existing ->
+                        existing.id == old.id || sameFixture(existing, old)
+                    }
+                    if (existingIndex >= 0) {
+                        mergedByFixture[existingIndex] =
+                            mergeFixture(old, mergedByFixture[existingIndex])
+                    } else {
+                        mergedByFixture.add(old)
+                    }
                 }
-                error = ""
-            } else if (response == null) {
-                error = "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
-            } else if (merged.isEmpty() && matches.isEmpty()) {
-                error = "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
+
+                val merged = mergedByFixture.sortedWith(
+                    compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                        .thenByDescending { it.live || isLiveStatus(it.status) }
+                        .thenBy { it.league }
+                        .thenBy { it.home }
+                )
+
+                withContext(Dispatchers.Main.immediate) {
+                    if (notificationsEnabledSnapshot) {
+                        val previousById = previousMatches.associateBy { it.id }
+                        merged.filter { it.id in followedIdsSnapshot }.forEach { updatedMatch ->
+                            val previous = previousById[updatedMatch.id] ?: return@forEach
+                            val oldScore = "${previous.homeScore}:${previous.awayScore}"
+                            val newScore = "${updatedMatch.homeScore}:${updatedMatch.awayScore}"
+                            if (oldScore != newScore && previous.homeScore.isNotBlank() &&
+                                previous.awayScore.isNotBlank() && updatedMatch.homeScore.isNotBlank() &&
+                                updatedMatch.awayScore.isNotBlank()) {
+                                followNotice = "⚽ ${updatedMatch.home} - ${updatedMatch.away}: ${updatedMatch.homeScore}-${updatedMatch.awayScore}"
+                                NotificationService(context).showPrediction(
+                                    title = "Takip ettiğin maçta gol!",
+                                    message = "${updatedMatch.home} ${updatedMatch.homeScore} - ${updatedMatch.awayScore} ${updatedMatch.away}",
+                                    notificationId = updatedMatch.id.hashCode(), matchId = updatedMatch.id,
+                                    notificationType = "follow_goal"
+                                )
+                            } else if (!isLiveStatus(previous.status) && isLiveStatus(updatedMatch.status)) {
+                                NotificationService(context).showPrediction(
+                                    title = "Takip ettiğin maç başladı",
+                                    message = "${updatedMatch.home} - ${updatedMatch.away}",
+                                    notificationId = updatedMatch.id.hashCode() xor 0x51A7,
+                                    matchId = updatedMatch.id, notificationType = "follow_started_live"
+                                )
+                            } else if (!isFinishedStatus(previous.status) && isFinishedStatus(updatedMatch.status)) {
+                                NotificationService(context).showPrediction(
+                                    title = "Takip ettiğin maç sona erdi",
+                                    message = "${updatedMatch.home} ${updatedMatch.homeScore} - ${updatedMatch.awayScore} ${updatedMatch.away}",
+                                    notificationId = updatedMatch.id.hashCode() xor 0x71A7,
+                                    matchId = updatedMatch.id, notificationType = "follow_finished"
+                                )
+                            }
+                        }
+                    }
+
+                    matchesRequestInFlight = false
+                    loading = false
+                    if (response != null && response.optBoolean("success", true) && merged.isNotEmpty()) {
+                        // Serialize/cache off the UI thread in a follow-up worker.
+                        matchProcessingScope.launch(Dispatchers.IO) {
+                            runCatching {
+                                context.getSharedPreferences("goal_matches_cache", Context.MODE_PRIVATE)
+                                    .edit()
+                                    .putString("payload", response.toString())
+                                    .putLong("saved_at", System.currentTimeMillis())
+                                    .apply()
+                            }
+                        }
+                        matches = merged
+                        selectedMatch?.let { selected ->
+                            merged.firstOrNull { it.id == selected.id }?.let { selectedMatch = it }
+                        }
+                        error = ""
+                    } else if (response == null) {
+                        error = "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
+                    } else if (merged.isEmpty() && matches.isEmpty()) {
+                        error = "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
+                    }
+                }
             }
         }
     }
@@ -950,6 +938,25 @@ fun GoalPusulaApp(
     }
 
     LaunchedEffect(Unit) {
+        val cachedMatches = withContext(Dispatchers.IO) {
+            runCatching {
+                val cache = context.getSharedPreferences("goal_matches_cache", Context.MODE_PRIVATE)
+                val savedAt = cache.getLong("saved_at", 0L)
+                val payload = cache.getString("payload", null)
+                if (payload.isNullOrBlank() ||
+                    System.currentTimeMillis() - savedAt > 12L * 60L * 60L * 1000L
+                ) {
+                    emptyList()
+                } else {
+                    // Keep cached fixtures available while the backend wakes up.
+                    // Never show stale live scores or minutes as current.
+                    parseMatches(JSONObject(payload)).filterNot {
+                        it.live || isLiveStatus(it.status)
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+        if (matches.isEmpty() && cachedMatches.isNotEmpty()) matches = cachedMatches
         PermissionManager.createChannel(context)
         loadMatches()
         loadHistory()
@@ -1024,10 +1031,10 @@ fun GoalPusulaApp(
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color(0xFF060B09),
-                        titleContentColor = Color(0xFFF2F7F4),
-                        actionIconContentColor = Color(0xFF34D399),
-                        scrolledContainerColor = Color(0xFF060B09)
+                        containerColor = Color(0xFF0E1521),
+                        titleContentColor = Color(0xFFF2F5F8),
+                        actionIconContentColor = Color(0xFFD6B46A),
+                        scrolledContainerColor = Color(0xFF0E1521)
                     ),
                     title = {
                         Column {
@@ -1047,8 +1054,8 @@ fun GoalPusulaApp(
             },
             bottomBar = {
                 NavigationBar(
-                    containerColor = Color(0xFF0A130F),
-                    contentColor = Color(0xFFA3B5AA),
+                    containerColor = Color(0xFF0E1521),
+                    contentColor = Color(0xFFB7C2D0),
                     windowInsets = NavigationBarDefaults.windowInsets,
                     tonalElevation = 0.dp
                 ) {
@@ -1377,25 +1384,28 @@ private fun MatchListScreen(
     onToggleFollow: (MatchItem) -> Unit,
     onSelect: (MatchItem) -> Unit
 ) {
-    val visible = matches.filter { match ->
+    val visible = remember(matches, filter, liveAnalyses, followedMatchIds) { matches.filter { match ->
         val live = match.live || isLiveStatus(match.status)
         val matchAnalysis = liveAnalyses[match.id]
         val half = activePredictionHalf(match, matchAnalysis)
         val hasCurrentHalfMarkets = hasAvailableGoalMarkets(matchAnalysis, half)
 
         when (filter) {
-            "Canlı" -> live && !hasCurrentHalfMarkets
+            // The main Live tab must include every live fixture, even when
+            // the provider has not supplied a usable goal-analysis payload yet.
+            "Canlı" -> live
+            "Takip" -> match.id in followedMatchIds
             "İlk Yarı" -> live && half == 1 && hasCurrentHalfMarkets
             "İkinci Yarı" -> live && half == 2 && hasCurrentHalfMarkets
             "Biten" -> isFinishedToday(match)
             else -> isUpcomingMatch(match)
         }
-    }
+    } }
+    val liveCount = remember(matches) { matches.count { it.live || isLiveStatus(it.status) } }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         val radarSignals = remember(matches, liveAnalyses) {
-            collectRadarSignals(matches, liveAnalyses)
-        }
+            collectRadarSignals(matches, liveAnalyses)        }
         if (radarSignals.isNotEmpty()) {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -1457,32 +1467,37 @@ private fun MatchListScreen(
             }
         }
         ScrollableTabRow(
-            selectedTabIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
+            selectedTabIndex = listOf("Bülten", "Canlı", "Takip", "İlk Yarı", "İkinci Yarı", "Biten")
                 .indexOf(filter).coerceAtLeast(0),
-            containerColor = Color(0xFF0C1511),
-            contentColor = Color(0xFFA3B5AA),
+            containerColor = Color(0xFF0E1521),
+            contentColor = Color(0xFFB7C2D0),
             edgePadding = 4.dp,
             indicator = { positions ->
-                val selectedIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
+                val selectedIndex = listOf("Bülten", "Canlı", "Takip", "İlk Yarı", "İkinci Yarı", "Biten")
                     .indexOf(filter).coerceAtLeast(0)
                 TabRowDefaults.SecondaryIndicator(
                     modifier = Modifier.tabIndicatorOffset(positions[selectedIndex]),
-                    color = Color(0xFF34D399),
+                    color = Color(0xFFD6B46A),
                     height = 3.dp
                 )
             },
-            divider = { HorizontalDivider(color = Color(0xFF20352B), thickness = 1.dp) },
+            divider = { HorizontalDivider(color = Color(0xFF293648), thickness = 1.dp) },
             modifier = Modifier.fillMaxWidth()
         ) {
-            listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten").forEach { tab ->
+            listOf("Bülten", "Canlı", "Takip", "İlk Yarı", "İkinci Yarı", "Biten").forEach { tab ->
                 Tab(
                     selected = filter == tab,
                     onClick = { onFilterChange(tab) },
-                    selectedContentColor = Color(0xFF34D399),
-                    unselectedContentColor = Color(0xFF91A49A),
+                    selectedContentColor = Color(0xFFD6B46A),
+                    unselectedContentColor = Color(0xFF9AA8B8),
                     text = {
                         Text(
-                            tab,
+                            when {
+                                tab == "Canlı" && liveCount > 0 -> "Canlı ($liveCount)"
+                                tab == "Takip" && followedMatchIds.isNotEmpty() -> "🧭 Takip (${followedMatchIds.size})"
+                                tab == "Takip" -> "🧭 Takip"
+                                else -> tab
+                            },
                             maxLines = 1,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (filter == tab) FontWeight.Bold else FontWeight.Medium
@@ -1507,50 +1522,51 @@ private fun MatchListScreen(
         }
 
         if (!loading && visible.isEmpty() && error.isBlank()) {
-            EmptyScreen("Bu kategoride maç bulunamadı.")
+            EmptyScreen(if (filter == "Takip") "Henüz takibe aldığın maç yok. Maç kartındaki pusulaya dokunarak takip listene ekleyebilirsin." else "Bu kategoride maç bulunamadı.")
         }
 
         // Keep each league header and match in its own LazyColumn row.
-    // The old nested group.forEach composed every match in a league at once,
-    // which increased recompositions and made scrolling feel stuck on busy days.
-    val groupedMatches = visible
-        .groupBy { match ->
-            val countryKey = match.country.trim().lowercase(Locale.ROOT)
-                .ifBlank { match.countryCode.trim().lowercase(Locale.ROOT) }
-            val leagueKey = match.league.trim().lowercase(Locale.ROOT)
-                .ifBlank { "lig bilgisi yok" }
-            "$countryKey|$leagueKey"
-        }
-        .values
-        .map { group ->
-            group.sortedWith(
-                compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
-                    .thenBy { it.home.lowercase(Locale.ROOT) }
-            )
-        }
-        .sortedBy { group ->
-            group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
-        }
-
-    val listRows = buildList {
-        groupedMatches.forEach { group ->
-            val header = group.first()
-            val countryKey = header.country.trim().lowercase(Locale.ROOT)
-                .ifBlank { header.countryCode.trim().lowercase(Locale.ROOT) }
-            val leagueKey = header.league.trim().lowercase(Locale.ROOT)
-                .ifBlank { "lig bilgisi yok" }
-            val groupKey = "$countryKey|$leagueKey"
-            add(MatchListRow(key = "header:$groupKey", header = header, count = group.size))
-            group.forEach { match ->
-                add(
-                    MatchListRow(
-                        key = "match:${match.id}:${match.home}:${match.away}",
-                        match = match
+        // Build the flattened rows only when the filtered match set changes.
+        val listRows = remember(visible) {
+            val groupedMatches = visible
+                .groupBy { match ->
+                    val countryKey = match.country.trim().lowercase(Locale.ROOT)
+                        .ifBlank { match.countryCode.trim().lowercase(Locale.ROOT) }
+                    val leagueKey = match.league.trim().lowercase(Locale.ROOT)
+                        .ifBlank { "lig bilgisi yok" }
+                    "${countryKey}|${leagueKey}"
+                }
+                .values
+                .map { group ->
+                    group.sortedWith(
+                        compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                            .thenBy { it.home.lowercase(Locale.ROOT) }
                     )
-                )
+                }
+                .sortedBy { group ->
+                    group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
+                }
+
+            buildList {
+                groupedMatches.forEach { group ->
+                    val header = group.first()
+                    val countryKey = header.country.trim().lowercase(Locale.ROOT)
+                        .ifBlank { header.countryCode.trim().lowercase(Locale.ROOT) }
+                    val leagueKey = header.league.trim().lowercase(Locale.ROOT)
+                        .ifBlank { "lig bilgisi yok" }
+                    val groupKey = "${countryKey}|${leagueKey}"
+                    add(MatchListRow(key = "header:${groupKey}", header = header, count = group.size))
+                    group.forEach { match ->
+                        add(
+                            MatchListRow(
+                                key = "match:${match.id}:${match.home}:${match.away}",
+                                match = match
+                            )
+                        )
+                    }
+                }
             }
         }
-    }
 
     LazyColumn(
         state = listState,
@@ -1564,8 +1580,9 @@ private fun MatchListScreen(
             if (header != null) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = MaterialTheme.shapes.medium
+                    color = Color(0xFF182333),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Color(0xFF39465A))
                 ) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1580,7 +1597,7 @@ private fun MatchListScreen(
                             header.league.ifBlank { "Lig bilgisi yok" },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = Color(0xFFD6B46A)
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
@@ -1595,9 +1612,9 @@ private fun MatchListScreen(
                     onClick = { onSelect(match) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp),
                     shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, Color(0xFF294638)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    border = BorderStroke(1.dp, Color(0xFF9A7838)),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
                 ) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Row(
@@ -1643,9 +1660,9 @@ private fun MatchListScreen(
                             Column(horizontalAlignment = Alignment.End) {
                                 IconButton(onClick = { onToggleFollow(match) }, modifier = Modifier.size(34.dp)) {
                                     Text(
-                                        if (match.id in followedMatchIds) "📡" else "◎",
+                                        "🧭",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = if (match.id in followedMatchIds) MaterialTheme.colorScheme.primary
+                                        color = if (match.id in followedMatchIds) Color(0xFFD6B46A)
                                             else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -1653,7 +1670,7 @@ private fun MatchListScreen(
                                     "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF34D399)
+                                    color = Color(0xFFD6B46A)
                                 )
                                 Text(
                                     matchTimeLabel(match),
@@ -1804,12 +1821,14 @@ private fun MatchDetailScreen(
     ) {
         OutlinedButton(
             onClick = onBack,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF34D399)),
-            border = BorderStroke(1.dp, Color(0xFF2C6B53))
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD6B46A)),
+            border = BorderStroke(1.dp, Color(0xFF9A7838))
         ) { Text("← Maçlara dön", fontWeight = FontWeight.SemiBold) }
         Card(
             Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)),
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, Color(0xFF9A7838)),
             elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
         ) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1819,7 +1838,7 @@ private fun MatchDetailScreen(
                 Text("${match.home}  -  ${match.away}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                     style = MaterialTheme.typography.headlineLarge,
-                    color = Color(0xFF34D399),
+                    color = Color(0xFFD6B46A),
                     fontWeight = FontWeight.ExtraBold)
                 Text(
                     matchTimeLabel(match),
@@ -1841,13 +1860,13 @@ private fun MatchDetailScreen(
             selectedTabIndex = selectedModule,
             edgePadding = 0.dp,
             modifier = Modifier.fillMaxWidth(),
-            containerColor = Color(0xFF111B16),
-            contentColor = Color(0xFF34D399),
+            containerColor = Color(0xFF121A27),
+            contentColor = Color(0xFFD6B46A),
             indicator = { positions ->
                 if (selectedModule in positions.indices) {
                     androidx.compose.material3.TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(positions[selectedModule]),
-                        color = Color(0xFF34D399)
+                        color = Color(0xFFD6B46A)
                     )
                 }
             }
@@ -1878,7 +1897,7 @@ private fun MatchDetailScreen(
             onClick = onRefresh,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF087F5B),
+                containerColor = Color(0xFF9A7838),
                 contentColor = Color(0xFFF2F7F4)
             ),
             shape = RoundedCornerShape(14.dp)
@@ -2091,8 +2110,7 @@ private fun StatisticsDataCard(
     fun teamPanel(title: String, keySuffix: String, tint: Color) {
         Card(
             Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.09f))
-        ) {
+            shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))        ) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(title, color = tint, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                 rows.forEach { (label, key) ->
@@ -2146,14 +2164,14 @@ private fun SpecialMarketModelsCard(models: JSONObject?) {
         Triple("SARI KART MODELİ", "yellowCards", "Beklenen toplam sarı kart"),
         Triple("KIRMIZI KART MODELİ", "redCards", "Beklenen toplam kırmızı kart")
     )
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, Color(0xFF39465A)), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
         Column(
             Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text("AYRI KORNER VE KART MODELLERİ",
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary)
+                color = Color(0xFFD6B46A))
             Text("Bu modeller gol tahmininden bağımsızdır. Yeterli geçmiş veri yoksa yüzde üretilmez.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2402,7 +2420,7 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
     }
     @Composable
     fun sidePanel(team: String, side: String, tint: Color) {
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.08f))) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(team, color = tint, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                 var count = 0
@@ -2445,7 +2463,7 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("MAÇ OLAYLARI", fontWeight = FontWeight.Bold)
+        Text("MAÇ OLAYLARI", fontWeight = FontWeight.Bold, color = Color(0xFFD6B46A))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             Box(Modifier.weight(1f)) { sidePanel(match.home, "home", Color(0xFF16A34A)) }
             Box(Modifier.weight(1f)) { sidePanel(match.away, "away", Color(0xFF2563EB)) }
@@ -2474,7 +2492,7 @@ private fun MatchStandingsModule(match: MatchItem, details: JSONObject?) {
     }
     @Composable
     fun team(name: String, row: JSONObject?, tint: Color) {
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.08f))) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(name, color = tint, fontWeight = FontWeight.Bold)
                 if (row == null) Text("Puan durumu verisi bulunamadı.", style = MaterialTheme.typography.bodySmall)
@@ -2487,7 +2505,7 @@ private fun MatchStandingsModule(match: MatchItem, details: JSONObject?) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("LİG PUAN DURUMU", fontWeight = FontWeight.Bold)
+        Text("LİG PUAN DURUMU", fontWeight = FontWeight.Bold, color = Color(0xFFD6B46A))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) { team(match.home, find(match.home, ids?.stringAny("home").orEmpty()), Color(0xFF16A34A)) }
             Box(Modifier.weight(1f)) { team(match.away, find(match.away, ids?.stringAny("away").orEmpty()), Color(0xFF2563EB)) }
@@ -2506,7 +2524,7 @@ private fun MatchSquadsModule(match: MatchItem, details: JSONObject?) {
     @Composable
     fun team(name: String, data: JSONObject?, tint: Color) {
         val players = squad(data)
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.07f))) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(name, color = tint, fontWeight = FontWeight.Bold)
                 Text("İlk 11 / açıklanan futbolcular", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
@@ -2533,7 +2551,7 @@ private fun MatchSquadsModule(match: MatchItem, details: JSONObject?) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("TAKIM KADROLARI", fontWeight = FontWeight.Bold)
+        Text("TAKIM KADROLARI", fontWeight = FontWeight.Bold, color = Color(0xFFD6B46A))
         team(match.home, home, Color(0xFF16A34A))
         team(match.away, away, Color(0xFF2563EB))
     }
@@ -2557,7 +2575,7 @@ private fun MatchRecentMatchesModule(match: MatchItem, details: JSONObject?) {
             is JSONObject -> raw.stringAny("form", "guide", "results")
             else -> raw?.toString().orEmpty()
         }
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.08f))) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, color.copy(alpha = 0.35f)), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))) {
             Column(Modifier.padding(12.dp)) {
                 Text(name, color = color, fontWeight = FontWeight.Bold)
                 Text(if (text.isNotBlank()) "Son maç formu: $text" else "Son 5 maçın skor ve rakip bilgileri sağlayıcıdan gelmedi.",
@@ -2566,7 +2584,7 @@ private fun MatchRecentMatchesModule(match: MatchItem, details: JSONObject?) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("SON 5 KARŞILAŞMA", fontWeight = FontWeight.Bold)
+        Text("SON 5 KARŞILAŞMA", fontWeight = FontWeight.Bold, color = Color(0xFFD6B46A))
         team(match.home, Color(0xFF16A34A), listOf("formGuide", "form", "recentForm", "recent_form"))
         team(match.away, Color(0xFF2563EB), listOf("formGuide", "form", "recentForm", "recent_form"))
     }
@@ -2625,17 +2643,17 @@ private fun StatisticsScreen(
     val goalNo = (classifiedPredictions - goalYes).coerceAtLeast(0)
 
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        Modifier.fillMaxSize().background(Color(0xFF080D16))
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("Tahmin başarı oranı", style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            fontWeight = FontWeight.Bold, color = Color(0xFFD6B46A))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Card(Modifier.weight(1f)) {
+            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFF293648))) {
                 Column(Modifier.padding(12.dp)) {
                     Text("$correct", style = MaterialTheme.typography.headlineMedium, color = Color(0xFF16803C))
                     Text("Başarılı")
@@ -2665,7 +2683,7 @@ private fun StatisticsScreen(
                 }
             }
         }
-        Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27)), shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, Color(0xFF39465A))) {
             Column(Modifier.padding(18.dp)) {
                 if (resolved > 0) {
                     Text("$rate%", style = MaterialTheme.typography.displayMedium)
@@ -3122,12 +3140,12 @@ private fun ProfileScreen(
     onLegal: () -> Unit,
     onSignOut: () -> Unit
 ) {
-    val green = Color(0xFF34D399)
+    val green = Color(0xFFD6B46A)
     val text = Color(0xFFF2F7F4)
-    val muted = Color(0xFFA3B5AA)
-    val panel = Color(0xFF111B16)
+    val muted = Color(0xFFB7C2D0)
+    val panel = Color(0xFF121A27)
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF080D0B))
+        Modifier.fillMaxSize().background(Color(0xFF080D16))
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -3140,7 +3158,7 @@ private fun ProfileScreen(
         Card(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(1.dp, Color(0xFF294638)),
+            border = BorderStroke(1.dp, Color(0xFF39465A)),
             colors = CardDefaults.cardColors(containerColor = panel),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
@@ -3150,9 +3168,9 @@ private fun ProfileScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Surface(
-                    color = Color(0xFF183F30),
+                    color = Color(0xFF17130A),
                     shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, Color(0xFF2B7658))
+                    border = BorderStroke(1.dp, Color(0xFF9A7838))
                 ) {
                     Text(
                         (name.ifBlank { "G" }.firstOrNull()?.uppercase() ?: "G"),
@@ -3186,7 +3204,7 @@ private fun ProfileScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             border = BorderStroke(1.dp, Color(0xFF2B7658)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF10271E)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF17130A)),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Row(
@@ -3217,7 +3235,7 @@ private fun ProfileScreen(
                 onClick = item.third,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, Color(0xFF263D32)),
+                border = BorderStroke(1.dp, Color(0xFF293648)),
                 colors = CardDefaults.cardColors(containerColor = panel),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
