@@ -150,12 +150,18 @@ object ProfileService {
 }
 
 object MembershipService {
-    fun isPremium(context: Context): Boolean =
-        context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
-            .getBoolean("premium", false)
+    // Sahip üyeliği Firebase hesabının değişmeyen UID değerine bağlıdır.
+    // Böylece uygulama yeniden kurulduğunda veya cihaz değiştiğinde korunur.
+    private const val OWNER_PREMIUM_UID = "ppZuUKmz7NRWPizPu7Et8tpi9Bq1"
 
-    // Premium ödeme doğrulaması sunucu tarafında yapılmalıdır.
-    // Bu fonksiyon ödeme yapmaz ve kullanıcıya Premium yetkisi vermez.
+    fun isPremium(context: Context): Boolean {
+        if (FirebaseAccountService.currentUid() == OWNER_PREMIUM_UID) return true
+        return context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
+            .getBoolean("premium", false)
+    }
+
+    fun isLifetimeOwner(context: Context): Boolean =
+        FirebaseAccountService.currentUid() == OWNER_PREMIUM_UID
 }
 
 object StatisticsService {
@@ -3428,7 +3434,7 @@ private fun PremiumScreen(onBack: () -> Unit) {
             style = MaterialTheme.typography.titleMedium
         )
         Text(
-            "Önemli: Bu sürümde Premium yalnızca tasarım önizlemesidir. Google Play satın alma/abonelik bağlantısı ve sunucu tarafı doğrulaması henüz bulunmadığından buradan üyelik satın alınamaz ve Premium yetkisi açılamaz.",
+            "Premium erişimi hesaba bağlıdır. Sana özel sınırsız üyelik, tanımlı Firebase sahip hesabında süre ve kullanım limiti olmadan çalışır. Diğer üyelik türleri için ayrı satın alma altyapısı henüz etkin değildir.",
             color = premiumMuted,
             style = MaterialTheme.typography.bodySmall
         )
