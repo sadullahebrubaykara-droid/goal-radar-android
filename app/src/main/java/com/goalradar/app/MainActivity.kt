@@ -949,11 +949,11 @@ fun GoalPusulaApp(
 
     val goalColors = if (darkMode) {
         darkColorScheme(
-            primary = Color(0xFF19D98B), onPrimary = Color(0xFF062318),
-            secondary = Color(0xFF35C9B4), background = Color(0xFF08111F),
-            surface = Color(0xFF111D2C), surfaceVariant = Color(0xFF1B2A3B),
-            onBackground = Color(0xFFF2F7F5), onSurface = Color(0xFFF2F7F5),
-            onSurfaceVariant = Color(0xFFB7C7C2), error = Color(0xFFFF6B6B)
+            primary = Color(0xFF10B981), onPrimary = Color(0xFF062318),
+            secondary = Color(0xFF34D399), background = Color(0xFF080D0B),
+            surface = Color(0xFF111B16), surfaceVariant = Color(0xFF1B2923),
+            onBackground = Color(0xFFF2F7F4), onSurface = Color(0xFFF2F7F4),
+            onSurfaceVariant = Color(0xFF91A49A), error = Color(0xFFEF5350)
         )
     } else {
         lightColorScheme(
@@ -967,8 +967,14 @@ fun GoalPusulaApp(
         LocalDensity provides androidx.compose.ui.unit.Density(LocalDensity.current.density, 0.90f)
       ) {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color(0xFF080D0B),
+                        titleContentColor = Color(0xFFF2F7F4),
+                        actionIconContentColor = Color(0xFF10B981)
+                    ),
                     title = {
                         Column {
                             Text("Gol Pusula", fontWeight = FontWeight.Bold)
@@ -986,7 +992,11 @@ fun GoalPusulaApp(
                 )
             },
             bottomBar = {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = Color(0xFF111B16),
+                    contentColor = Color(0xFF91A49A),
+                    indicatorColor = Color(0xFF1B2923)
+                ) {
                     NavigationBarItem(
                         selected = page == Page.MATCHES,
                         onClick = { navigateTo(Page.MATCHES) },
@@ -1199,7 +1209,7 @@ fun GoalPusulaApp(
                 }
                 if (showSplash) {
                     Box(
-                        Modifier.fillMaxSize().background(Color(0xFF08111F)),
+                        Modifier.fillMaxSize().background(Color(0xFF080D0B)),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
