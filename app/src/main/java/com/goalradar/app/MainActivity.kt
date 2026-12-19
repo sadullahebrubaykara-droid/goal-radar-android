@@ -995,7 +995,8 @@ fun GoalPusulaApp(
                 NavigationBar(
                     containerColor = Color(0xFF111B16),
                     contentColor = Color(0xFF91A49A),
-                    indicatorColor = Color(0xFF1B2923)
+                    windowInsets = NavigationBarDefaults.windowInsets,
+                    tonalElevation = 0.dp
                 ) {
                     NavigationBarItem(
                         selected = page == Page.MATCHES,
