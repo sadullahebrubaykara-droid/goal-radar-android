@@ -2956,12 +2956,15 @@ private fun LoginScreen(
     var password by remember { mutableStateOf("") }
 
     Column(
-        Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .padding(18.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
             if (registerMode) "Yeni hesap oluştur" else "Hesabına giriş yap",
-            style = MaterialTheme.typography.titleLarge
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Bold
         )
         if (registerMode) {
             OutlinedTextField(
@@ -3083,7 +3086,8 @@ private fun LegalNoticeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("YASAL BİLGİLENDİRME VE SORUMLULUK REDDİ",
-            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary)
         Text("Önemli: Lütfen uygulamayı kullanmadan önce bu metni dikkatlice okuyun.")
         Text("1. Uygulamanın amacı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Gol Pusula; futbol karşılaşmalarına ilişkin istatistikleri, geçmiş verileri ve algoritmik olasılık tahminlerini bilgilendirme ve analiz amacıyla sunar. Gösterilen OLUR / OLMAZ ifadeleri ve yüzdeler kesin sonuç değil, model tahminidir.")
@@ -3174,10 +3178,12 @@ private fun SettingsScreen(
     ) { }
 
     Column(
-        Modifier.fillMaxSize().padding(16.dp),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("Uygulama ayarları", style = MaterialTheme.typography.titleLarge)
+        Text("Uygulama ayarları", style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
 
         Row(
             Modifier.fillMaxWidth(),
@@ -3190,8 +3196,12 @@ private fun SettingsScreen(
             )
         }
 
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -3254,6 +3264,16 @@ private fun EmptyScreen(message: String) {
         Modifier.fillMaxWidth().padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(message)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Text(
+                message,
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
+                color = Color(0xFF91A49A),
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
