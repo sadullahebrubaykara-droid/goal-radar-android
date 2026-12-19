@@ -690,11 +690,12 @@ fun GoalPusulaApp(
 
             fun mergeFixture(previous: MatchItem, incoming: MatchItem): MatchItem {
                 val previousLive = previous.live || isLiveStatus(previous.status)
+                val incomingLive = incoming.live || isLiveStatus(incoming.status)
                 val incomingFinished = isFinishedStatus(incoming.status)
                 // A scheduled/unknown snapshot must never downgrade a fixture that
-                // this device has already observed live. Only a finished state can
-                // replace that live state; backend terminal checks verify it too.
-                val keepLiveState = previousLive && !incomingFinished
+                // this device has already observed live. A fresh live snapshot still
+                // wins so its score and minute continue advancing.
+                val keepLiveState = previousLive && !incomingFinished && !incomingLive
                 val preferred = if (keepLiveState ||
                     matchStatusPriority(previous) > matchStatusPriority(incoming)
                 ) previous else incoming
