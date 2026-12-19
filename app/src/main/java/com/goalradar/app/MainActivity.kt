@@ -53,15 +53,20 @@ private const val SERVER_URL = "https://goal-radar-backend.onrender.com"
 class MainActivity : ComponentActivity() {
     private val pendingNotificationMatchId = mutableStateOf<String?>(null)
     private val resumeTick = mutableIntStateOf(0)
+    private val splashVisible = mutableStateOf(true)
+    private val splashHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingNotificationMatchId.value =
             intent.getStringExtra(NotificationService.EXTRA_MATCH_ID)
         FcmTokenRegistrar.fetchAndRegister(this)
+        // Keep splash timing owned by the Activity, not by the large app composition.
+        splashHandler.postDelayed({ splashVisible.value = false }, 2200L)
         setContent {
             MaterialTheme {
                 GoalPusulaApp(
+                    splashVisible = splashVisible.value,
                     notificationMatchId = pendingNotificationMatchId.value,
                     resumeTick = resumeTick.intValue,
                     onNotificationHandled = { pendingNotificationMatchId.value = null }
@@ -560,6 +565,7 @@ private enum class Page(val label: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GoalPusulaApp(
+    splashVisible: Boolean = false,
     notificationMatchId: String? = null,
     resumeTick: Int = 0,
     onNotificationHandled: () -> Unit = {}
@@ -630,7 +636,6 @@ fun GoalPusulaApp(
                 .getBoolean("calibration_details_enabled", true)
         )
     }
-    var showSplash by remember { mutableStateOf(true) }
     var legalAccepted by remember {
         mutableStateOf(context.getSharedPreferences("goal_pusula_legal", Context.MODE_PRIVATE)
             .getBoolean("disclaimer_accepted_v1", false))
@@ -918,11 +923,6 @@ fun GoalPusulaApp(
         }
     }
 
-    LaunchedEffect(Unit) {
-        delay(1800)
-        showSplash = false
-    }
-
     val hasLiveMatches = matches.any { match ->
         val status = match.status.lowercase().replace('-', '_').replace(' ', '_')
         match.live || status in listOf("live", "started", "in_play", "inplay", "in_progress", "1h", "2h", "first_half", "second_half", "firsthalf", "secondhalf", "halftime", "half_time", "ht", "break") ||
@@ -1208,7 +1208,7 @@ fun GoalPusulaApp(
                         onBack = { navigateTo(Page.PROFILE) }
                     )
                 }
-                if (showSplash) {
+                if (splashVisible) {
                     Box(
                         Modifier.fillMaxSize().background(Color(0xFF080D0B)),
                         contentAlignment = Alignment.Center
@@ -1228,7 +1228,7 @@ fun GoalPusulaApp(
                         }
                     }
                 }
-                if (!showSplash && !legalAccepted) {
+                if (!splashVisible && !legalAccepted) {
                     Box(Modifier.fillMaxSize().background(Color(0xFF08111F)), contentAlignment = Alignment.Center) {
                         LegalNoticeScreen(
                             acceptanceMode = true,
