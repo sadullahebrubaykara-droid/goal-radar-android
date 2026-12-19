@@ -1028,9 +1028,12 @@ fun GoalPusulaApp(
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF087F52), secondary = Color(0xFF168F83),
-            background = Color(0xFFF3F8F5), surface = Color(0xFFFFFFFF),
-            surfaceVariant = Color(0xFFE4EFE9)
+            primary = Color(0xFF087F52), onPrimary = Color(0xFFFFFFFF),
+            secondary = Color(0xFF168F83), onSecondary = Color(0xFFFFFFFF),
+            background = Color(0xFFF3F8F5), onBackground = Color(0xFF17231D),
+            surface = Color(0xFFFFFFFF), onSurface = Color(0xFF17231D),
+            surfaceVariant = Color(0xFFE4EFE9), onSurfaceVariant = Color(0xFF52645A),
+            outline = Color(0xFFB7C9BE), error = Color(0xFFB3261E)
         )
     }
     MaterialTheme(
@@ -1051,10 +1054,10 @@ fun GoalPusulaApp(
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color(0xFF060B09),
-                        titleContentColor = Color(0xFFF2F7F4),
-                        actionIconContentColor = Color(0xFF34D399),
-                        scrolledContainerColor = Color(0xFF060B09)
+                        containerColor = if (darkMode) Color(0xFF060B09) else MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                        actionIconContentColor = MaterialTheme.colorScheme.primary,
+                        scrolledContainerColor = if (darkMode) Color(0xFF060B09) else MaterialTheme.colorScheme.surface
                     ),
                     title = {
                         Column {
@@ -2139,10 +2142,8 @@ private fun StatisticsDataCard(
     // statistics from the completed-match details endpoint instead.
     val stats = analysis?.optJSONObject("statistics")
         ?: details?.optJSONObject("statistics")
-    val specialMarkets = analysis?.optJSONObject("specialMarkets")
     if (stats == null) {
         Text("İstatistik verisi henüz mevcut değil.")
-        SpecialMarketModelsCard(specialMarkets)
         return
     }
     val rows = listOf(
@@ -2200,75 +2201,6 @@ private fun StatisticsDataCard(
     if (!hasHome && !hasAway) {
         Text("Sağlayıcı ev/deplasman ayrıntısını sunmadığı için karşılaştırmalı değerler henüz yok.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    SpecialMarketModelsCard(specialMarkets)
-}
-
-@Composable
-private fun SpecialMarketModelsCard(models: JSONObject?) {
-    if (models == null) return
-    val sections = listOf(
-        Triple("KORNER MODELİ", "corners", "Beklenen toplam korner"),
-        Triple("SARI KART MODELİ", "yellowCards", "Beklenen toplam sarı kart"),
-        Triple("KIRMIZI KART MODELİ", "redCards", "Beklenen toplam kırmızı kart")
-    )
-    Card(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text("AYRI KORNER VE KART MODELLERİ",
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary)
-            Text("Bu modeller gol tahmininden bağımsızdır. Yeterli geçmiş veri yoksa yüzde üretilmez.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            sections.forEachIndexed { index, (title, key, expectedLabel) ->
-                if (index > 0) HorizontalDivider()
-                val model = models.optJSONObject(key)
-                Text(title, fontWeight = FontWeight.SemiBold)
-                if (model == null || !model.optBoolean("available", false)) {
-                    Text(
-                        model?.stringAny("reason")
-                            ?: "Geçmiş veri bekleniyor.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    val expected = model.optDouble("expectedTotal", Double.NaN)
-                    if (expected.isFinite()) {
-                        Text("$expectedLabel: ${"%.2f".format(Locale.US, expected)}")
-                    }
-                    val samples = model.optJSONObject("samples")
-                    Text(
-                        "Lig: ${samples?.optInt("league", 0) ?: 0} maç • " +
-                            "Ev sahibi: ${samples?.optInt("homeTeam", 0) ?: 0} • " +
-                            "Deplasman: ${samples?.optInt("awayTeam", 0) ?: 0}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    val markets = model.optJSONArray("markets")
-                    if (markets != null) {
-                        for (marketIndex in 0 until markets.length()) {
-                            val line = markets.optJSONObject(marketIndex) ?: continue
-                            val threshold = line.optDouble("line", Double.NaN)
-                            val over = line.optDouble("over", Double.NaN)
-                            val under = line.optDouble("under", Double.NaN)
-                            if (threshold.isFinite() && over.isFinite() && under.isFinite()) {
-                                Text(
-                                    "Üst $threshold: %${"%.1f".format(Locale.US, over)}  •  " +
-                                        "Alt $threshold: %${"%.1f".format(Locale.US, under)}",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        }
-                    }
-                    Text("Deneysel model • Henüz kalibre edilmedi",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.tertiary)
-                }
-            }
-        }
     }
 }
 
@@ -3548,8 +3480,8 @@ private fun SettingsScreen(
 
         Card(
             Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
