@@ -51,6 +51,7 @@ import java.util.TimeZone
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val SERVER_URL = "https://goal-radar-backend.onrender.com"
@@ -665,6 +666,7 @@ fun GoalPusulaApp(
     }
 
     var matchesRequestInFlight by remember { mutableStateOf(false) }
+    val matchProcessingScope = rememberCoroutineScope()
 
     fun toggleFollow(match: MatchItem) {
         val updated = followedMatchIds.toMutableSet()
@@ -691,151 +693,153 @@ fun GoalPusulaApp(
         loading = matches.isEmpty()
         error = ""
 
-        // The daily endpoint already contains live, scheduled and completed fixtures.
-        // One request avoids two competing lists and reduces UI/network churn.
+        // Snapshot Compose state on the main thread, then parse, deduplicate and sort
+        // the provider payload on a worker. Large live slates must never block frames.
+        val previousMatches = matches
+        val followedIdsSnapshot = followedMatchIds
+        val notificationsEnabledSnapshot = notificationEnabled
+
+        // The daily endpoint contains live, scheduled and completed fixtures.
         Backend.get("/api/matches/today?tz=Europe%2FIstanbul") { response ->
-            val parsed = parseMatches(response)
+            matchProcessingScope.launch(Dispatchers.Default) {
+                val parsed = parseMatches(response)
 
-            // Providers may change fixture IDs, shift kickoff timestamps by timezone,
-            // or briefly label an already-live match as scheduled. Match identity is
-            // therefore based primarily on the two teams, with kickoff used only as
-            // a broad guard against confusing separate fixtures.
-            fun teamKey(value: String): String = value.trim()
-                .lowercase(Locale.ROOT)
-                .replace(Regex("[^\\p{L}\\p{N}]"), "")
+                fun teamKey(value: String): String = value.trim()
+                    .lowercase(Locale.ROOT)
+                    .replace(Regex("[^\\p{L}\\p{N}]"), "")
 
-            fun sameFixture(a: MatchItem, b: MatchItem): Boolean {
-                val aTeams = listOf(teamKey(a.home), teamKey(a.away)).sorted()
-                val bTeams = listOf(teamKey(b.home), teamKey(b.away)).sorted()
-                if (aTeams.any { it.isBlank() } || aTeams != bTeams) return false
-                val aKickoff = kickoffTimeMillis(a.kickoff)
-                val bKickoff = kickoffTimeMillis(b.kickoff)
-                // A missing kickoff is common in partial live snapshots. Team pair
-                // still identifies the already-known live fixture in that case.
-                return aKickoff == null || bKickoff == null ||
-                    kotlin.math.abs(aKickoff - bKickoff) <= 18 * 60 * 60 * 1000L
-            }
-
-            fun mergeFixture(previous: MatchItem, incoming: MatchItem): MatchItem {
-                val previousLive = previous.live || isLiveStatus(previous.status)
-                val incomingLive = incoming.live || isLiveStatus(incoming.status)
-                val incomingFinished = isFinishedStatus(incoming.status)
-                // A scheduled/unknown snapshot must never downgrade a fixture that
-                // this device has already observed live. A fresh live snapshot still
-                // wins so its score and minute continue advancing.
-                val keepLiveState = previousLive && !incomingFinished && !incomingLive
-                val preferred = if (keepLiveState ||
-                    matchStatusPriority(previous) > matchStatusPriority(incoming)
-                ) previous else incoming
-                val other = if (preferred === previous) incoming else previous
-                return preferred.copy(
-                    id = previous.id, // stable LazyColumn key and follow-subscription ID
-                    homeScore = incoming.homeScore.ifBlank { previous.homeScore.ifBlank { preferred.homeScore } },
-                    awayScore = incoming.awayScore.ifBlank { previous.awayScore.ifBlank { preferred.awayScore } },
-                    status = if (keepLiveState) previous.status else preferred.status.ifBlank { other.status },
-                    minute = if (incomingLive && incoming.minute.isNotBlank()) incoming.minute
-                        else if (keepLiveState) previous.minute else preferred.minute.ifBlank { other.minute },
-                    addedMinute = incoming.addedMinute.ifBlank { previous.addedMinute.ifBlank { preferred.addedMinute } },
-                    live = if (keepLiveState) true else preferred.live || isLiveStatus(preferred.status),
-                    kickoff = preferred.kickoff.ifBlank { other.kickoff },
-                    finishedAt = preferred.finishedAt.ifBlank { other.finishedAt },
-                    homeLogo = preferred.homeLogo.ifBlank { other.homeLogo },
-                    awayLogo = preferred.awayLogo.ifBlank { other.awayLogo },
-                    country = preferred.country.ifBlank { other.country },
-                    countryCode = preferred.countryCode.ifBlank { other.countryCode },
-                    league = preferred.league.ifBlank { other.league }
-                )
-            }
-
-            val mergedByFixture = mutableListOf<MatchItem>()
-            for (candidate in parsed) {
-                val existingIndex = mergedByFixture.indexOfFirst { existing ->
-                    existing.id == candidate.id || sameFixture(existing, candidate)
+                fun sameFixture(a: MatchItem, b: MatchItem): Boolean {
+                    val aTeams = listOf(teamKey(a.home), teamKey(a.away)).sorted()
+                    val bTeams = listOf(teamKey(b.home), teamKey(b.away)).sorted()
+                    if (aTeams.any { it.isBlank() } || aTeams != bTeams) return false
+                    val aKickoff = kickoffTimeMillis(a.kickoff)
+                    val bKickoff = kickoffTimeMillis(b.kickoff)
+                    return aKickoff == null || bKickoff == null ||
+                        kotlin.math.abs(aKickoff - bKickoff) <= 18 * 60 * 60 * 1000L
                 }
-                if (existingIndex >= 0) {
-                    mergedByFixture[existingIndex] =
-                        mergeFixture(mergedByFixture[existingIndex], candidate)
-                } else {
-                    mergedByFixture.add(candidate)
-                }
-            }
 
-            // Keep every previously visible live match if a refresh omits it.
-            // Also collapse it into a newly returned record if its provider ID or
-            // kickoff timestamp changed between refreshes.
-            for (old in matches.filter {
-                (it.live || isLiveStatus(it.status)) && !isFinishedStatus(it.status)
-            }) {
-                val existingIndex = mergedByFixture.indexOfFirst { existing ->
-                    existing.id == old.id || sameFixture(existing, old)
+                fun mergeFixture(previous: MatchItem, incoming: MatchItem): MatchItem {
+                    val previousLive = previous.live || isLiveStatus(previous.status)
+                    val incomingLive = incoming.live || isLiveStatus(incoming.status)
+                    val incomingFinished = isFinishedStatus(incoming.status)
+                    val keepLiveState = previousLive && !incomingFinished && !incomingLive
+                    val preferred = if (keepLiveState ||
+                        matchStatusPriority(previous) > matchStatusPriority(incoming)
+                    ) previous else incoming
+                    val other = if (preferred === previous) incoming else previous
+                    return preferred.copy(
+                        id = previous.id,
+                        homeScore = incoming.homeScore.ifBlank { previous.homeScore.ifBlank { preferred.homeScore } },
+                        awayScore = incoming.awayScore.ifBlank { previous.awayScore.ifBlank { preferred.awayScore } },
+                        status = if (keepLiveState) previous.status else preferred.status.ifBlank { other.status },
+                        minute = if (incomingLive && incoming.minute.isNotBlank()) incoming.minute
+                            else if (keepLiveState) previous.minute else preferred.minute.ifBlank { other.minute },
+                        addedMinute = incoming.addedMinute.ifBlank { previous.addedMinute.ifBlank { preferred.addedMinute } },
+                        live = if (keepLiveState) true else preferred.live || isLiveStatus(preferred.status),
+                        kickoff = preferred.kickoff.ifBlank { other.kickoff },
+                        finishedAt = preferred.finishedAt.ifBlank { other.finishedAt },
+                        homeLogo = preferred.homeLogo.ifBlank { other.homeLogo },
+                        awayLogo = preferred.awayLogo.ifBlank { other.awayLogo },
+                        country = preferred.country.ifBlank { other.country },
+                        countryCode = preferred.countryCode.ifBlank { other.countryCode },
+                        league = preferred.league.ifBlank { other.league }
+                    )
                 }
-                if (existingIndex >= 0) {
-                    mergedByFixture[existingIndex] =
-                        mergeFixture(old, mergedByFixture[existingIndex])
-                } else {
-                    mergedByFixture.add(old)
-                }
-            }
 
-            val merged = mergedByFixture.sortedWith(
-                compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
-                    .thenByDescending { it.live || isLiveStatus(it.status) }
-                    .thenBy { it.league }
-                    .thenBy { it.home }
-            )
-
-            // Compare only previously loaded fixtures to avoid false alerts on first load.
-            if (notificationEnabled) {
-                val previousById = matches.associateBy { it.id }
-                merged.filter { it.id in followedMatchIds }.forEach { updatedMatch ->
-                    val previous = previousById[updatedMatch.id] ?: return@forEach
-                    val oldScore = "${previous.homeScore}:${previous.awayScore}"
-                    val newScore = "${updatedMatch.homeScore}:${updatedMatch.awayScore}"
-                    if (oldScore != newScore && previous.homeScore.isNotBlank() &&
-                        previous.awayScore.isNotBlank() && updatedMatch.homeScore.isNotBlank() &&
-                        updatedMatch.awayScore.isNotBlank()) {
-                        followNotice = "⚽ ${updatedMatch.home} - ${updatedMatch.away}: ${updatedMatch.homeScore}-${updatedMatch.awayScore}"
-                        NotificationService(context).showPrediction(
-                            title = "Takip ettiğin maçta gol!",
-                            message = "${updatedMatch.home} ${updatedMatch.homeScore} - ${updatedMatch.awayScore} ${updatedMatch.away}",
-                            notificationId = updatedMatch.id.hashCode(), matchId = updatedMatch.id,
-                            notificationType = "follow_goal"
-                        )
-                    } else if (!isLiveStatus(previous.status) && isLiveStatus(updatedMatch.status)) {
-                        NotificationService(context).showPrediction(
-                            title = "Takip ettiğin maç başladı",
-                            message = "${updatedMatch.home} - ${updatedMatch.away}",
-                            notificationId = updatedMatch.id.hashCode() xor 0x51A7,
-                            matchId = updatedMatch.id, notificationType = "follow_started_live"
-                        )
-                    } else if (!isFinishedStatus(previous.status) && isFinishedStatus(updatedMatch.status)) {
-                        NotificationService(context).showPrediction(
-                            title = "Takip ettiğin maç sona erdi",
-                            message = "${updatedMatch.home} ${updatedMatch.homeScore} - ${updatedMatch.awayScore} ${updatedMatch.away}",
-                            notificationId = updatedMatch.id.hashCode() xor 0x71A7,
-                            matchId = updatedMatch.id, notificationType = "follow_finished"
-                        )
+                val mergedByFixture = mutableListOf<MatchItem>()
+                for (candidate in parsed) {
+                    val existingIndex = mergedByFixture.indexOfFirst { existing ->
+                        existing.id == candidate.id || sameFixture(existing, candidate)
+                    }
+                    if (existingIndex >= 0) {
+                        mergedByFixture[existingIndex] =
+                            mergeFixture(mergedByFixture[existingIndex], candidate)
+                    } else {
+                        mergedByFixture.add(candidate)
                     }
                 }
-            }
 
-            matchesRequestInFlight = false
-            loading = false
-            if (response != null && response.optBoolean("success", true) && merged.isNotEmpty()) {
-                context.getSharedPreferences("goal_matches_cache", Context.MODE_PRIVATE)
-                    .edit()
-                    .putString("payload", response.toString())
-                    .putLong("saved_at", System.currentTimeMillis())
-                    .apply()
-                matches = merged
-                selectedMatch?.let { selected ->
-                    merged.firstOrNull { it.id == selected.id }?.let { selectedMatch = it }
+                // Retain live fixtures briefly omitted by an incomplete provider refresh.
+                for (old in previousMatches.filter {
+                    (it.live || isLiveStatus(it.status)) && !isFinishedStatus(it.status)
+                }) {
+                    val existingIndex = mergedByFixture.indexOfFirst { existing ->
+                        existing.id == old.id || sameFixture(existing, old)
+                    }
+                    if (existingIndex >= 0) {
+                        mergedByFixture[existingIndex] =
+                            mergeFixture(old, mergedByFixture[existingIndex])
+                    } else {
+                        mergedByFixture.add(old)
+                    }
                 }
-                error = ""
-            } else if (response == null) {
-                error = "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
-            } else if (merged.isEmpty() && matches.isEmpty()) {
-                error = "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
+
+                val merged = mergedByFixture.sortedWith(
+                    compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                        .thenByDescending { it.live || isLiveStatus(it.status) }
+                        .thenBy { it.league }
+                        .thenBy { it.home }
+                )
+
+                withContext(Dispatchers.Main.immediate) {
+                    if (notificationsEnabledSnapshot) {
+                        val previousById = previousMatches.associateBy { it.id }
+                        merged.filter { it.id in followedIdsSnapshot }.forEach { updatedMatch ->
+                            val previous = previousById[updatedMatch.id] ?: return@forEach
+                            val oldScore = "${previous.homeScore}:${previous.awayScore}"
+                            val newScore = "${updatedMatch.homeScore}:${updatedMatch.awayScore}"
+                            if (oldScore != newScore && previous.homeScore.isNotBlank() &&
+                                previous.awayScore.isNotBlank() && updatedMatch.homeScore.isNotBlank() &&
+                                updatedMatch.awayScore.isNotBlank()) {
+                                followNotice = "⚽ ${updatedMatch.home} - ${updatedMatch.away}: ${updatedMatch.homeScore}-${updatedMatch.awayScore}"
+                                NotificationService(context).showPrediction(
+                                    title = "Takip ettiğin maçta gol!",
+                                    message = "${updatedMatch.home} ${updatedMatch.homeScore} - ${updatedMatch.awayScore} ${updatedMatch.away}",
+                                    notificationId = updatedMatch.id.hashCode(), matchId = updatedMatch.id,
+                                    notificationType = "follow_goal"
+                                )
+                            } else if (!isLiveStatus(previous.status) && isLiveStatus(updatedMatch.status)) {
+                                NotificationService(context).showPrediction(
+                                    title = "Takip ettiğin maç başladı",
+                                    message = "${updatedMatch.home} - ${updatedMatch.away}",
+                                    notificationId = updatedMatch.id.hashCode() xor 0x51A7,
+                                    matchId = updatedMatch.id, notificationType = "follow_started_live"
+                                )
+                            } else if (!isFinishedStatus(previous.status) && isFinishedStatus(updatedMatch.status)) {
+                                NotificationService(context).showPrediction(
+                                    title = "Takip ettiğin maç sona erdi",
+                                    message = "${updatedMatch.home} ${updatedMatch.homeScore} - ${updatedMatch.awayScore} ${updatedMatch.away}",
+                                    notificationId = updatedMatch.id.hashCode() xor 0x71A7,
+                                    matchId = updatedMatch.id, notificationType = "follow_finished"
+                                )
+                            }
+                        }
+                    }
+
+                    matchesRequestInFlight = false
+                    loading = false
+                    if (response != null && response.optBoolean("success", true) && merged.isNotEmpty()) {
+                        // Serialize/cache off the UI thread in a follow-up worker.
+                        matchProcessingScope.launch(Dispatchers.IO) {
+                            runCatching {
+                                context.getSharedPreferences("goal_matches_cache", Context.MODE_PRIVATE)
+                                    .edit()
+                                    .putString("payload", response.toString())
+                                    .putLong("saved_at", System.currentTimeMillis())
+                                    .apply()
+                            }
+                        }
+                        matches = merged
+                        selectedMatch?.let { selected ->
+                            merged.firstOrNull { it.id == selected.id }?.let { selectedMatch = it }
+                        }
+                        error = ""
+                    } else if (response == null) {
+                        error = "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
+                    } else if (merged.isEmpty() && matches.isEmpty()) {
+                        error = "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
+                    }
+                }
             }
         }
     }
@@ -1380,25 +1384,26 @@ private fun MatchListScreen(
     onToggleFollow: (MatchItem) -> Unit,
     onSelect: (MatchItem) -> Unit
 ) {
-    val visible = matches.filter { match ->
+    val visible = remember(matches, filter, liveAnalyses) { matches.filter { match ->
         val live = match.live || isLiveStatus(match.status)
         val matchAnalysis = liveAnalyses[match.id]
         val half = activePredictionHalf(match, matchAnalysis)
         val hasCurrentHalfMarkets = hasAvailableGoalMarkets(matchAnalysis, half)
 
         when (filter) {
-            "Canlı" -> live && !hasCurrentHalfMarkets
+            // The main Live tab must include every live fixture, even when
+            // the provider has not supplied a usable goal-analysis payload yet.
+            "Canlı" -> live
             "İlk Yarı" -> live && half == 1 && hasCurrentHalfMarkets
             "İkinci Yarı" -> live && half == 2 && hasCurrentHalfMarkets
             "Biten" -> isFinishedToday(match)
             else -> isUpcomingMatch(match)
         }
-    }
+    } }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         val radarSignals = remember(matches, liveAnalyses) {
-            collectRadarSignals(matches, liveAnalyses)
-        }
+            collectRadarSignals(matches, liveAnalyses)        }
         if (radarSignals.isNotEmpty()) {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -1516,7 +1521,8 @@ private fun MatchListScreen(
         // Keep each league header and match in its own LazyColumn row.
     // The old nested group.forEach composed every match in a league at once,
     // which increased recompositions and made scrolling feel stuck on busy days.
-    val groupedMatches = visible
+    val listRows = remember(visible) {
+        val groupedMatches = visible
         .groupBy { match ->
             val countryKey = match.country.trim().lowercase(Locale.ROOT)
                 .ifBlank { match.countryCode.trim().lowercase(Locale.ROOT) }
@@ -1553,7 +1559,7 @@ private fun MatchListScreen(
                 )
             }
         }
-    }
+    } }
 
     LazyColumn(
         state = listState,
@@ -1647,9 +1653,9 @@ private fun MatchListScreen(
                             Column(horizontalAlignment = Alignment.End) {
                                 IconButton(onClick = { onToggleFollow(match) }, modifier = Modifier.size(34.dp)) {
                                     Text(
-                                        if (match.id in followedMatchIds) "📡" else "◎",
+                                        "🧭",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = if (match.id in followedMatchIds) MaterialTheme.colorScheme.primary
+                                        color = if (match.id in followedMatchIds) Color(0xFFD6B46A)
                                             else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -2097,8 +2103,7 @@ private fun StatisticsDataCard(
     fun teamPanel(title: String, keySuffix: String, tint: Color) {
         Card(
             Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))
-        ) {
+            shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)), colors = CardDefaults.cardColors(containerColor = Color(0xFF121A27))        ) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(title, color = tint, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                 rows.forEach { (label, key) ->
@@ -2797,8 +2802,7 @@ private fun localAssistantReply(
     }
     val analysis = currentAnalysis?.optJSONObject("analysis") ?: currentAnalysis
     val stats = analysis?.optJSONObject("statistics")
-        ?: currentAnalysis?.optJSONObject("statistics")
-    val half = analysis?.optInt("currentHalf", 0) ?: 0
+        ?: currentAnalysis?.optJSONObject("statistics")    val half = analysis?.optInt("currentHalf", 0) ?: 0
     val period = if (half == 1) "İlk yarı" else if (half == 2) "İkinci yarı" else "Devre arası / maç öncesi"
     val market = when (half) {
         1 -> analysis?.optJSONObject("firstHalf")
@@ -3497,8 +3501,7 @@ private fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Kalibrasyon performansını göster")
-                    Switch(
-                        checked = showCalibrationDetails,
+                    Switch(                        checked = showCalibrationDetails,
                         onCheckedChange = onCalibrationDetails
                     )
                 }
