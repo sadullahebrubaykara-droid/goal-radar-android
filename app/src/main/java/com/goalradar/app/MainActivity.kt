@@ -151,7 +151,11 @@ object ProfileService {
 }
 
 object MembershipService {
+    @Volatile
+    private var verifiedPremium = false
+
     private fun clearUnverified(context: Context) {
+        verifiedPremium = false
         context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
             .edit()
             .putBoolean("premium", false)
@@ -160,9 +164,13 @@ object MembershipService {
             .apply()
     }
 
-    fun isPremium(context: Context): Boolean =
-        context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
-            .getBoolean("premium", false)
+    // Only the server-verified in-memory state can unlock Premium in this app process.
+    // A persisted preference is display/cache data, never an authorization source.
+    fun isPremium(context: Context): Boolean = verifiedPremium
+
+    fun reset() {
+        verifiedPremium = false
+    }
 
     suspend fun refreshFromServer(context: Context): Boolean =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -186,6 +194,7 @@ object MembershipService {
                 .putLong("verified_at", System.currentTimeMillis())
                 .putString("plan", body.get("plan")?.asString ?: "free")
                 .apply()
+            verifiedPremium = premium
             premium
         }
 }
@@ -624,7 +633,7 @@ fun GoalPusulaApp(
 ) {
     val context = LocalContext.current
     val appScope = rememberCoroutineScope()
-    var premiumStatus by remember { mutableStateOf(MembershipService.isPremium(context)) }
+    var premiumStatus by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         premiumStatus = MembershipService.refreshFromServer(context)
     }
@@ -1274,6 +1283,7 @@ fun GoalPusulaApp(
                         onSignOut = {
                             FirebaseAccountService.signOut()
                             premiumStatus = false
+                            MembershipService.reset()
                             context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
                                 .edit().clear().apply()
                             name = ""
