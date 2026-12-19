@@ -899,19 +899,30 @@ fun GoalPusulaApp(
     // Fetch every live match analysis in one request instead of polling from each card.
     fun loadLiveAnalyses() {
         Backend.get("/api/analysis") { response ->
-            val rows = response?.optJSONArray("matches")
-            if (response?.optBoolean("success", false) == true && rows != null) {
-                val updated = mutableMapOf<String, JSONObject>()
-                for (index in 0 until rows.length()) {
-                    val item = rows.optJSONObject(index) ?: continue
-                    val id = item.optString("id")
-                    if (id.isBlank()) continue
-                    val itemAnalysis = item.optJSONObject("analysis")
-                        ?: item.optJSONObject("data")
-                        ?: continue
-                    updated[id] = itemAnalysis
+            appScope.launch {
+                val updated = try {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        val rows = response?.optJSONArray("matches")
+                        if (response?.optBoolean("success", false) != true || rows == null) {
+                            null
+                        } else {
+                            buildMap<String, JSONObject> {
+                                for (index in 0 until rows.length()) {
+                                    val item = rows.optJSONObject(index) ?: continue
+                                    val id = item.optString("id")
+                                    if (id.isBlank()) continue
+                                    val itemAnalysis = item.optJSONObject("analysis")
+                                        ?: item.optJSONObject("data")
+                                        ?: continue
+                                    put(id, itemAnalysis)
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    null
                 }
-                liveAnalyses = updated
+                if (updated != null) liveAnalyses = updated
             }
         }
     }
