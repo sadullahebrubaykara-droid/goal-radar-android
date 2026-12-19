@@ -697,7 +697,8 @@ fun GoalPusulaApp(
         Backend.get("/api/matches/today?tz=Europe%2FIstanbul") { response ->
             appScope.launch {
                 val previousMatches = matches
-                val merged = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                val merged = try {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val parsed = parseMatches(response)
 
             // Providers may change fixture IDs, shift kickoff timestamps by timezone,
@@ -787,6 +788,12 @@ fun GoalPusulaApp(
                     .thenBy { it.league }
                     .thenBy { it.home }
             )
+                    }
+                } catch (processingError: Exception) {
+                    matchesRequestInFlight = false
+                    loading = false
+                    error = "Maç verileri işlenemedi. Lütfen biraz sonra yeniden dene."
+                    return@launch
                 }
 
             // Compare only previously loaded fixtures to avoid false alerts on first load.
