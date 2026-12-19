@@ -2076,6 +2076,7 @@ private fun StatisticsDataCard(
     val specialMarkets = analysis?.optJSONObject("specialMarkets")
     if (stats == null) {
         Text("İstatistik verisi henüz mevcut değil.")
+        GoalEventImpactNote()
         SpecialMarketModelsCard(specialMarkets)
         return
     }
@@ -2135,7 +2136,37 @@ private fun StatisticsDataCard(
         Text("Sağlayıcı ev/deplasman ayrıntısını sunmadığı için karşılaştırmalı değerler henüz yok.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    GoalEventImpactNote()
     SpecialMarketModelsCard(specialMarkets)
+}
+
+@Composable
+private fun GoalEventImpactNote() {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+        )
+    ) {
+        Column(
+            Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                "KORNER VE KART ETKİSİ",
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                "Kornerler, tehlikeli atak katkısına sınırlı biçimde eklenir. Sarı ve kırmızı kartlar " +
+                    "takımların hücum etkisini takım bazında ayarlar. Bunlar gol tahmininin ayrı ağırlık " +
+                    "faktörleri değildir; mevcut istatistiklere bağlı bağlamsal etkilerdir. " +
+                    "PitchAPI verisi gelmediğinde ilgili etki uygulanmaz.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }
 
 @Composable
