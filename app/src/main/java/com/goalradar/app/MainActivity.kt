@@ -591,6 +591,7 @@ fun GoalPusulaApp(
     onNotificationHandled: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val appScope = rememberCoroutineScope()
     var page by remember { mutableStateOf(Page.MATCHES) }
     var pageStack by remember { mutableStateOf(listOf(Page.MATCHES)) }
     var matchFilter by remember { mutableStateOf("Bülten") }
@@ -693,6 +694,9 @@ fun GoalPusulaApp(
         // The daily endpoint already contains live, scheduled and completed fixtures.
         // One request avoids two competing lists and reduces UI/network churn.
         Backend.get("/api/matches/today?tz=Europe%2FIstanbul") { response ->
+            appScope.launch {
+                val previousMatches = matches
+                val merged = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val parsed = parseMatches(response)
 
             // Providers may change fixture IDs, shift kickoff timestamps by timezone,
@@ -762,7 +766,7 @@ fun GoalPusulaApp(
             // Keep every previously visible live match if a refresh omits it.
             // Also collapse it into a newly returned record if its provider ID or
             // kickoff timestamp changed between refreshes.
-            for (old in matches.filter {
+            for (old in previousMatches.filter {
                 (it.live || isLiveStatus(it.status)) && !isFinishedStatus(it.status)
             }) {
                 val existingIndex = mergedByFixture.indexOfFirst { existing ->
@@ -776,16 +780,17 @@ fun GoalPusulaApp(
                 }
             }
 
-            val merged = mergedByFixture.sortedWith(
+            mergedByFixture.sortedWith(
                 compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
                     .thenByDescending { it.live || isLiveStatus(it.status) }
                     .thenBy { it.league }
                     .thenBy { it.home }
             )
+                }
 
             // Compare only previously loaded fixtures to avoid false alerts on first load.
             if (notificationEnabled) {
-                val previousById = matches.associateBy { it.id }
+                val previousById = previousMatches.associateBy { it.id }
                 merged.filter { it.id in followedMatchIds }.forEach { updatedMatch ->
                     val previous = previousById[updatedMatch.id] ?: return@forEach
                     val oldScore = "${previous.homeScore}:${previous.awayScore}"
@@ -835,6 +840,7 @@ fun GoalPusulaApp(
                 error = "Sunucuya bağlanılamadı. Bağlantıyı kontrol edip tekrar deneyin."
             } else if (merged.isEmpty() && matches.isEmpty()) {
                 error = "Sunucu cevap verdi ancak maç listesi boş. Biraz sonra tekrar deneyin."
+            }
             }
         }
     }
