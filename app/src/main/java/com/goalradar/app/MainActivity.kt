@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
@@ -63,7 +64,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         pendingNotificationMatchId.value =
             intent.getStringExtra(NotificationService.EXTRA_MATCH_ID)
-        FcmTokenRegistrar.fetchAndRegister(this)
+        runCatching { FcmTokenRegistrar.fetchAndRegister(this) }
+            .onFailure { Log.w("GolPusulaStartup", "FCM registration skipped; app startup continues", it) }
         // Keep splash timing owned by the Activity, not by the large app composition.
         splashHandler.postDelayed({ splashVisible.value = false }, 2200L)
         setContent {
@@ -653,10 +655,10 @@ fun GoalPusulaApp(
     BackHandler(enabled = pageStack.size > 1) { navigateBack() }
 
     var name by remember {
-        mutableStateOf(FirebaseAccountService.currentName().ifBlank { ProfileService.name(context) })
+        mutableStateOf(runCatching { FirebaseAccountService.currentName() }.getOrDefault("").ifBlank { ProfileService.name(context) })
     }
     var email by remember {
-        mutableStateOf(FirebaseAccountService.currentEmail().orEmpty().ifBlank { ProfileService.email(context) })
+        mutableStateOf(runCatching { FirebaseAccountService.currentEmail().orEmpty() }.getOrDefault("").ifBlank { ProfileService.email(context) })
     }
     var authMessage by remember { mutableStateOf("") }
     var authLoading by remember { mutableStateOf(false) }
