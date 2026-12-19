@@ -1241,7 +1241,7 @@ private data class RadarSignal(
     val match: MatchItem,
     val label: String,
     val probability: Double,
-    val verified: Boolean,
+    val calibrated: Boolean,
     val calibrationSamples: Int
 )
 
@@ -1280,10 +1280,10 @@ private fun collectRadarSignals(
                 val samples = market.optInt("calibrationSamples", 0)
                 // Team-side markets have not yet passed a separate confidence-band
                 // validation. They remain visible as watch signals, never as verified.
-                val verified = key == "total" && calibrated && samples >= 50 &&
+                val isCalibrated = key == "total" && calibrated && samples >= 50 &&
                     analysis.optString("dataFreshness", "current") == "current"
-                val signalLabel = if (verified) label else "$label • doğrulama bekliyor"
-                signals.add(RadarSignal(match, signalLabel, yes, verified, samples))
+                val signalLabel = if (isCalibrated) "$label • kalibrasyonlu" else "$label • kalibrasyon bekliyor"
+                signals.add(RadarSignal(match, signalLabel, yes, isCalibrated, samples))
             }
         }
     }
@@ -1342,7 +1342,7 @@ private fun MatchListScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            if (radarSignals.any { it.verified }) "📡 DOĞRULANMIŞ RADAR SİNYALLERİ" else "📡 RADAR İZLEME SİNYALLERİ",
+                            if (radarSignals.any { it.calibrated }) "📡 KALİBRASYONLU RADAR SİNYALLERİ" else "📡 RADAR İZLEME SİNYALLERİ",
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF35E6A0), style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.weight(1f))
@@ -1352,7 +1352,7 @@ private fun MatchListScreen(
                     radarSignals.forEach { signal ->
                         Surface(
                             onClick = { onSelect(signal.match) },
-                            color = if (signal.verified) Color(0xFF1A4034) else Color(0xFF34301D),
+                            color = if (signal.calibrated) Color(0xFF1A4034) else Color(0xFF34301D),
                             shape = MaterialTheme.shapes.small
                         ) {
                             Row(
@@ -1363,11 +1363,11 @@ private fun MatchListScreen(
                                     Text("${signal.match.home} - ${signal.match.away}",
                                         color = Color.White, fontWeight = FontWeight.SemiBold,
                                         style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                                    Text(signal.label, color = if (signal.verified) Color(0xFFB7DCCB) else Color(0xFFE7D39A),
+                                    Text(signal.label, color = if (signal.calibrated) Color(0xFFB7DCCB) else Color(0xFFE7D39A),
                                         style = MaterialTheme.typography.labelSmall)
                                 }
                                 Text("%" + String.format(Locale("tr", "TR"), "%.1f", signal.probability),
-                                    color = if (signal.verified) Color(0xFF35E6A0) else Color(0xFFE7D39A), fontWeight = FontWeight.ExtraBold)
+                                    color = if (signal.calibrated) Color(0xFF35E6A0) else Color(0xFFE7D39A), fontWeight = FontWeight.ExtraBold)
                             }
                         }
                     }
