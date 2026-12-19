@@ -14,6 +14,7 @@ object FirebaseAccountService {
 
     fun currentEmail(): String? = auth.currentUser?.email
     fun currentName(): String = auth.currentUser?.displayName.orEmpty()
+    fun currentUid(): String? = auth.currentUser?.uid
     fun isSignedIn(): Boolean = auth.currentUser != null
 
     private fun readableAuthError(error: Exception?, action: String): String {
