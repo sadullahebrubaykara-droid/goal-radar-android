@@ -935,7 +935,7 @@ fun GoalPusulaApp(
     LaunchedEffect(Unit) {
         // Restore cached fixtures on IO/Default so app startup and first navigation
         // remain responsive even when the saved JSON contains hundreds of matches.
-        val cachedMatches = withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val cachedMatches = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 val cache = context.getSharedPreferences("goal_matches_cache", Context.MODE_PRIVATE)
                 val savedAt = cache.getLong("saved_at", 0L)
@@ -943,7 +943,7 @@ fun GoalPusulaApp(
                 if (payload.isNullOrBlank() ||
                     System.currentTimeMillis() - savedAt > 12L * 60L * 60L * 1000L
                 ) emptyList()
-                else withContext(kotlinx.coroutines.Dispatchers.Default) {
+                else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     parseMatches(JSONObject(payload)).filterNot {
                         it.live || isLiveStatus(it.status)
                     }
