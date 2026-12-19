@@ -272,8 +272,21 @@ private fun JSONObject.matchArray(): JSONArray {
 
 private fun normalizedStatus(value: String): String =
     value.trim().lowercase(Locale.ROOT)
-        .replace('-', '_')
-        .replace(' ', '_')
+        .replace(Regex("[\\s-]+"), "_")
+        .replace(Regex("_+"), "_")
+
+private fun isHalfTimeStatus(value: String): Boolean {
+    val status = normalizedStatus(value)
+    return status in setOf(
+        "ht", "half_time", "halftime", "half_time_break", "halftime_break",
+        "half_time_ended", "first_half_ended", "end_of_first_half",
+        "interval", "mid_game", "break", "break_time"
+    ) || status.contains("half_time") && (
+        status.contains("break") || status.contains("end") || status.contains("finished")
+    ) || status.contains("halftime") && (
+        status.contains("break") || status.contains("end") || status.contains("finished")
+    )
+}
 
 private fun isFinishedStatus(value: String): Boolean =
     normalizedStatus(value) in setOf(
@@ -288,7 +301,7 @@ private fun isLiveStatus(value: String): Boolean {
     return status in setOf(
         "live", "started", "in_play", "inplay", "in_progress",
         "1h", "2h", "first_half", "second_half", "firsthalf",
-        "secondhalf", "halftime", "half_time", "ht", "break",
+        "secondhalf", "halftime", "half_time", "ht", "break", "interval", "mid_game",
         "et", "extra_time", "extra_time_first_half",
         "extra_time_second_half", "penalties", "penalty_shootout",
         "penalty"
@@ -478,7 +491,7 @@ private fun countryFlag(code: String, country: String = ""): String {
 
 private fun matchTimeLabel(match: MatchItem): String {
     if (isFinishedStatus(match.status)) return "BİTTİ"
-    if (normalizedStatus(match.status) in setOf("ht", "half_time", "halftime", "break", "half_time_break")) {
+    if (isHalfTimeStatus(match.status)) {
         return "İLK YARI BİTTİ • DEVRE ARASI"
     }
     if (match.live || isLiveStatus(match.status)) {
@@ -1309,7 +1322,7 @@ private fun CompactGoalPrediction(match: MatchItem, analysis: JSONObject?) {
     // Match status takes priority so a stale backend analysis cannot keep 1H
     // predictions visible after halftime or after the second half has started.
     val activeHalf = when {
-        status in setOf("ht", "half_time", "halftime", "break") -> 0
+        isHalfTimeStatus(status) -> 0
         status in setOf("2h", "second_half", "secondhalf") -> 2
         status in setOf("1h", "first_half", "firsthalf") -> 1
         backendHalf == 2 -> 2
