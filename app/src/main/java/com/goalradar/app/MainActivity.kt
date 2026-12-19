@@ -583,6 +583,10 @@ fun GoalPusulaApp(
         }
     }
     var matches by remember { mutableStateOf<List<MatchItem>>(emptyList()) }
+    var followedMatchIds by remember {
+        mutableStateOf(context.getSharedPreferences("goal_followed_matches", Context.MODE_PRIVATE)
+            .getStringSet("ids", emptySet())?.toSet() ?: emptySet())
+    }
     var selectedMatch by remember { mutableStateOf<MatchItem?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -626,6 +630,23 @@ fun GoalPusulaApp(
     }
 
     var matchesRequestInFlight by remember { mutableStateOf(false) }
+
+    fun toggleFollow(match: MatchItem) {
+        val updated = followedMatchIds.toMutableSet()
+        val nowFollowing = if (match.id in updated) { updated.remove(match.id); false }
+            else { updated.add(match.id); true }
+        followedMatchIds = updated
+        context.getSharedPreferences("goal_followed_matches", Context.MODE_PRIVATE)
+            .edit().putStringSet("ids", updated.toSet()).apply()
+        if (nowFollowing) {
+            NotificationService(context).showPrediction(
+                title = "Maç takibe alındı",
+                message = "${match.home} - ${match.away} maçındaki gelişmeler bildirilecek.",
+                notificationId = match.id.hashCode(), matchId = match.id,
+                notificationType = "follow_started"
+            )
+        }
+    }
 
     fun loadMatches() {
         // Avoid overlapping refreshes when resume, manual refresh and polling coincide.
@@ -689,6 +710,40 @@ fun GoalPusulaApp(
                     .thenBy { it.league }
                     .thenBy { it.home }
             )
+
+            // Compare only previously loaded fixtures to avoid false alerts on first load.
+            if (notificationEnabled) {
+                val previousById = matches.associateBy { it.id }
+                merged.filter { it.id in followedMatchIds }.forEach { updatedMatch ->
+                    val previous = previousById[updatedMatch.id] ?: return@forEach
+                    val oldScore = "${previous.homeScore}:${previous.awayScore}"
+                    val newScore = "${updatedMatch.homeScore}:${updatedMatch.awayScore}"
+                    if (oldScore != newScore && previous.homeScore.isNotBlank() &&
+                        previous.awayScore.isNotBlank() && updatedMatch.homeScore.isNotBlank() &&
+                        updatedMatch.awayScore.isNotBlank()) {
+                        NotificationService(context).showPrediction(
+                            title = "Takip ettiğin maçta gol!",
+                            message = "${updatedMatch.home} ${updatedMatch.homeScore} - ${updatedMatch.awayScore} ${updatedMatch.away}",
+                            notificationId = updatedMatch.id.hashCode(), matchId = updatedMatch.id,
+                            notificationType = "follow_goal"
+                        )
+                    } else if (!isLiveStatus(previous.status) && isLiveStatus(updatedMatch.status)) {
+                        NotificationService(context).showPrediction(
+                            title = "Takip ettiğin maç başladı",
+                            message = "${updatedMatch.home} - ${updatedMatch.away}",
+                            notificationId = updatedMatch.id.hashCode() xor 0x51A7,
+                            matchId = updatedMatch.id, notificationType = "follow_started_live"
+                        )
+                    } else if (!isFinishedStatus(previous.status) && isFinishedStatus(updatedMatch.status)) {
+                        NotificationService(context).showPrediction(
+                            title = "Takip ettiğin maç sona erdi",
+                            message = "${updatedMatch.home} ${updatedMatch.homeScore} - ${updatedMatch.awayScore} ${updatedMatch.away}",
+                            notificationId = updatedMatch.id.hashCode() xor 0x71A7,
+                            matchId = updatedMatch.id, notificationType = "follow_finished"
+                        )
+                    }
+                }
+            }
 
             matchesRequestInFlight = false
             loading = false
@@ -935,6 +990,8 @@ fun GoalPusulaApp(
                         onRefresh = { loadMatches() },
                         liveAnalyses = liveAnalyses,
                         listState = matchListState,
+                        followedMatchIds = followedMatchIds,
+                        onToggleFollow = { toggleFollow(it) },
                         onSelect = {
                             selectedMatch = it
                             navigateTo(Page.DETAIL)
@@ -1149,6 +1206,8 @@ private fun MatchListScreen(
     onRefresh: () -> Unit,
     liveAnalyses: Map<String, JSONObject>,
     listState: LazyListState,
+    followedMatchIds: Set<String>,
+    onToggleFollow: (MatchItem) -> Unit,
     onSelect: (MatchItem) -> Unit
 ) {
     val visible = matches.filter { match ->
@@ -1327,6 +1386,14 @@ private fun MatchListScreen(
                                 }
                             }
                             Column(horizontalAlignment = Alignment.End) {
+                                IconButton(onClick = { onToggleFollow(match) }, modifier = Modifier.size(34.dp)) {
+                                    Text(
+                                        if (match.id in followedMatchIds) "📡" else "◎",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = if (match.id in followedMatchIds) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 Text(
                                     "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                                     style = MaterialTheme.typography.titleMedium,
