@@ -3182,12 +3182,12 @@ private fun ProfileScreen(
             }
         }
         Card(
-            Modifier.fillMaxWidth(),
+            onClick = onPremium,
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             border = BorderStroke(1.dp, Color(0xFF2B7658)),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF10271E)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            onClick = onPremium
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(18.dp),
