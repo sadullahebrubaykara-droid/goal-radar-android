@@ -41,10 +41,11 @@ fun MatchChatScreen(match: MatchItem, onPremiumRequired: () -> Unit = {}) {
     var status by remember(match.id) { mutableStateOf("") }
     var isModerator by remember(user?.uid) { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val moderatorUid = user?.uid.orEmpty()
 
     LaunchedEffect(user?.uid) {
         isModerator = false
-        user?.getIdTokenResult(true)
+        user?.getIdToken(true)
             ?.addOnSuccessListener { token -> isModerator = token.claims["moderator"] == true }
             ?.addOnFailureListener { isModerator = false }
     }
@@ -128,10 +129,10 @@ fun MatchChatScreen(match: MatchItem, onPremiumRequired: () -> Unit = {}) {
                         Text(item.userName, style = MaterialTheme.typography.labelMedium)
                         Text(item.text)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { roomMessageUpdate(db, match.id, item.id, user.uid, "approved") }) {
+                            Button(onClick = { roomMessageUpdate(db, match.id, item.id, moderatorUid, "approved") }) {
                                 Text("Onayla")
                             }
-                            OutlinedButton(onClick = { roomMessageUpdate(db, match.id, item.id, user.uid, "rejected") }) {
+                            OutlinedButton(onClick = { roomMessageUpdate(db, match.id, item.id, moderatorUid, "rejected") }) {
                                 Text("Reddet")
                             }
                         }
