@@ -675,7 +675,7 @@ fun GoalPusulaApp(
         followedMatchIds = updated
         context.getSharedPreferences("goal_followed_matches", Context.MODE_PRIVATE)
             .edit().putStringSet("ids", updated.toSet()).apply()
-        followNotice = if (nowFollowing) "📡 ${match.home} - ${match.away} takibe alındı." else "Takip kaldırıldı: ${match.home} - ${match.away}"
+        followNotice = if (nowFollowing) "🧭 ${match.home} - ${match.away} takibe alındı." else "Takip kaldırıldı: ${match.home} - ${match.away}"
         if (nowFollowing) {
             NotificationService(context).showPrediction(
                 title = "Maç takibe alındı",
@@ -1154,7 +1154,7 @@ fun GoalPusulaApp(
                                 match = match,
                                 analysis = analysis,
                                 details = matchDetails,
-                                onBack = { navigateTo(Page.MATCHES) },
+                                onBack = { navigateBack() },
                                 onRefresh = {
                                     loadAnalysis(match)
                                     loadMatchDetails(match)
@@ -1709,7 +1709,7 @@ private fun MatchListScreen(
                             Column(horizontalAlignment = Alignment.End) {
                                 IconButton(onClick = { onToggleFollow(match) }, modifier = Modifier.size(34.dp)) {
                                     Text(
-                                        if (match.id in followedMatchIds) "📡" else "◎",
+                                        if (match.id in followedMatchIds) "🧭" else "◎",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = if (match.id in followedMatchIds) MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.onSurfaceVariant
