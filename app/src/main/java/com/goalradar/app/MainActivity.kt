@@ -50,6 +50,7 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val SERVER_URL = "https://goal-radar-backend.onrender.com"
 
@@ -606,6 +607,7 @@ fun GoalPusulaApp(
     onNotificationHandled: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val appScope = rememberCoroutineScope()
     var premiumStatus by remember { mutableStateOf(MembershipService.isPremium(context)) }
     LaunchedEffect(Unit) {
         premiumStatus = MembershipService.refreshFromServer(context)
@@ -1212,6 +1214,9 @@ fun GoalPusulaApp(
                                     name = FirebaseAccountService.currentName()
                                     email = FirebaseAccountService.currentEmail().orEmpty()
                                     ProfileService.save(context, name, email)
+                                    appScope.launch {
+                                        premiumStatus = MembershipService.refreshFromServer(context)
+                                    }
                                     navigateTo(Page.PROFILE)
                                 }
                             }
@@ -1226,6 +1231,9 @@ fun GoalPusulaApp(
                                     name = FirebaseAccountService.currentName()
                                     email = FirebaseAccountService.currentEmail().orEmpty()
                                     ProfileService.save(context, name, email)
+                                    appScope.launch {
+                                        premiumStatus = MembershipService.refreshFromServer(context)
+                                    }
                                     navigateTo(Page.PROFILE)
                                 }
                             }
@@ -1261,6 +1269,7 @@ fun GoalPusulaApp(
                     )
 
                     Page.PREMIUM -> PremiumScreen(
+                        premium = premiumStatus,
                         onBack = { navigateTo(Page.PROFILE) }
                     )
 
@@ -3328,7 +3337,7 @@ private fun LegalNoticeScreen(
 }
 
 @Composable
-private fun PremiumScreen(onBack: () -> Unit) {
+private fun PremiumScreen(premium: Boolean, onBack: () -> Unit) {
     val premiumGreen = MaterialTheme.colorScheme.primary
     val premiumText = MaterialTheme.colorScheme.onSurface
     val premiumMuted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3392,11 +3401,13 @@ private fun PremiumScreen(onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Surface(
-                    color = Color(0xFF183F30),
-                    shape = RoundedCornerShape(12.dp)
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Text(
-                        "ÜYELİK SATIŞI HENÜZ AÇIK DEĞİL",
+                        if (premium) "SINIRSIZ SAHİP PREMIUM AKTİF"
+                        else "PREMIUM HESAP DOĞRULAMASI BEKLENİYOR",
                         Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                         color = premiumGreen,
                         style = MaterialTheme.typography.labelSmall,
@@ -3450,7 +3461,10 @@ private fun PremiumScreen(onBack: () -> Unit) {
             style = MaterialTheme.typography.titleMedium
         )
         Text(
-            "Sana özel süresiz Premium erişimini güvenli biçimde etkinleştirmek için Firebase hesabının sunucuda doğrulanması gerekiyor. Bu doğrulama tamamlanana kadar bu ekran üyelik durumunu değiştirmez.",
+            if (premium)
+                "Bu Firebase hesabında sana özel ömür boyu Premium üyelik aktif. Süre sınırı ve kullanım limiti yoktur."
+            else
+                "Premium yetkisi, giriş yaptığın Firebase hesabı sunucuda doğrulandıktan sonra gösterilir. Doğrulama tamamlanmadan üyelik durumu değiştirilmez.",
             color = premiumMuted,
             style = MaterialTheme.typography.bodySmall
         )
