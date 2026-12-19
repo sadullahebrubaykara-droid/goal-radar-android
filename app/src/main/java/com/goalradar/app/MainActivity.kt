@@ -150,18 +150,11 @@ object ProfileService {
 }
 
 object MembershipService {
-    // Sahip üyeliği Firebase hesabının değişmeyen UID değerine bağlıdır.
-    // Böylece uygulama yeniden kurulduğunda veya cihaz değiştiğinde korunur.
-    private const val OWNER_PREMIUM_UID = "ppZuUKmz7NRWPizPu7Et8tpi9Bq1"
-
-    fun isPremium(context: Context): Boolean {
-        if (FirebaseAccountService.currentUid() == OWNER_PREMIUM_UID) return true
-        return context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
+    // Gerçek sahip üyeliği sunucu tarafında Firebase ID token doğrulamasıyla
+    // teyit edilmelidir. İstemci içindeki UID kontrolü tek başına güvenli değildir.
+    fun isPremium(context: Context): Boolean =
+        context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
             .getBoolean("premium", false)
-    }
-
-    fun isLifetimeOwner(context: Context): Boolean =
-        FirebaseAccountService.currentUid() == OWNER_PREMIUM_UID
 }
 
 object StatisticsService {
@@ -3434,7 +3427,7 @@ private fun PremiumScreen(onBack: () -> Unit) {
             style = MaterialTheme.typography.titleMedium
         )
         Text(
-            "Premium erişimi hesaba bağlıdır. Sana özel sınırsız üyelik, tanımlı Firebase sahip hesabında süre ve kullanım limiti olmadan çalışır. Diğer üyelik türleri için ayrı satın alma altyapısı henüz etkin değildir.",
+            "Sana özel süresiz Premium erişimini güvenli biçimde etkinleştirmek için Firebase hesabının sunucuda doğrulanması gerekiyor. Bu doğrulama tamamlanana kadar bu ekran üyelik durumunu değiştirmez.",
             color = premiumMuted,
             style = MaterialTheme.typography.bodySmall
         )
