@@ -71,18 +71,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Color(0xFF34D399),
-                    onPrimary = Color(0xFF06251B),
-                    secondary = Color(0xFF6EE7B7),
-                    onSecondary = Color(0xFF06251B),
-                    background = Color(0xFF080D0B),
-                    onBackground = Color(0xFFF2F7F4),
-                    surface = Color(0xFF111B16),
-                    onSurface = Color(0xFFF2F7F4),
-                    surfaceVariant = Color(0xFF1A2922),
-                    onSurfaceVariant = Color(0xFFB5C5BC),
-                    outline = Color(0xFF40564A),
-                    error = Color(0xFFEF5350)
+                    primary = Color(0xFFD6B46A),
+                    onPrimary = Color(0xFF17130A),
+                    secondary = Color(0xFFE8D29A),
+                    onSecondary = Color(0xFF17130A),
+                    background = Color(0xFF080D16),
+                    onBackground = Color(0xFFF2F5F8),
+                    surface = Color(0xFF121A27),
+                    onSurface = Color(0xFFF2F5F8),
+                    surfaceVariant = Color(0xFF202B3A),
+                    onSurfaceVariant = Color(0xFFB7C2D0),
+                    outline = Color(0xFF39465A),
+                    error = Color(0xFFFF6B6B)
                 )
             ) {
                 GoalPusulaApp(
@@ -1027,10 +1027,10 @@ fun GoalPusulaApp(
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color(0xFF060B09),
-                        titleContentColor = Color(0xFFF2F7F4),
-                        actionIconContentColor = Color(0xFF34D399),
-                        scrolledContainerColor = Color(0xFF060B09)
+                        containerColor = Color(0xFF0E1521),
+                        titleContentColor = Color(0xFFF2F5F8),
+                        actionIconContentColor = Color(0xFFD6B46A),
+                        scrolledContainerColor = Color(0xFF0E1521)
                     ),
                     title = {
                         Column {
@@ -1050,8 +1050,8 @@ fun GoalPusulaApp(
             },
             bottomBar = {
                 NavigationBar(
-                    containerColor = Color(0xFF0A130F),
-                    contentColor = Color(0xFFA3B5AA),
+                    containerColor = Color(0xFF0E1521),
+                    contentColor = Color(0xFFB7C2D0),
                     windowInsets = NavigationBarDefaults.windowInsets,
                     tonalElevation = 0.dp
                 ) {
