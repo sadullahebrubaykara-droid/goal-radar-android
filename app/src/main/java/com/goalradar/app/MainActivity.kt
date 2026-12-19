@@ -702,12 +702,12 @@ fun GoalPusulaApp(
                 val other = if (preferred === previous) incoming else previous
                 return preferred.copy(
                     id = previous.id, // stable LazyColumn key and follow-subscription ID
-                    homeScore = preferred.homeScore.ifBlank { other.homeScore },
-                    awayScore = preferred.awayScore.ifBlank { other.awayScore },
+                    homeScore = incoming.homeScore.ifBlank { previous.homeScore.ifBlank { preferred.homeScore } },
+                    awayScore = incoming.awayScore.ifBlank { previous.awayScore.ifBlank { preferred.awayScore } },
                     status = if (keepLiveState) previous.status else preferred.status.ifBlank { other.status },
-                    minute = if (keepLiveState && incoming.minute.isBlank()) previous.minute
-                        else preferred.minute.ifBlank { other.minute },
-                    addedMinute = preferred.addedMinute.ifBlank { other.addedMinute },
+                    minute = if (incomingLive && incoming.minute.isNotBlank()) incoming.minute
+                        else if (keepLiveState) previous.minute else preferred.minute.ifBlank { other.minute },
+                    addedMinute = incoming.addedMinute.ifBlank { previous.addedMinute.ifBlank { preferred.addedMinute } },
                     live = if (keepLiveState) true else preferred.live || isLiveStatus(preferred.status),
                     kickoff = preferred.kickoff.ifBlank { other.kickoff },
                     finishedAt = preferred.finishedAt.ifBlank { other.finishedAt },
