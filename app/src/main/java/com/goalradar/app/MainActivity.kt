@@ -64,7 +64,22 @@ class MainActivity : ComponentActivity() {
         // Keep splash timing owned by the Activity, not by the large app composition.
         splashHandler.postDelayed({ splashVisible.value = false }, 2200L)
         setContent {
-            MaterialTheme {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFF34D399),
+                    onPrimary = Color(0xFF06251B),
+                    secondary = Color(0xFF6EE7B7),
+                    onSecondary = Color(0xFF06251B),
+                    background = Color(0xFF080D0B),
+                    onBackground = Color(0xFFF2F7F4),
+                    surface = Color(0xFF111B16),
+                    onSurface = Color(0xFFF2F7F4),
+                    surfaceVariant = Color(0xFF1A2922),
+                    onSurfaceVariant = Color(0xFFB5C5BC),
+                    outline = Color(0xFF40564A),
+                    error = Color(0xFFEF5350)
+                )
+            ) {
                 GoalPusulaApp(
                     splashVisible = splashVisible.value,
                     notificationMatchId = pendingNotificationMatchId.value,
