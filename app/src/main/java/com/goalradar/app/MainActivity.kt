@@ -587,6 +587,7 @@ fun GoalPusulaApp(
         mutableStateOf(context.getSharedPreferences("goal_followed_matches", Context.MODE_PRIVATE)
             .getStringSet("ids", emptySet())?.toSet() ?: emptySet())
     }
+    var followNotice by remember { mutableStateOf("") }
     var selectedMatch by remember { mutableStateOf<MatchItem?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -638,6 +639,7 @@ fun GoalPusulaApp(
         followedMatchIds = updated
         context.getSharedPreferences("goal_followed_matches", Context.MODE_PRIVATE)
             .edit().putStringSet("ids", updated.toSet()).apply()
+        followNotice = if (nowFollowing) "📡 ${match.home} - ${match.away} takibe alındı." else "Takip kaldırıldı: ${match.home} - ${match.away}"
         if (nowFollowing) {
             NotificationService(context).showPrediction(
                 title = "Maç takibe alındı",
@@ -721,6 +723,7 @@ fun GoalPusulaApp(
                     if (oldScore != newScore && previous.homeScore.isNotBlank() &&
                         previous.awayScore.isNotBlank() && updatedMatch.homeScore.isNotBlank() &&
                         updatedMatch.awayScore.isNotBlank()) {
+                        followNotice = "⚽ ${updatedMatch.home} - ${updatedMatch.away}: ${updatedMatch.homeScore}-${updatedMatch.awayScore}"
                         NotificationService(context).showPrediction(
                             title = "Takip ettiğin maçta gol!",
                             message = "${updatedMatch.home} ${updatedMatch.homeScore} - ${updatedMatch.awayScore} ${updatedMatch.away}",
@@ -991,6 +994,7 @@ fun GoalPusulaApp(
                         liveAnalyses = liveAnalyses,
                         listState = matchListState,
                         followedMatchIds = followedMatchIds,
+                        followNotice = followNotice,
                         onToggleFollow = { toggleFollow(it) },
                         onSelect = {
                             selectedMatch = it
@@ -1207,6 +1211,7 @@ private fun MatchListScreen(
     liveAnalyses: Map<String, JSONObject>,
     listState: LazyListState,
     followedMatchIds: Set<String>,
+    followNotice: String,
     onToggleFollow: (MatchItem) -> Unit,
     onSelect: (MatchItem) -> Unit
 ) {
@@ -1226,6 +1231,21 @@ private fun MatchListScreen(
     }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
+        if (followNotice.isNotBlank()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Text(
+                    followNotice,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
         ScrollableTabRow(
             selectedTabIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
                 .indexOf(filter).coerceAtLeast(0),
