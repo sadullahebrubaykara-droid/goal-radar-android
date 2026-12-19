@@ -667,52 +667,88 @@ fun GoalPusulaApp(
         // One request avoids two competing lists and reduces UI/network churn.
         Backend.get("/api/matches/today?tz=Europe%2FIstanbul") { response ->
             val parsed = parseMatches(response)
-            // A daily-feed response can be temporarily incomplete while providers
-            // rotate live fixtures. Never make an already-visible live match vanish
-            // just because one refresh omitted it. A matching finished fixture in
-            // the incoming response still wins and replaces the retained live row.
-            fun fixtureKey(match: MatchItem): String {
-                val teamsKey = listOf(match.home, match.away)
-                    .map { it.trim().lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "") }
-                    .sorted().joinToString("|")
-                val kickoffKey = match.kickoff.take(16)
-                return if (teamsKey.isNotBlank() && kickoffKey.isNotBlank()) {
-                    "$teamsKey|$kickoffKey"
-                } else match.id
+
+            // Providers may change fixture IDs, shift kickoff timestamps by timezone,
+            // or briefly label an already-live match as scheduled. Match identity is
+            // therefore based primarily on the two teams, with kickoff used only as
+            // a broad guard against confusing separate fixtures.
+            fun teamKey(value: String): String = value.trim()
+                .lowercase(Locale.ROOT)
+                .replace(Regex("[^\\p{L}\\p{N}]"), "")
+
+            fun sameFixture(a: MatchItem, b: MatchItem): Boolean {
+                val aTeams = listOf(teamKey(a.home), teamKey(a.away)).sorted()
+                val bTeams = listOf(teamKey(b.home), teamKey(b.away)).sorted()
+                if (aTeams.any { it.isBlank() } || aTeams != bTeams) return false
+                val aKickoff = kickoffTimeMillis(a.kickoff)
+                val bKickoff = kickoffTimeMillis(b.kickoff)
+                // A missing kickoff is common in partial live snapshots. Team pair
+                // still identifies the already-known live fixture in that case.
+                return aKickoff == null || bKickoff == null ||
+                    kotlin.math.abs(aKickoff - bKickoff) <= 18 * 60 * 60 * 1000L
             }
-            val incomingKeys = parsed.mapTo(mutableSetOf()) { fixtureKey(it) }
-            val retainedLive = matches.filter { old ->
-                (old.live || isLiveStatus(old.status)) &&
-                    !isFinishedStatus(old.status) &&
-                    fixtureKey(old) !in incomingKeys
+
+            fun mergeFixture(previous: MatchItem, incoming: MatchItem): MatchItem {
+                val previousLive = previous.live || isLiveStatus(previous.status)
+                val incomingFinished = isFinishedStatus(incoming.status)
+                // A scheduled/unknown snapshot must never downgrade a fixture that
+                // this device has already observed live. Only a finished state can
+                // replace that live state; backend terminal checks verify it too.
+                val keepLiveState = previousLive && !incomingFinished
+                val preferred = if (keepLiveState ||
+                    matchStatusPriority(previous) > matchStatusPriority(incoming)
+                ) previous else incoming
+                val other = if (preferred === previous) incoming else previous
+                return preferred.copy(
+                    id = previous.id, // stable LazyColumn key and follow-subscription ID
+                    homeScore = preferred.homeScore.ifBlank { other.homeScore },
+                    awayScore = preferred.awayScore.ifBlank { other.awayScore },
+                    status = if (keepLiveState) previous.status else preferred.status.ifBlank { other.status },
+                    minute = if (keepLiveState && incoming.minute.isBlank()) previous.minute
+                        else preferred.minute.ifBlank { other.minute },
+                    addedMinute = preferred.addedMinute.ifBlank { other.addedMinute },
+                    live = if (keepLiveState) true else preferred.live || isLiveStatus(preferred.status),
+                    kickoff = preferred.kickoff.ifBlank { other.kickoff },
+                    finishedAt = preferred.finishedAt.ifBlank { other.finishedAt },
+                    homeLogo = preferred.homeLogo.ifBlank { other.homeLogo },
+                    awayLogo = preferred.awayLogo.ifBlank { other.awayLogo },
+                    country = preferred.country.ifBlank { other.country },
+                    countryCode = preferred.countryCode.ifBlank { other.countryCode },
+                    league = preferred.league.ifBlank { other.league }
+                )
             }
-            val mergedByFixture = linkedMapOf<String, MatchItem>()
-            (parsed + retainedLive).forEach { candidate ->
-                val key = fixtureKey(candidate)
-                val previous = mergedByFixture[key]
-                if (previous == null) {
-                    mergedByFixture[key] = candidate
+
+            val mergedByFixture = mutableListOf<MatchItem>()
+            for (candidate in parsed) {
+                val existingIndex = mergedByFixture.indexOfFirst { existing ->
+                    existing.id == candidate.id || sameFixture(existing, candidate)
+                }
+                if (existingIndex >= 0) {
+                    mergedByFixture[existingIndex] =
+                        mergeFixture(mergedByFixture[existingIndex], candidate)
                 } else {
-                    // Provider feeds can briefly return the same fixture as both
-                    // live/scheduled and completed. A finished record must win,
-                    // otherwise today's Results tab can silently lose the final score.
-                    val preferred = if (
-                        matchStatusPriority(candidate) > matchStatusPriority(previous)
-                    ) candidate else previous
-                    val other = if (preferred === candidate) previous else candidate
-                    mergedByFixture[key] = preferred.copy(
-                        homeScore = preferred.homeScore.ifBlank { other.homeScore },
-                        awayScore = preferred.awayScore.ifBlank { other.awayScore },
-                        status = preferred.status.ifBlank { other.status },
-                        finishedAt = preferred.finishedAt.ifBlank { other.finishedAt },
-                        homeLogo = preferred.homeLogo.ifBlank { other.homeLogo },
-                        awayLogo = preferred.awayLogo.ifBlank { other.awayLogo },
-                        country = preferred.country.ifBlank { other.country },
-                        countryCode = preferred.countryCode.ifBlank { other.countryCode }
-                    )
+                    mergedByFixture.add(candidate)
                 }
             }
-            val merged = mergedByFixture.values.sortedWith(
+
+            // Keep every previously visible live match if a refresh omits it.
+            // Also collapse it into a newly returned record if its provider ID or
+            // kickoff timestamp changed between refreshes.
+            for (old in matches.filter {
+                (it.live || isLiveStatus(it.status)) && !isFinishedStatus(it.status)
+            }) {
+                val existingIndex = mergedByFixture.indexOfFirst { existing ->
+                    existing.id == old.id || sameFixture(existing, old)
+                }
+                if (existingIndex >= 0) {
+                    mergedByFixture[existingIndex] =
+                        mergeFixture(old, mergedByFixture[existingIndex])
+                } else {
+                    mergedByFixture.add(old)
+                }
+            }
+
+            val merged = mergedByFixture.sortedWith(
                 compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
                     .thenByDescending { it.live || isLiveStatus(it.status) }
                     .thenBy { it.league }
