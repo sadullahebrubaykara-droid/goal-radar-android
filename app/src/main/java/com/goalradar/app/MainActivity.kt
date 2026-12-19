@@ -1400,6 +1400,7 @@ private fun MatchListScreen(
             else -> isUpcomingMatch(match)
         }
     } }
+    val liveCount = remember(matches) { matches.count { it.live || isLiveStatus(it.status) } }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         val radarSignals = remember(matches, liveAnalyses) {
@@ -1490,7 +1491,7 @@ private fun MatchListScreen(
                     unselectedContentColor = Color(0xFF9AA8B8),
                     text = {
                         Text(
-                            tab,
+                            if (tab == "Canlı" && liveCount > 0) "Canlı ($liveCount)" else tab,
                             maxLines = 1,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (filter == tab) FontWeight.Bold else FontWeight.Medium
