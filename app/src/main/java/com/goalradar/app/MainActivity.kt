@@ -150,11 +150,27 @@ object ProfileService {
 }
 
 object MembershipService {
-    // Gerçek sahip üyeliği sunucu tarafında Firebase ID token doğrulamasıyla
-    // teyit edilmelidir. İstemci içindeki UID kontrolü tek başına güvenli değildir.
     fun isPremium(context: Context): Boolean =
         context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
             .getBoolean("premium", false)
+
+    suspend fun refreshFromServer(context: Context): Boolean =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val token = FirebaseAccountService.currentIdToken() ?: return@withContext false
+            val response = runCatching {
+                ApiClient.service.getMembership("Bearer $token")
+            }.getOrNull() ?: return@withContext false
+            if (!response.isSuccessful) return@withContext false
+            val body = response.body() ?: return@withContext false
+            val premium = body.get("isPremium")?.asBoolean == true
+            context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("premium", premium)
+                .putLong("verified_at", System.currentTimeMillis())
+                .putString("plan", body.get("plan")?.asString ?: "free")
+                .apply()
+            premium
+        }
 }
 
 object StatisticsService {
@@ -590,6 +606,10 @@ fun GoalPusulaApp(
     onNotificationHandled: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    var premiumStatus by remember { mutableStateOf(MembershipService.isPremium(context)) }
+    LaunchedEffect(Unit) {
+        premiumStatus = MembershipService.refreshFromServer(context)
+    }
     var page by remember { mutableStateOf(Page.MATCHES) }
     var pageStack by remember { mutableStateOf(listOf(Page.MATCHES)) }
     var matchFilter by remember { mutableStateOf("Bülten") }
@@ -1221,7 +1241,7 @@ fun GoalPusulaApp(
                     Page.PROFILE -> ProfileScreen(
                         name = name,
                         email = email,
-                        premium = MembershipService.isPremium(context),
+                        premium = premiumStatus,
                         onLogin = { navigateTo(Page.LOGIN) },
                         onPremium = { navigateTo(Page.PREMIUM) },
                         onHistory = { loadHistory(); navigateTo(Page.HISTORY) },
@@ -1229,6 +1249,9 @@ fun GoalPusulaApp(
                         onLegal = { navigateTo(Page.LEGAL) },
                         onSignOut = {
                             FirebaseAccountService.signOut()
+                            premiumStatus = false
+                            context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
+                                .edit().clear().apply()
                             name = ""
                             email = ""
                             ProfileService.save(context, "", "")
