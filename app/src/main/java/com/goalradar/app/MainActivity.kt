@@ -3567,7 +3567,7 @@ private fun EmptyScreen(message: String) {
             Text(
                 message,
                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
-                color = Color(0xFF91A49A),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
