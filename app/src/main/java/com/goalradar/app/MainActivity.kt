@@ -197,8 +197,10 @@ private object Backend {
                     .openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     // Render free service can need extra time to wake after inactivity.
-                    connectTimeout = 20000
-                    readTimeout = 60000
+                    connectTimeout = 15000
+                    // Keep a slow Render cold start from trapping the UI for a full minute.
+                    // A successful response is cached for the next launch.
+                    readTimeout = 30000
                     setRequestProperty("Accept", "application/json")
                 }
 
@@ -606,7 +608,26 @@ fun GoalPusulaApp(
             page = pageStack.last()
         }
     }
-    var matches by remember { mutableStateOf<List<MatchItem>>(emptyList()) }
+    var matches by remember {
+        mutableStateOf(
+            runCatching {
+                val cache = context.getSharedPreferences("goal_matches_cache", Context.MODE_PRIVATE)
+                val savedAt = cache.getLong("saved_at", 0L)
+                val payload = cache.getString("payload", null)
+                if (payload.isNullOrBlank() ||
+                    System.currentTimeMillis() - savedAt > 12L * 60L * 60L * 1000L
+                ) {
+                    emptyList()
+                } else {
+                    // Show cached fixtures immediately while Render wakes up.
+                    // Do not present an old live score/minute as if it were current.
+                    parseMatches(JSONObject(payload)).filterNot {
+                        it.live || isLiveStatus(it.status)
+                    }
+                }
+            }.getOrDefault(emptyList())
+        )
+    }
     var followedMatchIds by remember {
         mutableStateOf(context.getSharedPreferences("goal_followed_matches", Context.MODE_PRIVATE)
             .getStringSet("ids", emptySet())?.toSet() ?: emptySet())
@@ -817,6 +838,11 @@ fun GoalPusulaApp(
             matchesRequestInFlight = false
             loading = false
             if (response != null && response.optBoolean("success", true) && merged.isNotEmpty()) {
+                context.getSharedPreferences("goal_matches_cache", Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("payload", response.toString())
+                    .putLong("saved_at", System.currentTimeMillis())
+                    .apply()
                 matches = merged
                 selectedMatch?.let { selected ->
                     merged.firstOrNull { it.id == selected.id }?.let { selectedMatch = it }
