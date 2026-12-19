@@ -608,26 +608,9 @@ fun GoalPusulaApp(
             page = pageStack.last()
         }
     }
-    var matches by remember {
-        mutableStateOf(
-            runCatching {
-                val cache = context.getSharedPreferences("goal_matches_cache", Context.MODE_PRIVATE)
-                val savedAt = cache.getLong("saved_at", 0L)
-                val payload = cache.getString("payload", null)
-                if (payload.isNullOrBlank() ||
-                    System.currentTimeMillis() - savedAt > 12L * 60L * 60L * 1000L
-                ) {
-                    emptyList()
-                } else {
-                    // Show cached fixtures immediately while Render wakes up.
-                    // Do not present an old live score/minute as if it were current.
-                    parseMatches(JSONObject(payload)).filterNot {
-                        it.live || isLiveStatus(it.status)
-                    }
-                }
-            }.getOrDefault(emptyList())
-        )
-    }
+    // Start with an empty in-memory list. Reading and parsing a potentially large
+    // cached fixture payload here would run inside composition on the main thread.
+    var matches by remember { mutableStateOf<List<MatchItem>>(emptyList()) }
     var followedMatchIds by remember {
         mutableStateOf(context.getSharedPreferences("goal_followed_matches", Context.MODE_PRIVATE)
             .getStringSet("ids", emptySet())?.toSet() ?: emptySet())
@@ -950,6 +933,24 @@ fun GoalPusulaApp(
     }
 
     LaunchedEffect(Unit) {
+        // Restore cached fixtures on IO/Default so app startup and first navigation
+        // remain responsive even when the saved JSON contains hundreds of matches.
+        val cachedMatches = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val cache = context.getSharedPreferences("goal_matches_cache", Context.MODE_PRIVATE)
+                val savedAt = cache.getLong("saved_at", 0L)
+                val payload = cache.getString("payload", null)
+                if (payload.isNullOrBlank() ||
+                    System.currentTimeMillis() - savedAt > 12L * 60L * 60L * 1000L
+                ) emptyList()
+                else withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    parseMatches(JSONObject(payload)).filterNot {
+                        it.live || isLiveStatus(it.status)
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+        if (matches.isEmpty() && cachedMatches.isNotEmpty()) matches = cachedMatches
         PermissionManager.createChannel(context)
         loadMatches()
         loadHistory()
