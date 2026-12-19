@@ -1236,6 +1236,49 @@ fun GoalPusulaApp(
     }
 }
 
+
+private data class RadarSignal(
+    val match: MatchItem,
+    val label: String,
+    val probability: Double
+)
+
+private fun collectRadarSignals(
+    matches: List<MatchItem>,
+    analyses: Map<String, JSONObject>
+): List<RadarSignal> {
+    val signals = mutableListOf<RadarSignal>()
+    for (match in matches) {
+        if (!(match.live || isLiveStatus(match.status))) continue
+        val raw = analyses[match.id] ?: continue
+        val analysis = raw.optJSONObject("analysis") ?: raw
+        val half = activePredictionHalf(match, analysis)
+        if (half !in 1..2) continue
+        val period = if (half == 1)
+            analysis.optJSONObject("firstHalf") ?: analysis.optJSONObject("first_half")
+        else
+            analysis.optJSONObject("secondHalf") ?: analysis.optJSONObject("second_half")
+        if (period == null) continue
+        val periodLabel = if (half == 1) "İlk yarı" else "İkinci yarı"
+        val markets = listOf(
+            Triple("total", "$periodLabel gol olur", true),
+            Triple("home", "Ev sahibi gol atar", false),
+            Triple("away", "Deplasman gol atar", false)
+        )
+        for ((key, label, requireComplement) in markets) {
+            val market = period.optJSONObject(key) ?: continue
+            if (!market.optBoolean("available", false)) continue
+            val yes = market.optDouble("olur", Double.NaN)
+            val no = market.optDouble("olmaz", Double.NaN)
+            if (!yes.isFinite() || !no.isFinite() ||
+                yes !in 0.0..100.0 || no !in 0.0..100.0) continue
+            if (requireComplement && kotlin.math.abs(yes + no - 100.0) > 1.1) continue
+            if (yes >= 65.0) signals.add(RadarSignal(match, label, yes))
+        }
+    }
+    return signals.sortedByDescending { it.probability }.take(5)
+}
+
 private data class MatchListRow(
     val key: String,
     val header: MatchItem? = null,
@@ -1274,6 +1317,52 @@ private fun MatchListScreen(
     }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
+        val radarSignals = remember(matches, liveAnalyses) {
+            collectRadarSignals(matches, liveAnalyses)
+        }
+        if (radarSignals.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF102D25))
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("📡 RADAR GÜÇLÜ SİNYALLER", fontWeight = FontWeight.Bold,
+                            color = Color(0xFF35E6A0), style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.weight(1f))
+                        Text("≥ %65", color = Color(0xFF35E6A0),
+                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    }
+                    radarSignals.forEach { signal ->
+                        Surface(
+                            onClick = { onSelect(signal.match) },
+                            color = Color(0xFF1A4034),
+                            shape = MaterialTheme.shapes.small
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("${signal.match.home} - ${signal.match.away}",
+                                        color = Color.White, fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                    Text(signal.label, color = Color(0xFFB7DCCB),
+                                        style = MaterialTheme.typography.labelSmall)
+                                }
+                                Text("%" + String.format(Locale("tr", "TR"), "%.1f", signal.probability),
+                                    color = Color(0xFF35E6A0), fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+                    }
+                    Text("İstatistiksel göstergedir; kesin sonuç veya garanti değildir.",
+                        color = Color(0xFFB7DCCB), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
         if (followNotice.isNotBlank()) {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
