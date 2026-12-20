@@ -1072,12 +1072,22 @@ fun GoalPusulaApp(
     }
 
     val goalColors = if (darkMode) {
+        // Keep dark surfaces and text independent from the outer/default theme.
+        // The previous inherited colors came from the light fallback scheme.
         darkColorScheme(
-            primary = Color(0xFF10B981), onPrimary = Color(0xFF062318),
-            secondary = MaterialTheme.colorScheme.primary, background = MaterialTheme.colorScheme.background,
-            surface = MaterialTheme.colorScheme.surface, surfaceVariant = Color(0xFF1B2923),
-            onBackground = MaterialTheme.colorScheme.onSurface, onSurface = MaterialTheme.colorScheme.onSurface,
-            onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant, error = Color(0xFFEF5350)
+            primary = Color(0xFF16C784),
+            onPrimary = Color(0xFF06251B),
+            secondary = Color(0xFF4DA3FF),
+            onSecondary = Color(0xFF071A2B),
+            background = Color(0xFF101820),
+            onBackground = Color(0xFFF2F7F4),
+            surface = Color(0xFF1B2933),
+            onSurface = Color(0xFFF2F7F4),
+            surfaceVariant = Color(0xFF263640),
+            onSurfaceVariant = Color(0xFFA8B4BE),
+            outline = Color(0xFF52636D),
+            error = Color(0xFFF05252),
+            onError = Color(0xFFFFFFFF)
         )
     } else {
         lightColorScheme(
