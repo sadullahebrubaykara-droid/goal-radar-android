@@ -2561,7 +2561,9 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
                             ?: item.stringAny("subInPlayerName", "sub_in_player_name")
                         val assist = item.optJSONObject("assist")?.stringAny("name")
                             ?: item.stringAny("assistName", "assist_name")
-                        val type = item.stringAny("type", "kind", "incident")
+                        val type = item.stringAny(
+                            "type", "kind", "incident", "event_type", "eventType", "category"
+                        )
                         val detail = item.stringAny("detail", "comments", "description")
                         val eventLabel = "$type $detail".trim().lowercase(Locale.ROOT)
                         val symbol = when {
