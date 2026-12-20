@@ -75,4 +75,17 @@ class PredictionAccuracyRulesTest {
         assertTrue(PredictionAccuracyRules.isCorrect(row("m3", "remaining_match", 60.0, 30.0, false)))
         assertFalse(PredictionAccuracyRules.isCorrect(row("m4", "remaining_match", 60.0, 30.0, true)))
     }
+
+    @Test
+    fun unresolvedOutcomeIsNeverScored() {
+        val pending = row(
+            "pending-match",
+            "remaining_match",
+            80.0,
+            outcome = true,
+            resolved = false
+        )
+        assertFalse(PredictionAccuracyRules.isCorrect(pending))
+    }
+
 }
