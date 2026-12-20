@@ -1499,8 +1499,11 @@ private fun MatchListScreen(
 
         when (filter) {
             "Canlı" -> live
+            "İlk Yarı" -> live && activePredictionHalf(match, liveAnalyses[match.id]) == 1
+            "İkinci Yarı" -> live && activePredictionHalf(match, liveAnalyses[match.id]) == 2
+            "Biten" -> isFinishedToday(match)
             "Takip" -> match.id in followedMatchIds
-            else -> isUpcomingMatch(match) || isFinishedToday(match)
+            else -> isUpcomingMatch(match)
         }
     }
 
@@ -1570,13 +1573,13 @@ private fun MatchListScreen(
         }
         if (showFilters) {
             ScrollableTabRow(
-                selectedTabIndex = listOf("Bülten", "Canlı")
+                selectedTabIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
                     .indexOf(filter).coerceAtLeast(0),
                 containerColor = Color(0xFF0C1511),
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 edgePadding = 4.dp,
                 indicator = { positions ->
-                    val selectedIndex = listOf("Bülten", "Canlı")
+                    val selectedIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
                         .indexOf(filter).coerceAtLeast(0)
                     TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(positions[selectedIndex]),
@@ -1587,7 +1590,7 @@ private fun MatchListScreen(
                 divider = { HorizontalDivider(color = Color(0xFF20352B), thickness = 1.dp) },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                listOf("Bülten", "Canlı").forEach { tab ->
+                listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten").forEach { tab ->
                     Tab(
                         selected = filter == tab,
                         onClick = { onFilterChange(tab) },
@@ -2749,56 +2752,43 @@ private fun StatisticsScreen(
         } else if (group.has("probability")) predictions.put(group)
     }
     val total = predictions.length()
-    // Aynı maç/pazar için beş dakikada bir saklanan tekrar tahminleri
-    // bağımsız maç sonucu değildir. Her maç ve pazar için yalnızca en son
-    // tahmini say; dakika eşitse oluşturulma zamanı ile son kaydı seç.
-    val latestByMarket = linkedMapOf<String, JSONObject>()
-    fun forecastMinute(item: JSONObject): Double =
-        item.optDouble("minute", 0.0).coerceAtLeast(0.0) +
-            item.optDouble("addedMinute", 0.0).coerceAtLeast(0.0) / 10.0
-    fun forecastTimestamp(item: JSONObject): String =
-        item.optString("createdAt").ifBlank { item.optString("resolvedAt") }
-    for (index in 0 until predictions.length()) {
-        val item = predictions.optJSONObject(index) ?: continue
-        val matchId = item.optString("matchId")
-        val predictionType = item.optString("predictionType")
-        if (matchId.isBlank() || predictionType.isBlank() ||
-            predictionType == "halftime_state") continue
-        val key = "$matchId:$predictionType"
-        val previous = latestByMarket[key]
-        if (previous == null ||
-            forecastMinute(item) > forecastMinute(previous) ||
-            (forecastMinute(item) == forecastMinute(previous) &&
-                forecastTimestamp(item) >= forecastTimestamp(previous))) {
-            latestByMarket[key] = item
+    // İstatistik kanalında aynı maç yalnızca bir kez puanlanır.
+    // Öncelik maçın kalanına ait ana OLUR/OLMAZ tahminindedir; bu yoksa
+    // en son sonuçlanmış devre toplam-gol tahmini kullanılır.
+    val accuracyRecords = buildList {
+        for (index in 0 until predictions.length()) {
+            val item = predictions.optJSONObject(index) ?: continue
+            val raw = item.optDouble("probability", Double.NaN)
+            if (!raw.isFinite() || raw < 0.0) continue
+            val probability = if (raw in 0.0..1.0) raw * 100.0 else raw
+            if (probability !in 0.0..100.0) continue
+            val matchId = item.optString("matchId")
+            val predictionType = item.optString("predictionType")
+            if (matchId.isBlank() || predictionType.isBlank()) continue
+            val outcome = if (item.has("outcome") && !item.isNull("outcome")) {
+                item.optBoolean("outcome")
+            } else null
+            add(
+                PredictionAccuracyRecord(
+                    matchId = matchId,
+                    predictionType = predictionType,
+                    probabilityPercent = probability,
+                    outcome = outcome,
+                    minute = item.optDouble("minute", 0.0),
+                    addedMinute = item.optDouble("addedMinute", 0.0),
+                    createdAt = item.optString("createdAt")
+                )
+            )
         }
     }
-    val latestPredictions = latestByMarket.values.toList()
-    // Sonuçlanmayan veya olasılığı bozuk kayıtlar paydaya girmez.
-    val resolvedPredictions = latestPredictions.filter { item ->
-        if (!item.has("outcome") || item.isNull("outcome")) return@filter false
-        val raw = item.optDouble("probability", Double.NaN)
-        val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
-        !percent.isNaN() && percent in 0.0..100.0
-    }
+    val latestPredictions = PredictionAccuracyRules.onePerMatch(accuracyRecords)
+    val resolvedPredictions = latestPredictions.filter { it.outcome != null }
     val resolved = resolvedPredictions.size
-    val correct = resolvedPredictions.count { item ->
-        val raw = item.optDouble("probability", Double.NaN)
-        val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
-        (percent >= 50.0) == item.optBoolean("outcome")
-    }
+    val correct = resolvedPredictions.count { PredictionAccuracyRules.isCorrect(it) }
     val rate = StatisticsService.percentage(correct, resolved)
     val failed = (resolved - correct).coerceAtLeast(0)
-    val classifiedPredictions = latestPredictions.count { item ->
-        val raw = item.optDouble("probability", Double.NaN)
-        val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
-        !percent.isNaN() && percent in 0.0..100.0
-    }
-    val goalYes = latestPredictions.count { item ->
-        val raw = item.optDouble("probability", Double.NaN)
-        val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
-        !percent.isNaN() && percent in 50.0..100.0
-    }
+    val classifiedPredictions = latestPredictions.size
+    val goalYes = latestPredictions.count { it.probabilityPercent >= 50.0 }
     val goalNo = (classifiedPredictions - goalYes).coerceAtLeast(0)
 
     Column(
