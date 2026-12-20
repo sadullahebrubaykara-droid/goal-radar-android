@@ -315,12 +315,7 @@ private fun isHalfTimeStatus(value: String): Boolean {
 }
 
 private fun isFinishedStatus(value: String): Boolean =
-    normalizedStatus(value) in setOf(
-        "ft", "full_time", "finished", "ended", "aet",
-        "after_extra_time", "pen", "after_penalties",
-        "cancelled", "canceled", "canc", "abandoned", "abd",
-        "walkover", "wo"
-    )
+    MatchStatusRules.isFinished(value)
 
 private fun isLiveStatus(value: String): Boolean {
     val status = normalizedStatus(value)
@@ -408,18 +403,12 @@ private fun isUpcomingMatch(match: MatchItem): Boolean {
         normalizedStatus(match.status) in setOf("pending", "notstarted", "not_yet_started", "created")
 }
 
-private fun isFinishedToday(match: MatchItem): Boolean {
-    if (!isFinishedStatus(match.status)) return false
-    // The backend assigns completed fixtures by the actual finish timestamp,
-    // not kickoff date (a late match may finish after Türkiye midnight).
-    val finished = kickoffTimeMillis(match.finishedAt)
-        ?: kickoffTimeMillis(match.kickoff)
-        ?: return false
-    val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
-        timeZone = TimeZone.getTimeZone("Europe/Istanbul")
-    }
-    return dateFormat.format(finished) == dateFormat.format(System.currentTimeMillis())
-}
+private fun isFinishedToday(match: MatchItem): Boolean =
+    MatchFeedRules.isFinishedToday(
+        status = match.status,
+        finishedAt = match.finishedAt,
+        kickoff = match.kickoff
+    )
 
 private fun parseMatches(
     json: JSONObject?,
@@ -601,6 +590,7 @@ private fun countryFlag(
 }
 
 private fun matchTimeLabel(match: MatchItem): String {
+    MatchStatusRules.nonFinishedTerminalLabel(match.status)?.let { return it }
     if (isFinishedStatus(match.status)) return "BİTTİ"
     if (isHalfTimeStatus(match.status)) {
         return "İLK YARI BİTTİ • DEVRE ARASI"
@@ -1506,14 +1496,11 @@ private fun MatchListScreen(
 ) {
     val visible = matches.filter { match ->
         val live = match.live || isLiveStatus(match.status)
-        val matchAnalysis = liveAnalyses[match.id]
-        val half = activePredictionHalf(match, matchAnalysis)
-        val hasCurrentHalfMarkets = hasAvailableGoalMarkets(matchAnalysis, half)
 
         when (filter) {
-            "Canlı" -> live && !hasCurrentHalfMarkets
-            "İlk Yarı" -> live && half == 1 && hasCurrentHalfMarkets
-            "İkinci Yarı" -> live && half == 2 && hasCurrentHalfMarkets
+            "Canlı" -> live
+            "İlk Yarı" -> live && activePredictionHalf(match, liveAnalyses[match.id]) == 1
+            "İkinci Yarı" -> live && activePredictionHalf(match, liveAnalyses[match.id]) == 2
             "Biten" -> isFinishedToday(match)
             "Takip" -> match.id in followedMatchIds
             else -> isUpcomingMatch(match)
@@ -1655,13 +1642,17 @@ private fun MatchListScreen(
         .values
         .map { group ->
             group.sortedWith(
-                compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                compareBy<MatchItem> { if (isFinishedToday(it)) 0 else 1 }
+                    .thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
                     .thenBy { it.home.lowercase(Locale.ROOT) }
             )
         }
-        .sortedBy { group ->
-            group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
-        }
+        .sortedWith(
+            compareBy<List<MatchItem>> { group -> if (group.any { isFinishedToday(it) }) 0 else 1 }
+                .thenBy { group ->
+                    group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
+                }
+        )
 
     // Providers can briefly return duplicate fixture rows or reuse an ID
     // across a rescheduled fixture. LazyColumn requires every visible key to
@@ -1860,7 +1851,60 @@ private fun CompactGoalPrediction(match: MatchItem, analysis: JSONObject?) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        HistoricalNextGoalLines(analysis)
         CompactMatchStatistics(analysis)
+    }
+}
+
+@Composable
+private fun HistoricalNextGoalLines(analysis: JSONObject?) {
+    val baseline = analysis?.optJSONObject("historicalBaseline") ?: return
+    val intervals = baseline.optJSONArray("nextGoalIntervals") ?: return
+    val available = (0 until intervals.length()).mapNotNull { index ->
+        val item = intervals.optJSONObject(index) ?: return@mapNotNull null
+        if (!item.optBoolean("available", false)) return@mapNotNull null
+        val probability = item.optDouble("probability", Double.NaN)
+        val minutes = item.optInt("intervalMinutes", 0)
+        if (!probability.isFinite() || probability !in 0.0..100.0 || minutes <= 0) {
+            return@mapNotNull null
+        }
+        minutes to probability
+    }
+    if (available.isEmpty()) return
+
+    Column(
+        Modifier.fillMaxWidth().padding(top = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            "GEÇMİŞ MAÇLAR • NEXTGOAL",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold
+        )
+        available.forEach { (minutes, probability) ->
+            val yes = probability.coerceIn(0.0, 100.0)
+            val no = 100.0 - yes
+            Text(
+                "$minutes dk içinde gol  •  OLUR %${String.format(Locale("tr", "TR"), "%.1f", yes)}  /  OLMAZ %${String.format(Locale("tr", "TR"), "%.1f", no)}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Row(
+                Modifier.fillMaxWidth().height(5.dp)
+                    .background(Color(0xFF26352F), RoundedCornerShape(50)),
+                horizontalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                if (yes > 0.0) {
+                    Box(Modifier.weight(yes.toFloat()).fillMaxHeight()
+                        .background(Color(0xFF22C55E), RoundedCornerShape(50)))
+                }
+                if (no > 0.0) {
+                    Box(Modifier.weight(no.toFloat()).fillMaxHeight()
+                        .background(Color(0xFFF87171), RoundedCornerShape(50)))
+                }
+            }
+        }
     }
 }
 
@@ -2568,25 +2612,43 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
                         val addedMinute = item.stringAny("addedMinute", "added_minute", "added")
                         val player = item.optJSONObject("player")?.stringAny("name")
                             ?: item.stringAny("playerName", "player_name", "player", "name")
+                        val incomingPlayer = item.optJSONObject("subInPlayer")?.stringAny("name")
+                            ?: item.optJSONObject("sub_in_player")?.stringAny("name")
+                            ?: item.stringAny("subInPlayerName", "sub_in_player_name")
                         val assist = item.optJSONObject("assist")?.stringAny("name")
                             ?: item.stringAny("assistName", "assist_name")
-                        val type = item.stringAny("type", "kind", "incident")
+                        val type = item.stringAny(
+                            "type", "kind", "incident", "event_type", "eventType", "category"
+                        )
                         val detail = item.stringAny("detail", "comments", "description")
+                        val isOwnGoal = MatchEventRules.isOwnGoal(item)
+                        val isPenalty = MatchEventRules.isPenalty(item)
                         val eventLabel = "$type $detail".trim().lowercase(Locale.ROOT)
+                        val isGoalEvent = eventLabel.contains("goal") || eventLabel.contains("gol")
+                        val isSubstitution = eventLabel.contains("sub") ||
+                            eventLabel.contains("change") || eventLabel.contains("değiş")
                         val symbol = when {
                             eventLabel.contains("red") || eventLabel.contains("kırmızı") -> "🟥"
                             eventLabel.contains("yellow") || eventLabel.contains("sarı") -> "🟨"
-                            eventLabel.contains("goal") || eventLabel.contains("gol") -> "⚽"
+                            isGoalEvent -> "⚽"
+                            isPenalty || eventLabel.contains("penalty") || eventLabel.contains("penaltı") -> "🎯"
                             eventLabel.contains("corner") || eventLabel.contains("korner") -> "🚩"
-                            eventLabel.contains("sub") || eventLabel.contains("change") || eventLabel.contains("değiş") -> "🔁"
+                            isSubstitution -> "🔁"
                             else -> "•"
                         }
                         Text(buildString {
                             append(symbol).append(" ").append(minute.ifBlank { "—" })
                             if (addedMinute.isNotBlank()) append("+").append(addedMinute)
                             append("'")
-                            if (player.isNotBlank()) append("  ").append(player)
-                            if (assist.isNotBlank() && eventLabel.contains("goal")) append(" (").append(assist).append(")")
+                            if (isSubstitution) {
+                                if (player.isNotBlank()) append("  Çıkan: ").append(player)
+                                if (incomingPlayer.isNotBlank()) append(" · Giren: ").append(incomingPlayer)
+                            } else if (player.isNotBlank()) {
+                                append("  ").append(player)
+                            }
+                            if (isOwnGoal) append(" · Kendi kalesine")
+                            if (isPenalty || eventLabel.contains("penalty") || eventLabel.contains("penaltı")) append(" · Penaltı")
+                            if (assist.isNotBlank() && isGoalEvent) append(" (").append(assist).append(")")
                             if (type.isNotBlank() || detail.isNotBlank()) {
                                 append("\n").append(listOf(type, detail).filter { it.isNotBlank() }.joinToString(" · "))
                             }
@@ -2743,57 +2805,44 @@ private fun StatisticsScreen(
         } else if (group.has("probability")) predictions.put(group)
     }
     val total = predictions.length()
-    // Aynı maç/pazar için beş dakikada bir saklanan tekrar tahminleri
-    // bağımsız maç sonucu değildir. Her maç ve pazar için yalnızca en son
-    // tahmini say; dakika eşitse oluşturulma zamanı ile son kaydı seç.
-    val latestByMarket = linkedMapOf<String, JSONObject>()
-    fun forecastMinute(item: JSONObject): Double =
-        item.optDouble("minute", 0.0).coerceAtLeast(0.0) +
-            item.optDouble("addedMinute", 0.0).coerceAtLeast(0.0) / 10.0
-    fun forecastTimestamp(item: JSONObject): String =
-        item.optString("createdAt").ifBlank { item.optString("resolvedAt") }
-    for (index in 0 until predictions.length()) {
-        val item = predictions.optJSONObject(index) ?: continue
-        val matchId = item.optString("matchId")
-        val predictionType = item.optString("predictionType")
-        if (matchId.isBlank() || predictionType.isBlank() ||
-            predictionType == "halftime_state") continue
-        val key = "$matchId:$predictionType"
-        val previous = latestByMarket[key]
-        if (previous == null ||
-            forecastMinute(item) > forecastMinute(previous) ||
-            (forecastMinute(item) == forecastMinute(previous) &&
-                forecastTimestamp(item) >= forecastTimestamp(previous))) {
-            latestByMarket[key] = item
+    // İstatistik kanalında aynı maç yalnızca bir kez puanlanır.
+    // Öncelik maçın kalanına ait ana OLUR/OLMAZ tahminindedir; bu yoksa
+    // en son sonuçlanmış devre toplam-gol tahmini kullanılır.
+    val accuracyRecords = buildList {
+        for (index in 0 until predictions.length()) {
+            val item = predictions.optJSONObject(index) ?: continue
+            val raw = item.optDouble("probability", Double.NaN)
+            if (!raw.isFinite() || raw < 0.0) continue
+            val probability = if (raw in 0.0..1.0) raw * 100.0 else raw
+            if (probability !in 0.0..100.0) continue
+            val matchId = item.optString("matchId")
+            val predictionType = item.optString("predictionType")
+            if (matchId.isBlank() || predictionType.isBlank()) continue
+            val outcome = if (item.has("outcome") && !item.isNull("outcome")) {
+                item.optBoolean("outcome")
+            } else null
+            add(
+                PredictionAccuracyRecord(
+                    matchId = matchId,
+                    predictionType = predictionType,
+                    probabilityPercent = probability,
+                    outcome = outcome,
+                    resolved = item.optBoolean("resolved", outcome != null),
+                    minute = item.optDouble("minute", 0.0),
+                    addedMinute = item.optDouble("addedMinute", 0.0),
+                    createdAt = item.optString("createdAt")
+                )
+            )
         }
     }
-    val latestPredictions = latestByMarket.values.toList()
-    // Sonuçlanmayan veya olasılığı bozuk kayıtlar paydaya girmez.
-    val resolvedPredictions = latestPredictions.filter { item ->
-        if (!item.has("outcome") || item.isNull("outcome")) return@filter false
-        val raw = item.optDouble("probability", Double.NaN)
-        val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
-        !percent.isNaN() && percent in 0.0..100.0
-    }
+    val latestPredictions = PredictionAccuracyRules.onePerMatch(accuracyRecords)
+    val resolvedPredictions = latestPredictions.filter { it.resolved && it.outcome != null }
     val resolved = resolvedPredictions.size
-    val correct = resolvedPredictions.count { item ->
-        val raw = item.optDouble("probability", Double.NaN)
-        val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
-        (percent >= 50.0) == item.optBoolean("outcome")
-    }
+    val correct = resolvedPredictions.count { PredictionAccuracyRules.isCorrect(it) }
     val rate = StatisticsService.percentage(correct, resolved)
     val failed = (resolved - correct).coerceAtLeast(0)
-    val classifiedPredictions = latestPredictions.count { item ->
-        val raw = item.optDouble("probability", Double.NaN)
-        val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
-        !percent.isNaN() && percent in 0.0..100.0
-    }
-    val goalYes = latestPredictions.count { item ->
-        val raw = item.optDouble("probability", Double.NaN)
-        val percent = if (raw in 0.0..1.0) raw * 100.0 else raw
-        !percent.isNaN() && percent in 50.0..100.0
-    }
-    val goalNo = (classifiedPredictions - goalYes).coerceAtLeast(0)
+    val goalYes = resolvedPredictions.count { it.probabilityPercent >= 50.0 }
+    val goalNo = (resolved - goalYes).coerceAtLeast(0)
 
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
@@ -2809,13 +2858,13 @@ private fun StatisticsScreen(
             Card(Modifier.weight(1f)) {
                 Column(Modifier.padding(12.dp)) {
                     Text("$correct", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("Başarılı")
+                    Text("Doğru")
                 }
             }
             Card(Modifier.weight(1f)) {
                 Column(Modifier.padding(12.dp)) {
                     Text("$failed", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFDC2626))
-                    Text("Başarısız")
+                    Text("Yanlış")
                 }
             }
         }
@@ -2840,9 +2889,9 @@ private fun StatisticsScreen(
             Column(Modifier.padding(18.dp)) {
                 if (resolved > 0) {
                     Text("$rate%", style = MaterialTheme.typography.displayMedium)
-                    Text("Başarılı tahmin: $correct")
-                    Text("Başarısız tahmin: $failed")
-                    Text("Sonuçlanmış tahmin: $resolved")
+                    Text("Doğru maç: $correct")
+                    Text("Yanlış maç: $failed")
+                    Text("Puanlanan maç: $resolved")
                     Text("Gol olur tahmini: $goalYes • Gol olmaz tahmini: $goalNo")
                 } else {
                     Text(
@@ -2850,9 +2899,9 @@ private fun StatisticsScreen(
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
-                Text("Kaydedilmiş tahmin: $total")
+                Text("Tahmin kayıt sayısı: $total")
                 Text(
-                    "Doğruluk, tahmin olasılığının %50 eşiğine göre gerçek sonuçla karşılaştırılmasıyla hesaplanır."
+                    "Her tamamlanan maç yalnızca bir kez puanlanır. Aynı maçın tekrar tahminleri ayrı doğru/yanlış olarak sayılmaz."
                 )
             }
         }
