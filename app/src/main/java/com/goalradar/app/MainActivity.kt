@@ -70,14 +70,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Color(0xFF34D399),
+                    primary = MaterialTheme.colorScheme.primary,
                     onPrimary = Color(0xFF06251B),
                     secondary = Color(0xFF6EE7B7),
                     onSecondary = Color(0xFF06251B),
-                    background = Color(0xFF080D0B),
-                    onBackground = Color(0xFFF2F7F4),
-                    surface = Color(0xFF111B16),
-                    onSurface = Color(0xFFF2F7F4),
+                    background = MaterialTheme.colorScheme.background,
+                    onBackground = MaterialTheme.colorScheme.onSurface,
+                    surface = MaterialTheme.colorScheme.surface,
+                    onSurface = MaterialTheme.colorScheme.onSurface,
                     surfaceVariant = Color(0xFF1A2922),
                     onSurfaceVariant = Color(0xFFB5C5BC),
                     outline = Color(0xFF40564A),
@@ -1069,10 +1069,10 @@ fun GoalPusulaApp(
     val goalColors = if (darkMode) {
         darkColorScheme(
             primary = Color(0xFF10B981), onPrimary = Color(0xFF062318),
-            secondary = Color(0xFF34D399), background = Color(0xFF080D0B),
-            surface = Color(0xFF111B16), surfaceVariant = Color(0xFF1B2923),
-            onBackground = Color(0xFFF2F7F4), onSurface = Color(0xFFF2F7F4),
-            onSurfaceVariant = Color(0xFF91A49A), error = Color(0xFFEF5350)
+            secondary = MaterialTheme.colorScheme.primary, background = MaterialTheme.colorScheme.background,
+            surface = MaterialTheme.colorScheme.surface, surfaceVariant = Color(0xFF1B2923),
+            onBackground = MaterialTheme.colorScheme.onSurface, onSurface = MaterialTheme.colorScheme.onSurface,
+            onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant, error = Color(0xFFEF5350)
         )
     } else {
         lightColorScheme(
@@ -1126,7 +1126,7 @@ fun GoalPusulaApp(
             bottomBar = {
                 NavigationBar(
                     containerColor = Color(0xFF0A130F),
-                    contentColor = Color(0xFFA3B5AA),
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     windowInsets = NavigationBarDefaults.windowInsets,
                     tonalElevation = 0.dp
                 ) {
@@ -1369,7 +1369,7 @@ fun GoalPusulaApp(
                 }
                 if (splashVisible) {
                     Box(
-                        Modifier.fillMaxSize().background(Color(0xFF080D0B)),
+                        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -1382,7 +1382,7 @@ fun GoalPusulaApp(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp)
                         ) {
-                            Text("GOL PUSULA", color = Color(0xFF19D98B), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                            Text("GOL PUSULA", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                             Text("Canlı maç • Akıllı analiz • Gol tahmini", color = Color.White, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
@@ -1568,14 +1568,14 @@ private fun MatchListScreen(
                 selectedTabIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
                     .indexOf(filter).coerceAtLeast(0),
                 containerColor = Color(0xFF0C1511),
-                contentColor = Color(0xFFA3B5AA),
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 edgePadding = 4.dp,
                 indicator = { positions ->
                     val selectedIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
                         .indexOf(filter).coerceAtLeast(0)
                     TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(positions[selectedIndex]),
-                        color = Color(0xFF34D399),
+                        color = MaterialTheme.colorScheme.primary,
                         height = 3.dp
                     )
                 },
@@ -1586,8 +1586,8 @@ private fun MatchListScreen(
                     Tab(
                         selected = filter == tab,
                         onClick = { onFilterChange(tab) },
-                        selectedContentColor = Color(0xFF34D399),
-                        unselectedContentColor = Color(0xFF91A49A),
+                        selectedContentColor = MaterialTheme.colorScheme.primary,
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         text = {
                             Text(
                                 tab,
@@ -1712,8 +1712,8 @@ private fun MatchListScreen(
                     onClick = { onSelect(match) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp),
                     shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, Color(0xFF294638)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -1770,7 +1770,7 @@ private fun MatchListScreen(
                                     "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF34D399)
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
                                     matchTimeLabel(match),
@@ -1921,12 +1921,12 @@ private fun MatchDetailScreen(
     ) {
         OutlinedButton(
             onClick = onBack,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF34D399)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
             border = BorderStroke(1.dp, Color(0xFF2C6B53))
         ) { Text("← Maçlara dön", fontWeight = FontWeight.SemiBold) }
         Card(
             Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
         ) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1936,7 +1936,7 @@ private fun MatchDetailScreen(
                 Text("${match.home}  -  ${match.away}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                     style = MaterialTheme.typography.headlineLarge,
-                    color = Color(0xFF34D399),
+                    color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.ExtraBold)
                 Text(
                     matchTimeLabel(match),
@@ -1958,13 +1958,13 @@ private fun MatchDetailScreen(
             selectedTabIndex = selectedModule,
             edgePadding = 0.dp,
             modifier = Modifier.fillMaxWidth(),
-            containerColor = Color(0xFF111B16),
-            contentColor = Color(0xFF34D399),
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.primary,
             indicator = { positions ->
                 if (selectedModule in positions.indices) {
                     androidx.compose.material3.TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(positions[selectedModule]),
-                        color = Color(0xFF34D399)
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -1996,7 +1996,7 @@ private fun MatchDetailScreen(
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFF087F5B),
-                contentColor = Color(0xFFF2F7F4)
+                contentColor = MaterialTheme.colorScheme.onSurface
             ),
             shape = RoundedCornerShape(14.dp)
         ) { Text("Analizi yenile", fontWeight = FontWeight.Bold) }
@@ -2053,7 +2053,7 @@ private fun PredictionMarketLine(
                 val yes = (rawYes / total * 100.0).toInt().coerceIn(0, 100)
                 val no = 100 - yes
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("$yesLabel %$yes", color = Color(0xFF34D399), fontWeight = FontWeight.ExtraBold,
+                    Text("$yesLabel %$yes", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold,
                         style = MaterialTheme.typography.labelMedium)
                     Text("$noLabel %$no", color = Color(0xFFF87171), fontWeight = FontWeight.ExtraBold,
                         style = MaterialTheme.typography.labelMedium)
@@ -2065,7 +2065,7 @@ private fun PredictionMarketLine(
                 ) {
                     if (yes > 0) {
                         Box(Modifier.weight(yes.toFloat()).fillMaxHeight()
-                            .background(Color(0xFF34D399), RoundedCornerShape(50)))
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)))
                     }
                     if (no > 0) {
                         Box(Modifier.weight(no.toFloat()).fillMaxHeight()
@@ -2114,7 +2114,7 @@ private fun PredictionCard(data: JSONObject?) {
                 Text(
                     if (yes >= 50) "OLUR" else "OLMAZ",
                     color = if (yes >= 50)
-                        Color(0xFF16803C)
+                        MaterialTheme.colorScheme.primary
                     else Color(0xFFDC2626),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
@@ -2124,7 +2124,7 @@ private fun PredictionCard(data: JSONObject?) {
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("OLUR  ${yes.toInt()}%", color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)
-                    Text("OLMAZ  ${no.toInt()}%", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
+                    Text("OLMAZ  ${no.toInt()}%", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(
@@ -2132,7 +2132,7 @@ private fun PredictionCard(data: JSONObject?) {
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Box(Modifier.weight(yes.toFloat().coerceAtLeast(0.1f)).fillMaxHeight().background(Color(0xFF22C55E)))
-                    Box(Modifier.weight(no.toFloat().coerceAtLeast(0.1f)).fillMaxHeight().background(Color(0xFFEF4444)))
+                    Box(Modifier.weight(no.toFloat().coerceAtLeast(0.1f)).fillMaxHeight().background(MaterialTheme.colorScheme.error))
                 }
             }
             Text(
@@ -2701,7 +2701,7 @@ private fun StatisticsScreen(
         ) {
             Card(Modifier.weight(1f)) {
                 Column(Modifier.padding(12.dp)) {
-                    Text("$correct", style = MaterialTheme.typography.headlineMedium, color = Color(0xFF16803C))
+                    Text("$correct", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                     Text("Başarılı")
                 }
             }
@@ -2759,84 +2759,210 @@ private fun StatisticsScreen(
 
 @Composable
 private fun HistoryScreen(history: JSONObject?) {
-    val array = history?.optJSONArray("matches")
+    val sourceRows = history?.optJSONArray("matches")
         ?: history?.optJSONArray("predictions")
         ?: history?.optJSONArray("history")
         ?: JSONArray()
+    var selectedFilter by remember { mutableStateOf("Tümü") }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Tahmin geçmişi", style = MaterialTheme.typography.titleLarge)
-        Text("Her maç tek kartta; ilk ve ikinci yarı pazarları birlikte gösterilir.",
-            style = MaterialTheme.typography.bodySmall)
-        if (array.length() == 0) {
+    fun percent(item: JSONObject): Double? {
+        val raw = item.optDouble("probability", Double.NaN)
+        if (!raw.isFinite() || raw < 0.0) return null
+        val value = if (raw in 0.0..1.0) raw * 100.0 else raw
+        return value.takeIf { it in 0.0..100.0 }
+    }
+
+    val rows = (0 until sourceRows.length()).mapNotNull { sourceRows.optJSONObject(it) }
+    fun predictions(match: JSONObject): List<JSONObject> {
+        val array = match.optJSONArray("predictions") ?: JSONArray()
+        return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+    }
+    fun status(match: JSONObject): String {
+        val markets = predictions(match).filter { percent(it) != null }
+        if (markets.isEmpty()) return "Bekliyor"
+        val resolved = markets.filter { !it.isNull("outcome") }
+        if (resolved.isEmpty()) return "Bekliyor"
+        val allResolved = resolved.size == markets.size
+        val allCorrect = allResolved && resolved.all { item ->
+            val p = percent(item) ?: return@all false
+            (p >= 50.0) == item.optBoolean("outcome")
+        }
+        return when {
+            allCorrect -> "Doğru"
+            resolved.any { item ->
+                val p = percent(item) ?: return@any false
+                (p >= 50.0) != item.optBoolean("outcome")
+            } -> "Yanlış"
+            else -> "Bekliyor"
+        }
+    }
+
+    val correctCount = rows.count { status(it) == "Doğru" }
+    val failedCount = rows.count { status(it) == "Yanlış" }
+    val pendingCount = rows.count { status(it) == "Bekliyor" }
+    val filteredRows = rows.filter { selectedFilter == "Tümü" || status(it) == selectedFilter }
+
+    Column(
+        Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("TAHMİN MERKEZİ", color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text("Geçmişim", color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                Text("Kaydedilen OLUR / OLMAZ tahminlerinin maç maç takibi",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+            ) {
+                Text("CANLI TAKİP", Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold)
+            }
+        }
+
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("TEST DÖNEMİ", color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text(if (rows.isEmpty()) "Yeni ölçüm dönemi başladı" else "${rows.size} maçlık kayıt alanı",
+                    color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold)
+                Text(
+                    if (rows.isEmpty()) "Yeni tahminler burada birikmeye başlayacak. Sonuçlanmayan maçlar beklemede kalır."
+                    else "Yalnızca sonucu gelen tahminler başarı hesabına katılır. Bekleyen kayıtlar başarı veya başarısızlık sayılmaz.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HistoryMetric("DOĞRU", correctCount.toString(), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                    HistoryMetric("YANLIŞ", failedCount.toString(), MaterialTheme.colorScheme.error, Modifier.weight(1f))
+                    HistoryMetric("BEKLİYOR", pendingCount.toString(), MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                }
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("Tümü", "Bekliyor", "Doğru", "Yanlış").forEach { filter ->
+                val active = selectedFilter == filter
+                Surface(
+                    onClick = { selectedFilter = filter },
+                    shape = RoundedCornerShape(50),
+                    color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Text(filter, Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                        color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        if (filteredRows.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                EmptyScreen("Henüz kayıtlı tahmin geçmişi bulunmuyor.")
+                Column(horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("◷", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.displaySmall)
+                    Text(
+                        if (rows.isEmpty()) "Henüz yeni dönem tahmini yok"
+                        else "Bu filtrede kayıt bulunmuyor",
+                        color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (rows.isEmpty()) "Canlı maçlarda üretilen yeni tahminler otomatik olarak burada görünecek."
+                        else "Yeni sonuçlar geldikçe bu alan güncellenecek.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                items(array.length()) { index ->
-                    val match = array.optJSONObject(index)
-                    if (match != null) {
-                        val predictions = match.optJSONArray("predictions") ?: JSONArray()
-                        val mainMarkets = (0 until predictions.length()).mapNotNull {
-                            predictions.optJSONObject(it)
-                        }.filter {
-                            it.stringAny("predictionType") in listOf("first_half_total", "second_half_total")
-                        }
-                        val resolvedMain = mainMarkets.filter { !it.isNull("outcome") }
-                        val allResolved = mainMarkets.isNotEmpty() && resolvedMain.size == mainMarkets.size
-                        val allCorrect = allResolved && resolvedMain.all {
-                            (it.optDouble("probability", 0.0) >= 50.0) == it.optBoolean("outcome")
-                        }
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Text(match.stringAny("home", "homeTeam") + " - " +
-                                    match.stringAny("away", "awayTeam"), fontWeight = FontWeight.Bold)
-                                Text(match.stringAny("league"), style = MaterialTheme.typography.labelSmall)
-                                Text(
-                                    when {
-                                        !allResolved -> "Maç sonucu: Ana gol tahmini bekliyor"
-                                        allCorrect -> "Maç sonucu: Ana gol tahmini doğru"
-                                        else -> "Maç sonucu: Ana gol tahmini tutmadı"
-                                    },
-                                    color = when {
-                                        !allResolved -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        allCorrect -> Color(0xFF22C55E)
-                                        else -> Color(0xFFEF4444)
-                                    },
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                for (pIndex in 0 until predictions.length()) {
-                                    val item = predictions.optJSONObject(pIndex) ?: continue
-                                    val market = when (item.stringAny("predictionType")) {
-                                        "first_half_total" -> "İlk yarı • Gol olur"
-                                        "first_half_home" -> "İlk yarı • Ev sahibi gol atar"
-                                        "first_half_away" -> "İlk yarı • Deplasman gol atar"
-                                        "second_half_total" -> "İkinci yarı • Gol olur"
-                                        "second_half_home" -> "İkinci yarı • Ev sahibi gol atar"
-                                        "second_half_away" -> "İkinci yarı • Deplasman gol atar"
-                                        else -> item.stringAny("predictionType")
-                                    }
-                                    val happened = item.optBoolean("outcome")
-                                    val correct = !item.isNull("outcome") &&
-                                        ((item.optDouble("probability", 0.0) >= 50.0) == happened)
-                                    val result = if (item.isNull("outcome")) "Bekliyor"
-                                        else if (correct) "Doğru" else "Yanlış"
+                items(filteredRows, key = { it.stringAny("matchId", "match_id", "id").ifBlank { it.toString() } }) { match ->
+                    val markets = predictions(match)
+                    val state = status(match)
+                    val stateColor = when (state) {
+                        "Doğru" -> MaterialTheme.colorScheme.primary
+                        "Yanlış" -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.tertiary
+                    }
+                    Card(
+                        Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(match.stringAny("league").ifBlank { "Lig bilgisi yok" },
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                                     Text(
-                                        "$market • OLUR %${item.optDouble("probability", 0.0).toInt()} • $result",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = when (result) {
-                                            "Doğru" -> Color(0xFF22C55E)
-                                            "Yanlış" -> Color(0xFFEF4444)
-                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
-                                    )
+                                        match.stringAny("home", "homeTeam") + "  •  " +
+                                            match.stringAny("away", "awayTeam"),
+                                        color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                                 }
-                                Text(match.stringAny("createdAt"), style = MaterialTheme.typography.labelSmall)
+                                Surface(color = stateColor.copy(alpha = 0.13f),
+                                    shape = RoundedCornerShape(50),
+                                    border = BorderStroke(1.dp, stateColor.copy(alpha = 0.45f))) {
+                                    Text(state.uppercase(), Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        color = stateColor, style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold)
+                                }
                             }
+                            Divider(color = MaterialTheme.colorScheme.outlineVariant)
+                            markets.forEach { item ->
+                                val type = item.stringAny("predictionType", "prediction_type")
+                                val marketName = when (type) {
+                                    "first_half_total" -> "İlk yarı • Gol olur"
+                                    "first_half_home" -> "İlk yarı • Ev sahibi gol atar"
+                                    "first_half_away" -> "İlk yarı • Deplasman gol atar"
+                                    "second_half_total" -> "İkinci yarı • Gol olur"
+                                    "second_half_home" -> "İkinci yarı • Ev sahibi gol atar"
+                                    "second_half_away" -> "İkinci yarı • Deplasman gol atar"
+                                    else -> type.replace('_', ' ').replaceFirstChar { it.uppercase() }
+                                }
+                                val p = percent(item)
+                                val isResolved = !item.isNull("outcome")
+                                val correct = isResolved && p != null &&
+                                    ((p >= 50.0) == item.optBoolean("outcome"))
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(marketName, color = MaterialTheme.colorScheme.onSurface,
+                                            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                        Text(
+                                            if (isResolved) if (correct) "Sonuç doğru" else "Sonuç yanlış"
+                                            else "Sonuç bekleniyor",
+                                            color = if (!isResolved) MaterialTheme.colorScheme.tertiary
+                                                else if (correct) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                            style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Text(p?.let { "%${"%.1f".format(Locale.US, it)}" } ?: "—",
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Text(match.stringAny("createdAt", "created_at"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -2845,68 +2971,25 @@ private fun HistoryScreen(history: JSONObject?) {
     }
 }
 
-private fun localAssistantReply(
-    question: String,
-    match: MatchItem?,
-    currentAnalysis: JSONObject?
-): String {
-    if (match == null) {
-        return "Çevrimiçi yapay zekâ şu anda yanıt veremiyor. Yerel yardımcı moddayım; güncel maç verisini yorumlayabilmem için önce bir maç seç."
+@Composable
+private fun HistoryMetric(label: String, value: String, tint: Color, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.22f))
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(value, color = tint, style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold)
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+        }
     }
-    val analysis = currentAnalysis?.optJSONObject("analysis") ?: currentAnalysis
-    val stats = analysis?.optJSONObject("statistics")
-        ?: currentAnalysis?.optJSONObject("statistics")
-    val half = analysis?.optInt("currentHalf", 0) ?: 0
-    val period = if (half == 1) "İlk yarı" else if (half == 2) "İkinci yarı" else "Devre arası / maç öncesi"
-    val market = when (half) {
-        1 -> analysis?.optJSONObject("firstHalf")
-        2 -> analysis?.optJSONObject("secondHalf")
-        else -> null
-    }
-    val total = market?.optJSONObject("total")
-    val homeShare = market?.optJSONObject("home")
-    val awayShare = market?.optJSONObject("away")
-    val score = match.homeScore.ifBlank { "-" } + "-" + match.awayScore.ifBlank { "-" }
-    val lines = mutableListOf(
-        "Çevrimiçi AI bağlantısı şu anda kullanılamıyor; bu yerel yanıt yalnızca uygulamaya ulaşmış gerçek maç verilerini gösterir.",
-        match.home + " - " + match.away + " | " + score + " | " +
-            match.minute.ifBlank { match.status },
-        "Aktif dönem: " + period + "."
-    )
-    if (total?.optBoolean("available", false) == true) {
-        lines.add(period + " gol olur: %" + total.optDouble("olur") +
-            " / gol olmaz: %" + total.optDouble("olmaz") + ".")
-    }
-    if (homeShare?.optBoolean("available", false) == true &&
-        awayShare?.optBoolean("available", false) == true) {
-        lines.add("Bir gol olursa takım payı: ev sahibi %" +
-            homeShare.optDouble("olur") + ", deplasman %" +
-            awayShare.optDouble("olur") + ".")
-    }
-    val statLabels = listOf(
-        Triple("Şut", "shotsHome", "shotsAway"),
-        Triple("İsabetli şut", "shotsOnTargetHome", "shotsOnTargetAway"),
-        Triple("Topa sahip olma", "possessionHome", "possessionAway"),
-        Triple("xG", "xgHome", "xgAway"),
-        Triple("Tehlikeli atak", "dangerousAttacksHome", "dangerousAttacksAway")
-    )
-    val availableStats = statLabels.filter { (_, homeKey, awayKey) ->
-        stats?.has(homeKey) == true || stats?.has(awayKey) == true
-    }.map { (label, homeKey, awayKey) ->
-        label + ": ev " + (stats?.opt(homeKey)?.toString() ?: "—") +
-            " / dep " + (stats?.opt(awayKey)?.toString() ?: "—")
-    }
-    if (availableStats.isNotEmpty()) {
-        lines.add("İstatistikler: " + availableStats.joinToString("; ") + ".")
-    } else {
-        lines.add("Bu maç için ev/deplasman istatistik verisi henüz gelmedi; tahmin üretmiyorum.")
-    }
-    if (question.contains("tahmin") || question.contains("gol") ||
-        question.contains("istatistik") || question.contains("yüzde")) {
-        lines.add("Yüzdeler kesin sonuç değildir; yeni dakika ve gol bilgisi geldikçe sunucu tahminleri tekrar hesaplar.")
-    }
-    return lines.joinToString("\n")
 }
+
+
+
 
 @Composable
 private fun AiScreen(match: MatchItem? = null, currentAnalysis: JSONObject? = null, onPremiumRequired: () -> Unit = {}) {
@@ -2945,7 +3028,7 @@ private fun AiScreen(match: MatchItem? = null, currentAnalysis: JSONObject? = nu
         }
         Text(
             serviceStatus,
-            color = if (serviceStatus.contains("hazır") || serviceStatus.contains("aktif")) Color(0xFF19D98B)
+            color = if (serviceStatus.contains("hazır") || serviceStatus.contains("aktif")) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.labelMedium
         )
@@ -3085,7 +3168,7 @@ private fun HelpScreen(
             minLines = 4
         )
         if (resultMessage.isNotBlank()) {
-            Text(resultMessage, color = if (resultMessage.contains("alındı")) Color(0xFF16803C) else MaterialTheme.colorScheme.error)
+            Text(resultMessage, color = if (resultMessage.contains("alındı")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         }
         Button(
             enabled = !submitting && name.isNotBlank() && email.contains("@") &&
@@ -3148,7 +3231,7 @@ private fun LoginScreen(
             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
         )
         if (message.isNotBlank()) {
-            Text(message, color = if (message.contains("başar") || message.contains("oluşturuldu")) Color(0xFF16834A) else MaterialTheme.colorScheme.error)
+            Text(message, color = if (message.contains("başar") || message.contains("oluşturuldu")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         }
         Button(
             enabled = !loading && newEmail.contains("@") && password.isNotBlank() &&
@@ -3186,12 +3269,12 @@ private fun ProfileScreen(
     onLegal: () -> Unit,
     onSignOut: () -> Unit
 ) {
-    val green = Color(0xFF34D399)
-    val text = Color(0xFFF2F7F4)
-    val muted = Color(0xFFA3B5AA)
-    val panel = Color(0xFF111B16)
+    val green = MaterialTheme.colorScheme.primary
+    val text = MaterialTheme.colorScheme.onSurface
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val panel = MaterialTheme.colorScheme.surface
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF080D0B))
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -3204,7 +3287,7 @@ private fun ProfileScreen(
         Card(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(1.dp, Color(0xFF294638)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             colors = CardDefaults.cardColors(containerColor = panel),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
@@ -3214,9 +3297,9 @@ private fun ProfileScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Surface(
-                    color = Color(0xFF183F30),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
                     shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, Color(0xFF2B7658))
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Text(
                         (name.ifBlank { "G" }.firstOrNull()?.uppercase() ?: "G"),
@@ -3231,7 +3314,7 @@ private fun ProfileScreen(
                     Text(email.ifBlank { "Hesap bilgisi eklenmedi" }, color = muted,
                         style = MaterialTheme.typography.bodySmall)
                     Surface(
-                        color = if (premium) Color(0xFF183F30) else Color(0xFF202C26),
+                        color = if (premium) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
@@ -3249,8 +3332,8 @@ private fun ProfileScreen(
             onClick = onPremium,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, Color(0xFF2B7658)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF10271E)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Row(
@@ -3281,7 +3364,7 @@ private fun ProfileScreen(
                 onClick = item.third,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, Color(0xFF263D32)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 colors = CardDefaults.cardColors(containerColor = panel),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
@@ -3302,8 +3385,8 @@ private fun ProfileScreen(
                 onClick = onSignOut,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, Color(0xFF754242)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF28B82))
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.errorContainer),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
             ) { Text("Oturumu kapat", fontWeight = FontWeight.Bold) }
         }
     }
@@ -3359,13 +3442,13 @@ private fun LegalNoticeScreen(
 
 @Composable
 private fun PremiumScreen(onBack: () -> Unit) {
-    val premiumGreen = Color(0xFF34D399)
-    val premiumText = Color(0xFFF2F7F4)
-    val premiumMuted = Color(0xFFA3B5AA)
-    val panel = Color(0xFF111B16)
+    val premiumGreen = MaterialTheme.colorScheme.primary
+    val premiumText = MaterialTheme.colorScheme.onSurface
+    val premiumMuted = MaterialTheme.colorScheme.onSurfaceVariant
+    val panel = MaterialTheme.colorScheme.surface
     Column(
         Modifier.fillMaxSize()
-            .background(Color(0xFF080D0B))
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -3389,9 +3472,9 @@ private fun PremiumScreen(onBack: () -> Unit) {
                 )
             }
             Surface(
-                color = Color(0xFF153A2C),
+                color = MaterialTheme.colorScheme.secondaryContainer,
                 shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, Color(0xFF2B7658))
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Text("✦ ELITE DENEYİM", Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     color = premiumGreen, style = MaterialTheme.typography.labelSmall,
@@ -3401,8 +3484,8 @@ private fun PremiumScreen(onBack: () -> Unit) {
         Card(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(26.dp),
-            border = BorderStroke(1.dp, Color(0xFF2B7658)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF10271E)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
@@ -3422,7 +3505,7 @@ private fun PremiumScreen(onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Surface(
-                    color = Color(0xFF183F30),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
@@ -3450,7 +3533,7 @@ private fun PremiumScreen(onBack: () -> Unit) {
             Card(
                 Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, Color(0xFF263D32)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 colors = CardDefaults.cardColors(containerColor = panel),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
@@ -3460,7 +3543,7 @@ private fun PremiumScreen(onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Surface(
-                        color = Color(0xFF183F30),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(feature.first, Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -3488,7 +3571,7 @@ private fun PremiumScreen(onBack: () -> Unit) {
             onClick = onBack,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, Color(0xFF2B7658)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = premiumGreen)
         ) {
             Text("Profile dön", fontWeight = FontWeight.Bold)
@@ -3620,15 +3703,79 @@ private fun EmptyScreen(message: String) {
         contentAlignment = Alignment.Center
     ) {
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
             Text(
                 message,
                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
-                color = Color(0xFF91A49A),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
     }
+}
+
+
+private fun localAssistantReply(
+    question: String,
+    match: MatchItem?,
+    currentAnalysis: JSONObject?
+): String {
+    if (match == null) {
+        return "Çevrimiçi yapay zekâ şu anda yanıt veremiyor. Yerel yardımcı moddayım; güncel maç verisini yorumlayabilmem için önce bir maç seç."
+    }
+    val analysis = currentAnalysis?.optJSONObject("analysis") ?: currentAnalysis
+    val stats = analysis?.optJSONObject("statistics")
+        ?: currentAnalysis?.optJSONObject("statistics")
+    val half = analysis?.optInt("currentHalf", 0) ?: 0
+    val period = if (half == 1) "İlk yarı" else if (half == 2) "İkinci yarı" else "Devre arası / maç öncesi"
+    val market = when (half) {
+        1 -> analysis?.optJSONObject("firstHalf")
+        2 -> analysis?.optJSONObject("secondHalf")
+        else -> null
+    }
+    val total = market?.optJSONObject("total")
+    val homeShare = market?.optJSONObject("home")
+    val awayShare = market?.optJSONObject("away")
+    val score = match.homeScore.ifBlank { "-" } + "-" + match.awayScore.ifBlank { "-" }
+    val lines = mutableListOf(
+        "Çevrimiçi AI bağlantısı şu anda kullanılamıyor; bu yerel yanıt yalnızca uygulamaya ulaşmış gerçek maç verilerini gösterir.",
+        match.home + " - " + match.away + " | " + score + " | " +
+            match.minute.ifBlank { match.status },
+        "Aktif dönem: " + period + "."
+    )
+    if (total?.optBoolean("available", false) == true) {
+        lines.add(period + " gol olur: %" + total.optDouble("olur") +
+            " / gol olmaz: %" + total.optDouble("olmaz") + ".")
+    }
+    if (homeShare?.optBoolean("available", false) == true &&
+        awayShare?.optBoolean("available", false) == true) {
+        lines.add("Bir gol olursa takım payı: ev sahibi %" +
+            homeShare.optDouble("olur") + ", deplasman %" +
+            awayShare.optDouble("olur") + ".")
+    }
+    val statLabels = listOf(
+        Triple("Şut", "shotsHome", "shotsAway"),
+        Triple("İsabetli şut", "shotsOnTargetHome", "shotsOnTargetAway"),
+        Triple("Topa sahip olma", "possessionHome", "possessionAway"),
+        Triple("xG", "xgHome", "xgAway"),
+        Triple("Tehlikeli atak", "dangerousAttacksHome", "dangerousAttacksAway")
+    )
+    val availableStats = statLabels.filter { (_, homeKey, awayKey) ->
+        stats?.has(homeKey) == true || stats?.has(awayKey) == true
+    }.map { (label, homeKey, awayKey) ->
+        label + ": ev " + (stats?.opt(homeKey)?.toString() ?: "—") +
+            " / dep " + (stats?.opt(awayKey)?.toString() ?: "—")
+    }
+    if (availableStats.isNotEmpty()) {
+        lines.add("İstatistikler: " + availableStats.joinToString("; ") + ".")
+    } else {
+        lines.add("Bu maç için ev/deplasman istatistik verisi henüz gelmedi; tahmin üretmiyorum.")
+    }
+    if (question.contains("tahmin") || question.contains("gol") ||
+        question.contains("istatistik") || question.contains("yüzde")) {
+        lines.add("Yüzdeler kesin sonuç değildir; yeni dakika ve gol bilgisi geldikçe sunucu tahminleri tekrar hesaplar.")
+    }
+    return lines.joinToString("\n")
 }
