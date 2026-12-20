@@ -2565,12 +2565,8 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
                             "type", "kind", "incident", "event_type", "eventType", "category"
                         )
                         val detail = item.stringAny("detail", "comments", "description")
-                        val isOwnGoal = item.optBoolean(
-                            "is_own_goal", item.optBoolean("isOwnGoal", false)
-                        )
-                        val isPenalty = item.optBoolean(
-                            "is_penalty", item.optBoolean("isPenalty", false)
-                        )
+                        val isOwnGoal = MatchEventRules.isOwnGoal(item)
+                        val isPenalty = MatchEventRules.isPenalty(item)
                         val eventLabel = "$type $detail".trim().lowercase(Locale.ROOT)
                         val isGoalEvent = eventLabel.contains("goal") || eventLabel.contains("gol")
                         val isSubstitution = eventLabel.contains("sub") ||
