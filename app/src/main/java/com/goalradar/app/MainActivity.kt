@@ -1895,12 +1895,27 @@ private fun CompactMatchStatistics(analysis: JSONObject?) {
         Modifier.fillMaxWidth().padding(top = 7.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Text(
-            "MAÇ İSTATİSTİKLERİ",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "MAÇ İSTATİSTİKLERİ",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+            if (analysis?.optBoolean("statisticsStale", false) == true ||
+                analysis?.optString("dataFreshness") == "backup_statistics_stale") {
+                Text(
+                    "GÜNCEL DEĞİL",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFF59E0B),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
         if (available.isEmpty()) {
             Text(
                 "İstatistik verisi bekleniyor",
