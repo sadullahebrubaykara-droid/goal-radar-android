@@ -1056,7 +1056,7 @@ fun GoalPusulaApp(
     LaunchedEffect(hasLiveMatches, page, selectedMatch?.id) {
         if (hasLiveMatches) loadLiveAnalyses() else liveAnalyses = emptyMap()
         while (true) {
-            delay(if (hasLiveMatches) 30_000L else 300_000L)
+            delay(if (hasLiveMatches) 10_000L else 300_000L)
             loadMatches()
             if (hasLiveMatches) loadLiveAnalyses()
             if (page == Page.DETAIL) {
@@ -1488,6 +1488,25 @@ private data class MatchListRow(
     val count: Int = 0
 )
 
+private fun matchListDeduplicationKey(match: MatchItem): String {
+    val kickoffDay = match.kickoff.trim().take(10)
+    if (kickoffDay.length != 10) return "id:" + match.id
+
+    fun normalize(value: String): String =
+        java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]"), "")
+
+    return listOf(
+        normalize(match.country.ifBlank { match.countryCode }),
+        normalize(match.league),
+        normalize(match.home),
+        normalize(match.away),
+        kickoffDay
+    ).joinToString("|")
+}
+
 @Composable
 private fun MatchListScreen(
     matches: List<MatchItem>,
@@ -1504,6 +1523,9 @@ private fun MatchListScreen(
     showFilters: Boolean = true,
     onSelect: (MatchItem) -> Unit
 ) {
+    // A provider can occasionally return the same fixture under two IDs.
+    // Collapse only same-day duplicates with the same league and team order;
+    // keep separate fixtures and matches with unknown kickoff dates untouched.
     val visible = matches.filter { match ->
         val live = match.live || isLiveStatus(match.status)
         val matchAnalysis = liveAnalyses[match.id]
@@ -1518,7 +1540,7 @@ private fun MatchListScreen(
             "Takip" -> match.id in followedMatchIds
             else -> isUpcomingMatch(match)
         }
-    }
+    }.distinctBy { match -> matchListDeduplicationKey(match) }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         val radarSignals = remember(matches, liveAnalyses) {
