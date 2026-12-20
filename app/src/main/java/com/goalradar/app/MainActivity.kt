@@ -1851,7 +1851,60 @@ private fun CompactGoalPrediction(match: MatchItem, analysis: JSONObject?) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        HistoricalNextGoalLines(analysis)
         CompactMatchStatistics(analysis)
+    }
+}
+
+@Composable
+private fun HistoricalNextGoalLines(analysis: JSONObject?) {
+    val baseline = analysis?.optJSONObject("historicalBaseline") ?: return
+    val intervals = baseline.optJSONArray("nextGoalIntervals") ?: return
+    val available = (0 until intervals.length()).mapNotNull { index ->
+        val item = intervals.optJSONObject(index) ?: return@mapNotNull null
+        if (!item.optBoolean("available", false)) return@mapNotNull null
+        val probability = item.optDouble("probability", Double.NaN)
+        val minutes = item.optInt("intervalMinutes", 0)
+        if (!probability.isFinite() || probability !in 0.0..100.0 || minutes <= 0) {
+            return@mapNotNull null
+        }
+        minutes to probability
+    }
+    if (available.isEmpty()) return
+
+    Column(
+        Modifier.fillMaxWidth().padding(top = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            "GEÇMİŞ MAÇLAR • NEXTGOAL",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold
+        )
+        available.forEach { (minutes, probability) ->
+            val yes = probability.coerceIn(0.0, 100.0)
+            val no = 100.0 - yes
+            Text(
+                "$minutes dk içinde gol  •  OLUR %${String.format(Locale("tr", "TR"), "%.1f", yes)}  /  OLMAZ %${String.format(Locale("tr", "TR"), "%.1f", no)}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Row(
+                Modifier.fillMaxWidth().height(5.dp)
+                    .background(Color(0xFF26352F), RoundedCornerShape(50)),
+                horizontalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                if (yes > 0.0) {
+                    Box(Modifier.weight(yes.toFloat()).fillMaxHeight()
+                        .background(Color(0xFF22C55E), RoundedCornerShape(50)))
+                }
+                if (no > 0.0) {
+                    Box(Modifier.weight(no.toFloat()).fillMaxHeight()
+                        .background(Color(0xFFF87171), RoundedCornerShape(50)))
+                }
+            }
+        }
     }
 }
 
