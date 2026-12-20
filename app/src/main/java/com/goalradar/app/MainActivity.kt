@@ -1394,7 +1394,19 @@ fun GoalPusulaApp(
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp)
                         ) {
                             Text("GOL PUSULA", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-                            Text("Canlı maç • Akıllı analiz • Gol tahmini", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "OLUR / OLMAZ • İlk ve ikinci yarı • Takım bazlı gol olasılıkları",
+                                color = Color.White,
+                                style = MaterialTheme.typography.bodySmall,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            Text(
+                                "Olasılıklar istatistiksel değerlendirmedir; kesin sonuç veya garanti değildir.",
+                                color = Color(0xFFD0D8D4),
+                                style = MaterialTheme.typography.labelSmall,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp)
+                            )
                         }
                     }
                 }
@@ -3778,6 +3790,55 @@ private fun SettingsScreen(
     ) {
         Text("Uygulama ayarları", style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            Column(
+                Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "OLUR / OLMAZ nasıl okunur?",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Gol Pusula, maçın mevcut durumuna göre gol olur ve gol olmaz olasılıklarını ayrı ayrı gösterir. " +
+                        "Yeşil çizgi OLUR, kırmızı çizgi OLMAZ seçeneğini temsil eder. Çizginin uzunluğu, " +
+                        "gösterilen olasılığın seviyesini görmeyi kolaylaştırır."
+                )
+                Text(
+                    "İlk yarı ve ikinci yarı ayrı dönemler olarak değerlendirilir. İlk yarı göstergeleri devre bitene, " +
+                        "ikinci yarı göstergeleri ise maçın normal süresi tamamlanana kadar ilgili dönemi anlatır."
+                )
+                Text(
+                    "Ev sahibi ve deplasman takımının gol olasılıkları da ayrı gösterilebilir. " +
+                        "Bu yüzdeler birbirinin tamamlayıcısı olmak zorunda değildir; iki takım da gol atabilir " +
+                        "veya ikisi de gol atamayabilir."
+                )
+                Text(
+                    "Örnek anlatım: Bir maçta ikinci yarı için “Gol olur” %70 ve “Gol olmaz” %30 görünüyorsa, " +
+                        "bu mevcut veriler ışığında ikinci yarıda en az bir gol olasılığının daha yüksek " +
+                        "hesaplandığını anlatır. Ev sahibi %45 ve deplasman %35 değerleri ise her takımın " +
+                        "gol atma ihtimalini ayrı ayrı ifade eder. Bunlar örnek değerlerdir; canlı maç tahmini değildir."
+                )
+                Text(
+                    "Veri yetersizse tahmin gösterilmeyebilir. Maç içindeki yeni bilgilerle olasılıklar değişebilir. " +
+                        "Hiçbir gösterge kesin sonuç, kazanç veya başarı garantisi vermez.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    "Gol Pusula'nın hesaplama yöntemi ve teknik model ayrıntıları uygulama içinde paylaşılmaz.",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
 
         Row(
             Modifier.fillMaxWidth(),
