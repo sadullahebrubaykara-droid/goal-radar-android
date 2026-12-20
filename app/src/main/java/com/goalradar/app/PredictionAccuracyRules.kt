@@ -5,6 +5,7 @@ internal data class PredictionAccuracyRecord(
     val predictionType: String,
     val probabilityPercent: Double,
     val outcome: Boolean?,
+    val resolved: Boolean = outcome != null,
     val minute: Double,
     val addedMinute: Double,
     val createdAt: String
@@ -46,6 +47,6 @@ internal object PredictionAccuracyRules {
     }
 
     fun isCorrect(record: PredictionAccuracyRecord): Boolean =
-        record.outcome != null &&
+        record.resolved && record.outcome != null &&
             ((record.probabilityPercent >= 50.0) == record.outcome)
 }
