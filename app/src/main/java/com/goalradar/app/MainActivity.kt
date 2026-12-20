@@ -2989,23 +2989,7 @@ private fun HistoryMetric(label: String, value: String, tint: Color, modifier: M
 }
 
 
-@Composable
-private fun HistoryMetric(label: String, value: String, tint: Color, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, tint.copy(alpha = 0.22f))
-    ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(value, color = tint, style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold)
-            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall)
-        }
-    }
-}
+
 
 @Composable
 private fun AiScreen(match: MatchItem? = null, currentAnalysis: JSONObject? = null, onPremiumRequired: () -> Unit = {}) {
@@ -3730,4 +3714,68 @@ private fun EmptyScreen(message: String) {
             )
         }
     }
+}
+
+
+private fun localAssistantReply(
+    question: String,
+    match: MatchItem?,
+    currentAnalysis: JSONObject?
+): String {
+    if (match == null) {
+        return "Çevrimiçi yapay zekâ şu anda yanıt veremiyor. Yerel yardımcı moddayım; güncel maç verisini yorumlayabilmem için önce bir maç seç."
+    }
+    val analysis = currentAnalysis?.optJSONObject("analysis") ?: currentAnalysis
+    val stats = analysis?.optJSONObject("statistics")
+        ?: currentAnalysis?.optJSONObject("statistics")
+    val half = analysis?.optInt("currentHalf", 0) ?: 0
+    val period = if (half == 1) "İlk yarı" else if (half == 2) "İkinci yarı" else "Devre arası / maç öncesi"
+    val market = when (half) {
+        1 -> analysis?.optJSONObject("firstHalf")
+        2 -> analysis?.optJSONObject("secondHalf")
+        else -> null
+    }
+    val total = market?.optJSONObject("total")
+    val homeShare = market?.optJSONObject("home")
+    val awayShare = market?.optJSONObject("away")
+    val score = match.homeScore.ifBlank { "-" } + "-" + match.awayScore.ifBlank { "-" }
+    val lines = mutableListOf(
+        "Çevrimiçi AI bağlantısı şu anda kullanılamıyor; bu yerel yanıt yalnızca uygulamaya ulaşmış gerçek maç verilerini gösterir.",
+        match.home + " - " + match.away + " | " + score + " | " +
+            match.minute.ifBlank { match.status },
+        "Aktif dönem: " + period + "."
+    )
+    if (total?.optBoolean("available", false) == true) {
+        lines.add(period + " gol olur: %" + total.optDouble("olur") +
+            " / gol olmaz: %" + total.optDouble("olmaz") + ".")
+    }
+    if (homeShare?.optBoolean("available", false) == true &&
+        awayShare?.optBoolean("available", false) == true) {
+        lines.add("Bir gol olursa takım payı: ev sahibi %" +
+            homeShare.optDouble("olur") + ", deplasman %" +
+            awayShare.optDouble("olur") + ".")
+    }
+    val statLabels = listOf(
+        Triple("Şut", "shotsHome", "shotsAway"),
+        Triple("İsabetli şut", "shotsOnTargetHome", "shotsOnTargetAway"),
+        Triple("Topa sahip olma", "possessionHome", "possessionAway"),
+        Triple("xG", "xgHome", "xgAway"),
+        Triple("Tehlikeli atak", "dangerousAttacksHome", "dangerousAttacksAway")
+    )
+    val availableStats = statLabels.filter { (_, homeKey, awayKey) ->
+        stats?.has(homeKey) == true || stats?.has(awayKey) == true
+    }.map { (label, homeKey, awayKey) ->
+        label + ": ev " + (stats?.opt(homeKey)?.toString() ?: "—") +
+            " / dep " + (stats?.opt(awayKey)?.toString() ?: "—")
+    }
+    if (availableStats.isNotEmpty()) {
+        lines.add("İstatistikler: " + availableStats.joinToString("; ") + ".")
+    } else {
+        lines.add("Bu maç için ev/deplasman istatistik verisi henüz gelmedi; tahmin üretmiyorum.")
+    }
+    if (question.contains("tahmin") || question.contains("gol") ||
+        question.contains("istatistik") || question.contains("yüzde")) {
+        lines.add("Yüzdeler kesin sonuç değildir; yeni dakika ve gol bilgisi geldikçe sunucu tahminleri tekrar hesaplar.")
+    }
+    return lines.joinToString("\n")
 }
