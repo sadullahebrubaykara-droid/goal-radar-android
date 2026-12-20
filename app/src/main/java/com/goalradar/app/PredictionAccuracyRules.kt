@@ -1,5 +1,6 @@
 package com.goalradar.app
 
+// Keeps the Statistics channel to one verified binary result per completed match.
 internal data class PredictionAccuracyRecord(
     val matchId: String,
     val predictionType: String,
