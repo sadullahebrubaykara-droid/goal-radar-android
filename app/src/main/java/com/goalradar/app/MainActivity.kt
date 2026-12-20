@@ -2787,9 +2787,8 @@ private fun StatisticsScreen(
     val correct = resolvedPredictions.count { PredictionAccuracyRules.isCorrect(it) }
     val rate = StatisticsService.percentage(correct, resolved)
     val failed = (resolved - correct).coerceAtLeast(0)
-    val classifiedPredictions = latestPredictions.size
-    val goalYes = latestPredictions.count { it.probabilityPercent >= 50.0 }
-    val goalNo = (classifiedPredictions - goalYes).coerceAtLeast(0)
+    val goalYes = resolvedPredictions.count { it.probabilityPercent >= 50.0 }
+    val goalNo = (resolved - goalYes).coerceAtLeast(0)
 
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
@@ -2848,7 +2847,7 @@ private fun StatisticsScreen(
                 }
                 Text("Tahmin kayıt sayısı: $total")
                 Text(
-                    "Doğruluk, tahmin olasılığının %50 eşiğine göre gerçek sonuçla karşılaştırılmasıyla hesaplanır."
+                    "Her tamamlanan maç yalnızca bir kez puanlanır. Aynı maçın tekrar tahminleri ayrı doğru/yanlış olarak sayılmaz."
                 )
             }
         }
