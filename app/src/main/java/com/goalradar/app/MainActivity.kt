@@ -708,6 +708,12 @@ fun GoalPusulaApp(
         mutableStateOf(context.getSharedPreferences("goal_pusula_legal", Context.MODE_PRIVATE)
             .getBoolean("disclaimer_accepted_v1", false))
     }
+    var olurOlmazGuideSeen by remember {
+        mutableStateOf(
+            context.getSharedPreferences("goal_pusula_legal", Context.MODE_PRIVATE)
+                .getBoolean("olur_olmaz_guide_seen_v1", false)
+        )
+    }
 
     var matchesRequestInFlight by remember { mutableStateOf(false) }
 
@@ -1394,7 +1400,19 @@ fun GoalPusulaApp(
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp)
                         ) {
                             Text("GOL PUSULA", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-                            Text("Canlı maç • Akıllı analiz • Gol tahmini", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "OLUR / OLMAZ • İlk ve ikinci yarı • Takım bazlı gol olasılıkları",
+                                color = Color.White,
+                                style = MaterialTheme.typography.bodySmall,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            Text(
+                                "Olasılıklar istatistiksel değerlendirmedir; kesin sonuç veya garanti değildir.",
+                                color = Color(0xFFD0D8D4),
+                                style = MaterialTheme.typography.labelSmall,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp)
+                            )
                         }
                     }
                 }
@@ -1409,6 +1427,62 @@ fun GoalPusulaApp(
                                 legalAccepted = true
                             }
                         )
+                    }
+                }
+                if (!splashVisible && legalAccepted && !olurOlmazGuideSeen) {
+                    Box(
+                        Modifier.fillMaxSize().background(Color(0xE608111F)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Card(
+                            Modifier.fillMaxWidth().padding(20.dp),
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            )
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                                    .padding(22.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    "Gol Pusula nasıl çalışır?",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    "OLUR / OLMAZ göstergeleri, maçın o anki durumuna göre gol olasılıklarını anlaşılır biçimde sunar. Yeşil çizgi GOL OLUR, kırmızı çizgi GOL OLMAZ seçeneğini temsil eder. Çizgi uzadıkça gösterilen olasılık yükselir."
+                                )
+                                Text(
+                                    "İlk yarı ve ikinci yarı ayrı değerlendirilir. İlk yarı göstergeleri devre sonuna kadar, ikinci yarı göstergeleri maçın normal süresinin sonuna kadar ilgili dönemi anlatır."
+                                )
+                                Text(
+                                    "Ev sahibi ve deplasman takımlarının gol olasılıkları da ayrı gösterilebilir. Bu oranlar birbirinin tersi olmak zorunda değildir; iki takım da gol atabilir veya ikisi de gol atamayabilir."
+                                )
+                                Text(
+                                    "Örnek: İkinci yarı için GOL OLUR %70 ve GOL OLMAZ %30 gösterilmesi, mevcut verilerle ikinci yarıda en az bir gol olasılığının daha yüksek hesaplandığını anlatır. Ev sahibi %45 ve deplasman %35 değerleri ise takımların gol atma olasılıklarını ayrı ayrı ifade eder. Bu sayılar yalnızca açıklama amaçlı örnektir."
+                                )
+                                Text(
+                                    "Veri yetersiz olduğunda tahmin gösterilmeyebilir. Yeni maç bilgileri geldikçe olasılıklar değişebilir. Hiçbir tahmin kesin sonuç veya kazanç garantisi vermez.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                Button(
+                                    onClick = {
+                                        context.getSharedPreferences(
+                                            "goal_pusula_legal",
+                                            Context.MODE_PRIVATE
+                                        ).edit().putBoolean("olur_olmaz_guide_seen_v1", true).apply()
+                                        olurOlmazGuideSeen = true
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Anladım, devam et")
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -3778,6 +3852,55 @@ private fun SettingsScreen(
     ) {
         Text("Uygulama ayarları", style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            Column(
+                Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "OLUR / OLMAZ nasıl okunur?",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Gol Pusula, maçın mevcut durumuna göre gol olur ve gol olmaz olasılıklarını ayrı ayrı gösterir. " +
+                        "Yeşil çizgi OLUR, kırmızı çizgi OLMAZ seçeneğini temsil eder. Çizginin uzunluğu, " +
+                        "gösterilen olasılığın seviyesini görmeyi kolaylaştırır."
+                )
+                Text(
+                    "İlk yarı ve ikinci yarı ayrı dönemler olarak değerlendirilir. İlk yarı göstergeleri devre bitene, " +
+                        "ikinci yarı göstergeleri ise maçın normal süresi tamamlanana kadar ilgili dönemi anlatır."
+                )
+                Text(
+                    "Ev sahibi ve deplasman takımının gol olasılıkları da ayrı gösterilebilir. " +
+                        "Bu yüzdeler birbirinin tamamlayıcısı olmak zorunda değildir; iki takım da gol atabilir " +
+                        "veya ikisi de gol atamayabilir."
+                )
+                Text(
+                    "Örnek anlatım: Bir maçta ikinci yarı için “Gol olur” %70 ve “Gol olmaz” %30 görünüyorsa, " +
+                        "bu mevcut veriler ışığında ikinci yarıda en az bir gol olasılığının daha yüksek " +
+                        "hesaplandığını anlatır. Ev sahibi %45 ve deplasman %35 değerleri ise her takımın " +
+                        "gol atma ihtimalini ayrı ayrı ifade eder. Bunlar örnek değerlerdir; canlı maç tahmini değildir."
+                )
+                Text(
+                    "Veri yetersizse tahmin gösterilmeyebilir. Maç içindeki yeni bilgilerle olasılıklar değişebilir. " +
+                        "Hiçbir gösterge kesin sonuç, kazanç veya başarı garantisi vermez.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    "Gol Pusula'nın hesaplama yöntemi ve teknik model ayrıntıları uygulama içinde paylaşılmaz.",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
 
         Row(
             Modifier.fillMaxWidth(),
