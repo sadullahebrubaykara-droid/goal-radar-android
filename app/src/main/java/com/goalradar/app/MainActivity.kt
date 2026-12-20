@@ -2556,6 +2556,9 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
                         val addedMinute = item.stringAny("addedMinute", "added_minute", "added")
                         val player = item.optJSONObject("player")?.stringAny("name")
                             ?: item.stringAny("playerName", "player_name", "player", "name")
+                        val incomingPlayer = item.optJSONObject("subInPlayer")?.stringAny("name")
+                            ?: item.optJSONObject("sub_in_player")?.stringAny("name")
+                            ?: item.stringAny("subInPlayerName", "sub_in_player_name")
                         val assist = item.optJSONObject("assist")?.stringAny("name")
                             ?: item.stringAny("assistName", "assist_name")
                         val type = item.stringAny("type", "kind", "incident")
@@ -2573,7 +2576,12 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
                             append(symbol).append(" ").append(minute.ifBlank { "—" })
                             if (addedMinute.isNotBlank()) append("+").append(addedMinute)
                             append("'")
-                            if (player.isNotBlank()) append("  ").append(player)
+                            if (eventLabel.contains("sub") || eventLabel.contains("change") || eventLabel.contains("değiş")) {
+                                if (player.isNotBlank()) append("  Çıkan: ").append(player)
+                                if (incomingPlayer.isNotBlank()) append(" · Giren: ").append(incomingPlayer)
+                            } else if (player.isNotBlank()) {
+                                append("  ").append(player)
+                            }
                             if (assist.isNotBlank() && eventLabel.contains("goal")) append(" (").append(assist).append(")")
                             if (type.isNotBlank() || detail.isNotBlank()) {
                                 append("\n").append(listOf(type, detail).filter { it.isNotBlank() }.joinToString(" · "))
