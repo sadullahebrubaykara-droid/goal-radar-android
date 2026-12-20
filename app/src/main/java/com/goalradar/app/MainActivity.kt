@@ -527,7 +527,54 @@ private fun formatKickoff(value: String): String {
     }
 }
 
-private fun countryFlag(code: String, country: String = ""): String {
+private fun countryCodeFromLeague(league: String): String {
+    val name = league.trim().lowercase(Locale.forLanguageTag("tr-TR"))
+        .replace('ı', 'i').replace('ü', 'u').replace('ö', 'o')
+        .replace('ş', 's').replace('ç', 'c').replace('ğ', 'g')
+    return when {
+        name.contains("super lig") || name.contains("1. lig") ||
+            name.contains("2. lig") || name.contains("3. lig") ||
+            name.contains("turkiye kupasi") || name.contains("tff") -> "TR"
+        name.contains("premier league") || name.contains("championship") ||
+            name.contains("league one") || name.contains("league two") ||
+            name.contains("fa cup") || name.contains("efl cup") -> "GB"
+        name.contains("bundesliga") || name.contains("3. liga") ||
+            name.contains("dfb pokal") -> "DE"
+        name.contains("la liga") || name.contains("segunda") ||
+            name.contains("copa del rey") -> "ES"
+        name.contains("serie a") || name.contains("serie b") ||
+            name.contains("coppa italia") -> "IT"
+        name.contains("ligue 1") || name.contains("ligue 2") ||
+            name.contains("coupe de france") -> "FR"
+        name.contains("eredivisie") || name.contains("eerste divisie") ||
+            name.contains("knvb") -> "NL"
+        name.contains("primeira liga") || name.contains("liga portugal") -> "PT"
+        name.contains("pro league") || name.contains("jupiler") -> "BE"
+        name.contains("brasileirao") || name.contains("serie a brazil") -> "BR"
+        name.contains("primera division argentina") || name.contains("liga profesional") -> "AR"
+        name.contains("saudi pro league") -> "SA"
+        name.contains("major league soccer") || name == "mls" -> "US"
+        name.contains("scottish premiership") -> "GB"
+        name.contains("super league greece") || name.contains("super league 1") -> "GR"
+        name.contains("super league switzerland") -> "CH"
+        name.contains("austrian bundesliga") -> "AT"
+        name.contains("ekstraklasa") -> "PL"
+        name.contains("premier league ukraine") -> "UA"
+        name.contains("j1 league") -> "JP"
+        name.contains("k league") -> "KR"
+        name.contains("a-league") -> "AU"
+        name.contains("liga mx") -> "MX"
+        name.contains("egyptian premier league") -> "EG"
+        name.contains("botola") -> "MA"
+        else -> ""
+    }
+}
+
+private fun countryFlag(
+    code: String,
+    country: String = "",
+    league: String = ""
+): String {
     val aliases = mapOf(
         "TURKEY" to "TR", "TÜRKİYE" to "TR", "ENGLAND" to "GB",
         "SCOTLAND" to "GB", "WALES" to "GB", "GERMANY" to "DE",
@@ -545,7 +592,8 @@ private fun countryFlag(code: String, country: String = ""): String {
     )
     val raw = code.trim().uppercase(Locale.ROOT)
     val normalized = if (raw.length == 2 && raw.all { it in 'A'..'Z' }) raw
-        else aliases[country.trim().uppercase(Locale.ROOT)] ?: ""
+        else aliases[country.trim().uppercase(Locale.ROOT)]
+            ?: countryCodeFromLeague(league)
     if (normalized.length != 2) return "🌍"
     return normalized.map { character ->
         String(Character.toChars(0x1F1E6 + character.code - 'A'.code))
@@ -1641,7 +1689,7 @@ private fun MatchListScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            countryFlag(header.countryCode, header.country),
+                            countryFlag(header.countryCode, header.country, header.league),
                             style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(Modifier.width(7.dp))
