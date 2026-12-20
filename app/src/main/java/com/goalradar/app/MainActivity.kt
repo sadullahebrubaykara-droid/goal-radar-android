@@ -708,6 +708,12 @@ fun GoalPusulaApp(
         mutableStateOf(context.getSharedPreferences("goal_pusula_legal", Context.MODE_PRIVATE)
             .getBoolean("disclaimer_accepted_v1", false))
     }
+    var olurOlmazGuideSeen by remember {
+        mutableStateOf(
+            context.getSharedPreferences("goal_pusula_legal", Context.MODE_PRIVATE)
+                .getBoolean("olur_olmaz_guide_seen_v1", false)
+        )
+    }
 
     var matchesRequestInFlight by remember { mutableStateOf(false) }
 
@@ -1421,6 +1427,62 @@ fun GoalPusulaApp(
                                 legalAccepted = true
                             }
                         )
+                    }
+                }
+                if (!splashVisible && legalAccepted && !olurOlmazGuideSeen) {
+                    Box(
+                        Modifier.fillMaxSize().background(Color(0xE608111F)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Card(
+                            Modifier.fillMaxWidth().padding(20.dp),
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            )
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                                    .padding(22.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    "Gol Pusula nasıl çalışır?",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    "OLUR / OLMAZ göstergeleri, maçın o anki durumuna göre gol olasılıklarını anlaşılır biçimde sunar. Yeşil çizgi GOL OLUR, kırmızı çizgi GOL OLMAZ seçeneğini temsil eder. Çizgi uzadıkça gösterilen olasılık yükselir."
+                                )
+                                Text(
+                                    "İlk yarı ve ikinci yarı ayrı değerlendirilir. İlk yarı göstergeleri devre sonuna kadar, ikinci yarı göstergeleri maçın normal süresinin sonuna kadar ilgili dönemi anlatır."
+                                )
+                                Text(
+                                    "Ev sahibi ve deplasman takımlarının gol olasılıkları da ayrı gösterilebilir. Bu oranlar birbirinin tersi olmak zorunda değildir; iki takım da gol atabilir veya ikisi de gol atamayabilir."
+                                )
+                                Text(
+                                    "Örnek: İkinci yarı için GOL OLUR %70 ve GOL OLMAZ %30 gösterilmesi, mevcut verilerle ikinci yarıda en az bir gol olasılığının daha yüksek hesaplandığını anlatır. Ev sahibi %45 ve deplasman %35 değerleri ise takımların gol atma olasılıklarını ayrı ayrı ifade eder. Bu sayılar yalnızca açıklama amaçlı örnektir."
+                                )
+                                Text(
+                                    "Veri yetersiz olduğunda tahmin gösterilmeyebilir. Yeni maç bilgileri geldikçe olasılıklar değişebilir. Hiçbir tahmin kesin sonuç veya kazanç garantisi vermez.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                Button(
+                                    onClick = {
+                                        context.getSharedPreferences(
+                                            "goal_pusula_legal",
+                                            Context.MODE_PRIVATE
+                                        ).edit().putBoolean("olur_olmaz_guide_seen_v1", true).apply()
+                                        olurOlmazGuideSeen = true
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Anladım, devam et")
+                                }
+                            }
+                        }
                     }
                 }
             }
