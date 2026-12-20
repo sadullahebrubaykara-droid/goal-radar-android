@@ -2774,6 +2774,7 @@ private fun StatisticsScreen(
                     predictionType = predictionType,
                     probabilityPercent = probability,
                     outcome = outcome,
+                    resolved = item.optBoolean("resolved", outcome != null),
                     minute = item.optDouble("minute", 0.0),
                     addedMinute = item.optDouble("addedMinute", 0.0),
                     createdAt = item.optString("createdAt")
@@ -2782,7 +2783,7 @@ private fun StatisticsScreen(
         }
     }
     val latestPredictions = PredictionAccuracyRules.onePerMatch(accuracyRecords)
-    val resolvedPredictions = latestPredictions.filter { it.outcome != null }
+    val resolvedPredictions = latestPredictions.filter { it.resolved && it.outcome != null }
     val resolved = resolvedPredictions.size
     val correct = resolvedPredictions.count { PredictionAccuracyRules.isCorrect(it) }
     val rate = StatisticsService.percentage(correct, resolved)
