@@ -1507,12 +1507,9 @@ private fun MatchListScreen(
         val hasCurrentHalfMarkets = hasAvailableGoalMarkets(matchAnalysis, half)
 
         when (filter) {
-            "Canlı" -> live && !hasCurrentHalfMarkets
-            "İlk Yarı" -> live && half == 1 && hasCurrentHalfMarkets
-            "İkinci Yarı" -> live && half == 2 && hasCurrentHalfMarkets
-            "Biten" -> isFinishedToday(match)
+            "Canlı" -> live
             "Takip" -> match.id in followedMatchIds
-            else -> isUpcomingMatch(match)
+            else -> isUpcomingMatch(match) || isFinishedToday(match)
         }
     }
 
@@ -1582,13 +1579,13 @@ private fun MatchListScreen(
         }
         if (showFilters) {
             ScrollableTabRow(
-                selectedTabIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
+                selectedTabIndex = listOf("Bülten", "Canlı")
                     .indexOf(filter).coerceAtLeast(0),
                 containerColor = Color(0xFF0C1511),
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 edgePadding = 4.dp,
                 indicator = { positions ->
-                    val selectedIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
+                    val selectedIndex = listOf("Bülten", "Canlı")
                         .indexOf(filter).coerceAtLeast(0)
                     TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(positions[selectedIndex]),
@@ -1599,7 +1596,7 @@ private fun MatchListScreen(
                 divider = { HorizontalDivider(color = Color(0xFF20352B), thickness = 1.dp) },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten").forEach { tab ->
+                listOf("Bülten", "Canlı").forEach { tab ->
                     Tab(
                         selected = filter == tab,
                         onClick = { onFilterChange(tab) },
@@ -1651,13 +1648,17 @@ private fun MatchListScreen(
         .values
         .map { group ->
             group.sortedWith(
-                compareBy<MatchItem> { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
+                compareBy<MatchItem> { if (isFinishedToday(it)) 0 else 1 }
+                    .thenBy { kickoffTimeMillis(it.kickoff) ?: Long.MAX_VALUE }
                     .thenBy { it.home.lowercase(Locale.ROOT) }
             )
         }
-        .sortedBy { group ->
-            group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
-        }
+        .sortedWith(
+            compareBy<List<MatchItem>> { group -> if (group.any { isFinishedToday(it) }) 0 else 1 }
+                .thenBy { group ->
+                    group.mapNotNull { kickoffTimeMillis(it.kickoff) }.minOrNull() ?: Long.MAX_VALUE
+                }
+        )
 
     // Providers can briefly return duplicate fixture rows or reuse an ID
     // across a rescheduled fixture. LazyColumn requires every visible key to
