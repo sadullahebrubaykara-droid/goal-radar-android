@@ -2805,13 +2805,13 @@ private fun StatisticsScreen(
             Card(Modifier.weight(1f)) {
                 Column(Modifier.padding(12.dp)) {
                     Text("$correct", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("Başarılı")
+                    Text("Doğru")
                 }
             }
             Card(Modifier.weight(1f)) {
                 Column(Modifier.padding(12.dp)) {
                     Text("$failed", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFDC2626))
-                    Text("Başarısız")
+                    Text("Yanlış")
                 }
             }
         }
@@ -2836,9 +2836,9 @@ private fun StatisticsScreen(
             Column(Modifier.padding(18.dp)) {
                 if (resolved > 0) {
                     Text("$rate%", style = MaterialTheme.typography.displayMedium)
-                    Text("Başarılı tahmin: $correct")
-                    Text("Başarısız tahmin: $failed")
-                    Text("Sonuçlanmış tahmin: $resolved")
+                    Text("Doğru maç: $correct")
+                    Text("Yanlış maç: $failed")
+                    Text("Puanlanan maç: $resolved")
                     Text("Gol olur tahmini: $goalYes • Gol olmaz tahmini: $goalNo")
                 } else {
                     Text(
@@ -2846,7 +2846,7 @@ private fun StatisticsScreen(
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
-                Text("Kaydedilmiş tahmin: $total")
+                Text("Tahmin kayıt sayısı: $total")
                 Text(
                     "Doğruluk, tahmin olasılığının %50 eşiğine göre gerçek sonuçla karşılaştırılmasıyla hesaplanır."
                 )
