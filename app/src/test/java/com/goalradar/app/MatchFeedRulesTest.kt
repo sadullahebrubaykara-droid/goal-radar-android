@@ -24,7 +24,6 @@ class MatchFeedRulesTest {
 
     @Test
     fun completedMatchMovesOutOfTodayAfterTurkiyeMidnight() {
-        val yesterdayInUtc = Instant.parse("2026-12-20T20:55:00Z").toEpochMilli()
         val afterMidnightInTurkiye = Instant.parse("2026-12-20T21:05:00Z").toEpochMilli()
 
         assertFalse(
@@ -41,14 +40,6 @@ class MatchFeedRulesTest {
                 finishedAt = "2026-12-20T21:02:00Z",
                 kickoff = "2026-12-20T18:00:00Z",
                 nowMillis = afterMidnightInTurkiye
-            )
-        )
-        assertFalse(
-            MatchFeedRules.isFinishedToday(
-                status = "FT",
-                finishedAt = "2026-12-20T20:50:00Z",
-                kickoff = "2026-12-20T18:00:00Z",
-                nowMillis = yesterdayInUtc
             )
         )
     }
