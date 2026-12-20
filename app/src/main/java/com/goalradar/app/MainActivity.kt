@@ -1502,9 +1502,6 @@ private fun MatchListScreen(
 ) {
     val visible = matches.filter { match ->
         val live = match.live || isLiveStatus(match.status)
-        val matchAnalysis = liveAnalyses[match.id]
-        val half = activePredictionHalf(match, matchAnalysis)
-        val hasCurrentHalfMarkets = hasAvailableGoalMarkets(matchAnalysis, half)
 
         when (filter) {
             "Canlı" -> live
