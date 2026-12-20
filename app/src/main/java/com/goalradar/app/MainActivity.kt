@@ -403,18 +403,12 @@ private fun isUpcomingMatch(match: MatchItem): Boolean {
         normalizedStatus(match.status) in setOf("pending", "notstarted", "not_yet_started", "created")
 }
 
-private fun isFinishedToday(match: MatchItem): Boolean {
-    if (!isFinishedStatus(match.status)) return false
-    // The backend assigns completed fixtures by the actual finish timestamp,
-    // not kickoff date (a late match may finish after Türkiye midnight).
-    val finished = kickoffTimeMillis(match.finishedAt)
-        ?: kickoffTimeMillis(match.kickoff)
-        ?: return false
-    val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
-        timeZone = TimeZone.getTimeZone("Europe/Istanbul")
-    }
-    return dateFormat.format(finished) == dateFormat.format(System.currentTimeMillis())
-}
+private fun isFinishedToday(match: MatchItem): Boolean =
+    MatchFeedRules.isFinishedToday(
+        status = match.status,
+        finishedAt = match.finishedAt,
+        kickoff = match.kickoff
+    )
 
 private fun parseMatches(
     json: JSONObject?,
