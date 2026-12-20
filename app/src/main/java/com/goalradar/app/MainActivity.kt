@@ -315,12 +315,7 @@ private fun isHalfTimeStatus(value: String): Boolean {
 }
 
 private fun isFinishedStatus(value: String): Boolean =
-    normalizedStatus(value) in setOf(
-        "ft", "full_time", "finished", "ended", "aet",
-        "after_extra_time", "pen", "after_penalties",
-        "cancelled", "canceled", "canc", "abandoned", "abd",
-        "walkover", "wo"
-    )
+    MatchStatusRules.isFinished(value)
 
 private fun isLiveStatus(value: String): Boolean {
     val status = normalizedStatus(value)
@@ -601,6 +596,7 @@ private fun countryFlag(
 }
 
 private fun matchTimeLabel(match: MatchItem): String {
+    MatchStatusRules.nonFinishedTerminalLabel(match.status)?.let { return it }
     if (isFinishedStatus(match.status)) return "BİTTİ"
     if (isHalfTimeStatus(match.status)) {
         return "İLK YARI BİTTİ • DEVRE ARASI"
