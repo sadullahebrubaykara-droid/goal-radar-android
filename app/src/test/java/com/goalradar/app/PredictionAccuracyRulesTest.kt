@@ -12,12 +12,14 @@ class PredictionAccuracyRulesTest {
         minute: Double,
         probability: Double = 70.0,
         outcome: Boolean? = true,
+        resolved: Boolean = outcome != null,
         createdAt: String = "2026-12-20T10:00:00Z"
     ) = PredictionAccuracyRecord(
         matchId = matchId,
         predictionType = type,
         probabilityPercent = probability,
         outcome = outcome,
+        resolved = resolved,
         minute = minute,
         addedMinute = 0.0,
         createdAt = createdAt
