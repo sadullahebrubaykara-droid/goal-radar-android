@@ -1,4 +1,5 @@
 name: Goal Radar APK
+# Keep the unit-test gate ahead of APK packaging for every PR update.
 
 on:
   workflow_dispatch:
