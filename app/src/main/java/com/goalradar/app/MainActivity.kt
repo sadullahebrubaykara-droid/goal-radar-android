@@ -2565,26 +2565,38 @@ private fun MatchEventsPanel(match: MatchItem, details: JSONObject?) {
                             "type", "kind", "incident", "event_type", "eventType", "category"
                         )
                         val detail = item.stringAny("detail", "comments", "description")
+                        val isOwnGoal = item.optBoolean(
+                            "is_own_goal", item.optBoolean("isOwnGoal", false)
+                        )
+                        val isPenalty = item.optBoolean(
+                            "is_penalty", item.optBoolean("isPenalty", false)
+                        )
                         val eventLabel = "$type $detail".trim().lowercase(Locale.ROOT)
+                        val isGoalEvent = eventLabel.contains("goal") || eventLabel.contains("gol")
+                        val isSubstitution = eventLabel.contains("sub") ||
+                            eventLabel.contains("change") || eventLabel.contains("değiş")
                         val symbol = when {
                             eventLabel.contains("red") || eventLabel.contains("kırmızı") -> "🟥"
                             eventLabel.contains("yellow") || eventLabel.contains("sarı") -> "🟨"
-                            eventLabel.contains("goal") || eventLabel.contains("gol") -> "⚽"
+                            isGoalEvent -> "⚽"
+                            isPenalty || eventLabel.contains("penalty") || eventLabel.contains("penaltı") -> "🎯"
                             eventLabel.contains("corner") || eventLabel.contains("korner") -> "🚩"
-                            eventLabel.contains("sub") || eventLabel.contains("change") || eventLabel.contains("değiş") -> "🔁"
+                            isSubstitution -> "🔁"
                             else -> "•"
                         }
                         Text(buildString {
                             append(symbol).append(" ").append(minute.ifBlank { "—" })
                             if (addedMinute.isNotBlank()) append("+").append(addedMinute)
                             append("'")
-                            if (eventLabel.contains("sub") || eventLabel.contains("change") || eventLabel.contains("değiş")) {
+                            if (isSubstitution) {
                                 if (player.isNotBlank()) append("  Çıkan: ").append(player)
                                 if (incomingPlayer.isNotBlank()) append(" · Giren: ").append(incomingPlayer)
                             } else if (player.isNotBlank()) {
                                 append("  ").append(player)
                             }
-                            if (assist.isNotBlank() && eventLabel.contains("goal")) append(" (").append(assist).append(")")
+                            if (isOwnGoal) append(" · Kendi kalesine")
+                            if (isPenalty || eventLabel.contains("penalty") || eventLabel.contains("penaltı")) append(" · Penaltı")
+                            if (assist.isNotBlank() && isGoalEvent) append(" (").append(assist).append(")")
                             if (type.isNotBlank() || detail.isNotBlank()) {
                                 append("\n").append(listOf(type, detail).filter { it.isNotBlank() }.joinToString(" · "))
                             }
