@@ -1860,6 +1860,77 @@ private fun CompactGoalPrediction(match: MatchItem, analysis: JSONObject?) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        CompactMatchStatistics(analysis)
+    }
+}
+
+@Composable
+private fun CompactMatchStatistics(analysis: JSONObject?) {
+    val stats = analysis?.optJSONObject("statistics")
+    val rows = listOf(
+        Triple("Şut", "shotsHome", "shotsAway"),
+        Triple("İsabetli", "shotsOnTargetHome", "shotsOnTargetAway"),
+        Triple("xG", "xgHome", "xgAway"),
+        Triple("Tehlikeli atak", "dangerousAttacksHome", "dangerousAttacksAway"),
+        Triple("Korner", "cornersHome", "cornersAway"),
+        Triple("Topa sahip olma", "possessionHome", "possessionAway")
+    )
+    fun value(key: String, label: String): String? {
+        if (stats == null || !stats.has(key) || stats.isNull(key)) return null
+        val raw = stats.opt(key) ?: return null
+        if (raw == JSONObject.NULL) return null
+        val number = raw.toString().replace("%", "").replace(",", ".").toDoubleOrNull()
+        if (number != null && label == "xG") {
+            return String.format(Locale("tr", "TR"), "%.2f", number)
+        }
+        return raw.toString().let { if (label == "Topa sahip olma" && !it.endsWith("%")) "$it%" else it }
+    }
+    val available = rows.mapNotNull { (label, homeKey, awayKey) ->
+        val home = value(homeKey, label)
+        val away = value(awayKey, label)
+        if (home == null && away == null) null
+        else Triple(label, home ?: "—", away ?: "—")
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(
+            "MAÇ İSTATİSTİKLERİ",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Bold
+        )
+        if (available.isEmpty()) {
+            Text(
+                "İstatistik verisi bekleniyor",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                available.forEach { (label, home, away) ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(9.dp)
+                    ) {
+                        Column(
+                            Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("$home  •  $away", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
