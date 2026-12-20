@@ -70,14 +70,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Color(0xFF34D399),
+                    primary = MaterialTheme.colorScheme.primary,
                     onPrimary = Color(0xFF06251B),
                     secondary = Color(0xFF6EE7B7),
                     onSecondary = Color(0xFF06251B),
-                    background = Color(0xFF080D0B),
-                    onBackground = Color(0xFFF2F7F4),
-                    surface = Color(0xFF111B16),
-                    onSurface = Color(0xFFF2F7F4),
+                    background = MaterialTheme.colorScheme.background,
+                    onBackground = MaterialTheme.colorScheme.onSurface,
+                    surface = MaterialTheme.colorScheme.surface,
+                    onSurface = MaterialTheme.colorScheme.onSurface,
                     surfaceVariant = Color(0xFF1A2922),
                     onSurfaceVariant = Color(0xFFB5C5BC),
                     outline = Color(0xFF40564A),
@@ -1069,10 +1069,10 @@ fun GoalPusulaApp(
     val goalColors = if (darkMode) {
         darkColorScheme(
             primary = Color(0xFF10B981), onPrimary = Color(0xFF062318),
-            secondary = Color(0xFF34D399), background = Color(0xFF080D0B),
-            surface = Color(0xFF111B16), surfaceVariant = Color(0xFF1B2923),
-            onBackground = Color(0xFFF2F7F4), onSurface = Color(0xFFF2F7F4),
-            onSurfaceVariant = Color(0xFF91A49A), error = Color(0xFFEF5350)
+            secondary = MaterialTheme.colorScheme.primary, background = MaterialTheme.colorScheme.background,
+            surface = MaterialTheme.colorScheme.surface, surfaceVariant = Color(0xFF1B2923),
+            onBackground = MaterialTheme.colorScheme.onSurface, onSurface = MaterialTheme.colorScheme.onSurface,
+            onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant, error = Color(0xFFEF5350)
         )
     } else {
         lightColorScheme(
@@ -1126,7 +1126,7 @@ fun GoalPusulaApp(
             bottomBar = {
                 NavigationBar(
                     containerColor = Color(0xFF0A130F),
-                    contentColor = Color(0xFFA3B5AA),
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     windowInsets = NavigationBarDefaults.windowInsets,
                     tonalElevation = 0.dp
                 ) {
@@ -1369,7 +1369,7 @@ fun GoalPusulaApp(
                 }
                 if (splashVisible) {
                     Box(
-                        Modifier.fillMaxSize().background(Color(0xFF080D0B)),
+                        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -1382,7 +1382,7 @@ fun GoalPusulaApp(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp)
                         ) {
-                            Text("GOL PUSULA", color = Color(0xFF19D98B), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                            Text("GOL PUSULA", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                             Text("Canlı maç • Akıllı analiz • Gol tahmini", color = Color.White, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
@@ -1568,14 +1568,14 @@ private fun MatchListScreen(
                 selectedTabIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
                     .indexOf(filter).coerceAtLeast(0),
                 containerColor = Color(0xFF0C1511),
-                contentColor = Color(0xFFA3B5AA),
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 edgePadding = 4.dp,
                 indicator = { positions ->
                     val selectedIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
                         .indexOf(filter).coerceAtLeast(0)
                     TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(positions[selectedIndex]),
-                        color = Color(0xFF34D399),
+                        color = MaterialTheme.colorScheme.primary,
                         height = 3.dp
                     )
                 },
@@ -1586,8 +1586,8 @@ private fun MatchListScreen(
                     Tab(
                         selected = filter == tab,
                         onClick = { onFilterChange(tab) },
-                        selectedContentColor = Color(0xFF34D399),
-                        unselectedContentColor = Color(0xFF91A49A),
+                        selectedContentColor = MaterialTheme.colorScheme.primary,
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         text = {
                             Text(
                                 tab,
@@ -1712,8 +1712,8 @@ private fun MatchListScreen(
                     onClick = { onSelect(match) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp),
                     shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, Color(0xFF294638)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -1770,7 +1770,7 @@ private fun MatchListScreen(
                                     "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF34D399)
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
                                     matchTimeLabel(match),
@@ -1921,12 +1921,12 @@ private fun MatchDetailScreen(
     ) {
         OutlinedButton(
             onClick = onBack,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF34D399)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
             border = BorderStroke(1.dp, Color(0xFF2C6B53))
         ) { Text("← Maçlara dön", fontWeight = FontWeight.SemiBold) }
         Card(
             Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
         ) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1936,7 +1936,7 @@ private fun MatchDetailScreen(
                 Text("${match.home}  -  ${match.away}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                     style = MaterialTheme.typography.headlineLarge,
-                    color = Color(0xFF34D399),
+                    color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.ExtraBold)
                 Text(
                     matchTimeLabel(match),
@@ -1958,13 +1958,13 @@ private fun MatchDetailScreen(
             selectedTabIndex = selectedModule,
             edgePadding = 0.dp,
             modifier = Modifier.fillMaxWidth(),
-            containerColor = Color(0xFF111B16),
-            contentColor = Color(0xFF34D399),
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.primary,
             indicator = { positions ->
                 if (selectedModule in positions.indices) {
                     androidx.compose.material3.TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(positions[selectedModule]),
-                        color = Color(0xFF34D399)
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -1996,7 +1996,7 @@ private fun MatchDetailScreen(
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFF087F5B),
-                contentColor = Color(0xFFF2F7F4)
+                contentColor = MaterialTheme.colorScheme.onSurface
             ),
             shape = RoundedCornerShape(14.dp)
         ) { Text("Analizi yenile", fontWeight = FontWeight.Bold) }
@@ -2053,7 +2053,7 @@ private fun PredictionMarketLine(
                 val yes = (rawYes / total * 100.0).toInt().coerceIn(0, 100)
                 val no = 100 - yes
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("$yesLabel %$yes", color = Color(0xFF34D399), fontWeight = FontWeight.ExtraBold,
+                    Text("$yesLabel %$yes", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold,
                         style = MaterialTheme.typography.labelMedium)
                     Text("$noLabel %$no", color = Color(0xFFF87171), fontWeight = FontWeight.ExtraBold,
                         style = MaterialTheme.typography.labelMedium)
@@ -2065,7 +2065,7 @@ private fun PredictionMarketLine(
                 ) {
                     if (yes > 0) {
                         Box(Modifier.weight(yes.toFloat()).fillMaxHeight()
-                            .background(Color(0xFF34D399), RoundedCornerShape(50)))
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)))
                     }
                     if (no > 0) {
                         Box(Modifier.weight(no.toFloat()).fillMaxHeight()
@@ -2114,7 +2114,7 @@ private fun PredictionCard(data: JSONObject?) {
                 Text(
                     if (yes >= 50) "OLUR" else "OLMAZ",
                     color = if (yes >= 50)
-                        Color(0xFF16803C)
+                        MaterialTheme.colorScheme.primary
                     else Color(0xFFDC2626),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
@@ -2124,7 +2124,7 @@ private fun PredictionCard(data: JSONObject?) {
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("OLUR  ${yes.toInt()}%", color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)
-                    Text("OLMAZ  ${no.toInt()}%", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
+                    Text("OLMAZ  ${no.toInt()}%", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(
@@ -2132,7 +2132,7 @@ private fun PredictionCard(data: JSONObject?) {
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Box(Modifier.weight(yes.toFloat().coerceAtLeast(0.1f)).fillMaxHeight().background(Color(0xFF22C55E)))
-                    Box(Modifier.weight(no.toFloat().coerceAtLeast(0.1f)).fillMaxHeight().background(Color(0xFFEF4444)))
+                    Box(Modifier.weight(no.toFloat().coerceAtLeast(0.1f)).fillMaxHeight().background(MaterialTheme.colorScheme.error))
                 }
             }
             Text(
@@ -2701,7 +2701,7 @@ private fun StatisticsScreen(
         ) {
             Card(Modifier.weight(1f)) {
                 Column(Modifier.padding(12.dp)) {
-                    Text("$correct", style = MaterialTheme.typography.headlineMedium, color = Color(0xFF16803C))
+                    Text("$correct", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                     Text("Başarılı")
                 }
             }
@@ -3044,7 +3044,7 @@ private fun AiScreen(match: MatchItem? = null, currentAnalysis: JSONObject? = nu
         }
         Text(
             serviceStatus,
-            color = if (serviceStatus.contains("hazır") || serviceStatus.contains("aktif")) Color(0xFF19D98B)
+            color = if (serviceStatus.contains("hazır") || serviceStatus.contains("aktif")) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.labelMedium
         )
@@ -3184,7 +3184,7 @@ private fun HelpScreen(
             minLines = 4
         )
         if (resultMessage.isNotBlank()) {
-            Text(resultMessage, color = if (resultMessage.contains("alındı")) Color(0xFF16803C) else MaterialTheme.colorScheme.error)
+            Text(resultMessage, color = if (resultMessage.contains("alındı")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         }
         Button(
             enabled = !submitting && name.isNotBlank() && email.contains("@") &&
@@ -3247,7 +3247,7 @@ private fun LoginScreen(
             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
         )
         if (message.isNotBlank()) {
-            Text(message, color = if (message.contains("başar") || message.contains("oluşturuldu")) Color(0xFF16834A) else MaterialTheme.colorScheme.error)
+            Text(message, color = if (message.contains("başar") || message.contains("oluşturuldu")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         }
         Button(
             enabled = !loading && newEmail.contains("@") && password.isNotBlank() &&
@@ -3285,12 +3285,12 @@ private fun ProfileScreen(
     onLegal: () -> Unit,
     onSignOut: () -> Unit
 ) {
-    val green = Color(0xFF34D399)
-    val text = Color(0xFFF2F7F4)
-    val muted = Color(0xFFA3B5AA)
-    val panel = Color(0xFF111B16)
+    val green = MaterialTheme.colorScheme.primary
+    val text = MaterialTheme.colorScheme.onSurface
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val panel = MaterialTheme.colorScheme.surface
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF080D0B))
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -3303,7 +3303,7 @@ private fun ProfileScreen(
         Card(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(1.dp, Color(0xFF294638)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             colors = CardDefaults.cardColors(containerColor = panel),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
@@ -3313,9 +3313,9 @@ private fun ProfileScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Surface(
-                    color = Color(0xFF183F30),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
                     shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, Color(0xFF2B7658))
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Text(
                         (name.ifBlank { "G" }.firstOrNull()?.uppercase() ?: "G"),
@@ -3330,7 +3330,7 @@ private fun ProfileScreen(
                     Text(email.ifBlank { "Hesap bilgisi eklenmedi" }, color = muted,
                         style = MaterialTheme.typography.bodySmall)
                     Surface(
-                        color = if (premium) Color(0xFF183F30) else Color(0xFF202C26),
+                        color = if (premium) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
@@ -3348,8 +3348,8 @@ private fun ProfileScreen(
             onClick = onPremium,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, Color(0xFF2B7658)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF10271E)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Row(
@@ -3380,7 +3380,7 @@ private fun ProfileScreen(
                 onClick = item.third,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, Color(0xFF263D32)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 colors = CardDefaults.cardColors(containerColor = panel),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
@@ -3401,8 +3401,8 @@ private fun ProfileScreen(
                 onClick = onSignOut,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, Color(0xFF754242)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF28B82))
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.errorContainer),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
             ) { Text("Oturumu kapat", fontWeight = FontWeight.Bold) }
         }
     }
@@ -3458,13 +3458,13 @@ private fun LegalNoticeScreen(
 
 @Composable
 private fun PremiumScreen(onBack: () -> Unit) {
-    val premiumGreen = Color(0xFF34D399)
-    val premiumText = Color(0xFFF2F7F4)
-    val premiumMuted = Color(0xFFA3B5AA)
-    val panel = Color(0xFF111B16)
+    val premiumGreen = MaterialTheme.colorScheme.primary
+    val premiumText = MaterialTheme.colorScheme.onSurface
+    val premiumMuted = MaterialTheme.colorScheme.onSurfaceVariant
+    val panel = MaterialTheme.colorScheme.surface
     Column(
         Modifier.fillMaxSize()
-            .background(Color(0xFF080D0B))
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -3488,9 +3488,9 @@ private fun PremiumScreen(onBack: () -> Unit) {
                 )
             }
             Surface(
-                color = Color(0xFF153A2C),
+                color = MaterialTheme.colorScheme.secondaryContainer,
                 shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, Color(0xFF2B7658))
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Text("✦ ELITE DENEYİM", Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     color = premiumGreen, style = MaterialTheme.typography.labelSmall,
@@ -3500,8 +3500,8 @@ private fun PremiumScreen(onBack: () -> Unit) {
         Card(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(26.dp),
-            border = BorderStroke(1.dp, Color(0xFF2B7658)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF10271E)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
@@ -3521,7 +3521,7 @@ private fun PremiumScreen(onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Surface(
-                    color = Color(0xFF183F30),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
@@ -3549,7 +3549,7 @@ private fun PremiumScreen(onBack: () -> Unit) {
             Card(
                 Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, Color(0xFF263D32)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 colors = CardDefaults.cardColors(containerColor = panel),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
@@ -3559,7 +3559,7 @@ private fun PremiumScreen(onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Surface(
-                        color = Color(0xFF183F30),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(feature.first, Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -3587,7 +3587,7 @@ private fun PremiumScreen(onBack: () -> Unit) {
             onClick = onBack,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, Color(0xFF2B7658)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = premiumGreen)
         ) {
             Text("Profile dön", fontWeight = FontWeight.Bold)
@@ -3719,13 +3719,13 @@ private fun EmptyScreen(message: String) {
         contentAlignment = Alignment.Center
     ) {
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111B16)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
             Text(
                 message,
                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
-                color = Color(0xFF91A49A),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
