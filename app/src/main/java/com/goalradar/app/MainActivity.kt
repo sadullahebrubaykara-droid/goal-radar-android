@@ -1387,12 +1387,34 @@ fun GoalPusulaApp(
                 if (splashVisible) {
                     // Clean, full-screen opening: keep the approved artwork unobstructed.
                     // Brand/legal copy lives in the app screens, not over the splash image.
-                    Image(
-                        painter = painterResource(id = R.drawable.file_0000000017fc8210836125e03078ab95),
-                        contentDescription = "Gol Radarı açılış görseli",
-                        modifier = Modifier.fillMaxSize().background(Color(0xFF050A08)),
-                        contentScale = ContentScale.Crop
-                    )
+                    Box(Modifier.fillMaxSize()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.file_0000000017fc8210836125e03078ab95),
+                            contentDescription = "Gol Radarı açılış görseli",
+                            modifier = Modifier.fillMaxSize().background(Color(0xFF050A08)),
+                            contentScale = ContentScale.Crop
+                        )
+                        // The supplied artwork contains the former brand baked into its pixels.
+                        // Cover only that title strip and render the correct Turkish brand.
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .offset(y = 76.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp)
+                                .height(116.dp)
+                                .background(Color(0xF2050A08)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "GOL RADARI",
+                                color = Color(0xFFFFD84D),
+                                fontSize = 38.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 2.sp
+                            )
+                        }
+                    }
                 }
                 if (!splashVisible && !legalAccepted) {
                     Box(Modifier.fillMaxSize().background(Color(0xFF08111F)), contentAlignment = Alignment.Center) {
