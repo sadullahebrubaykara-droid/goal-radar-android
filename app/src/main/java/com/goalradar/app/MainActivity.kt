@@ -1385,36 +1385,14 @@ fun GoalPusulaApp(
                     )
                 }
                 if (splashVisible) {
-                    Box(
-                        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.file_0000000017fc8210836125e03078ab95),
-                            contentDescription = "Gol Pusula açılış görseli",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit
-                        )
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp)
-                        ) {
-                            Text("GOL PUSULA", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-                            Text(
-                                "OLUR / OLMAZ • İlk ve ikinci yarı • Takım bazlı gol olasılıkları",
-                                color = Color.White,
-                                style = MaterialTheme.typography.bodySmall,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                            )
-                            Text(
-                                "Olasılıklar istatistiksel değerlendirmedir; kesin sonuç veya garanti değildir.",
-                                color = Color(0xFFD0D8D4),
-                                style = MaterialTheme.typography.labelSmall,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
+                    // Clean, full-screen opening: keep the approved artwork unobstructed.
+                    // Brand/legal copy lives in the app screens, not over the splash image.
+                    Image(
+                        painter = painterResource(id = R.drawable.file_0000000017fc8210836125e03078ab95),
+                        contentDescription = "Gol Pusula açılış görseli",
+                        modifier = Modifier.fillMaxSize().background(Color(0xFF050A08)),
+                        contentScale = ContentScale.Crop
+                    )
                 }
                 if (!splashVisible && !legalAccepted) {
                     Box(Modifier.fillMaxSize().background(Color(0xFF08111F)), contentAlignment = Alignment.Center) {
