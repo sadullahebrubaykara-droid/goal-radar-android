@@ -8,12 +8,12 @@ plugins {
 
 android {
     namespace = "com.goalradar.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.goalradar.app"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 3
         versionName = "1.1.1"
     }
