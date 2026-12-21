@@ -693,6 +693,14 @@ fun GoalPusulaApp(
                 .getBoolean("notifications_enabled", true)
         )
     }
+    val notificationPrefs = remember {
+        context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
+    }
+    var notificationGoals by remember { mutableStateOf(notificationPrefs.getBoolean("notifications_goals", true)) }
+    var notificationMatchUpdates by remember { mutableStateOf(notificationPrefs.getBoolean("notifications_match_updates", true)) }
+    var notificationMatchStart by remember { mutableStateOf(notificationPrefs.getBoolean("notifications_match_start", true)) }
+    var notificationMatchFinished by remember { mutableStateOf(notificationPrefs.getBoolean("notifications_match_finished", true)) }
+    var notificationRedCards by remember { mutableStateOf(notificationPrefs.getBoolean("notifications_red_cards", true)) }
     var darkMode by remember {
         mutableStateOf(
             context.getSharedPreferences("goal_pusula_settings", Context.MODE_PRIVATE)
@@ -1353,6 +1361,29 @@ fun GoalPusulaApp(
 
                     Page.SETTINGS -> SettingsScreen(
                         notifications = notificationEnabled,
+                        notificationGoals = notificationGoals,
+                        notificationMatchUpdates = notificationMatchUpdates,
+                        notificationMatchStart = notificationMatchStart,
+                        notificationMatchFinished = notificationMatchFinished,
+                        notificationRedCards = notificationRedCards,
+                        onNotificationPreference = { key, value ->
+                            when (key) {
+                                "goals" -> notificationGoals = value
+                                "matchUpdates" -> notificationMatchUpdates = value
+                                "matchStart" -> notificationMatchStart = value
+                                "matchFinished" -> notificationMatchFinished = value
+                                "redCards" -> notificationRedCards = value
+                            }
+                            val prefKey = when (key) {
+                                "goals" -> "notifications_goals"
+                                "matchUpdates" -> "notifications_match_updates"
+                                "matchStart" -> "notifications_match_start"
+                                "matchFinished" -> "notifications_match_finished"
+                                else -> "notifications_red_cards"
+                            }
+                            notificationPrefs.edit().putBoolean(prefKey, value).apply()
+                            FcmTokenRegistrar.fetchAndRegister(context)
+                        },
                         darkMode = darkMode,
                         showCalibrationDetails = showCalibrationDetails,
                         onCalibrationDetails = {
@@ -3813,6 +3844,12 @@ private fun PremiumScreen(onBack: () -> Unit) {
 @Composable
 private fun SettingsScreen(
     notifications: Boolean,
+    notificationGoals: Boolean,
+    notificationMatchUpdates: Boolean,
+    notificationMatchStart: Boolean,
+    notificationMatchFinished: Boolean,
+    notificationRedCards: Boolean,
+    onNotificationPreference: (String, Boolean) -> Unit,
     darkMode: Boolean,
     showCalibrationDetails: Boolean,
     onCalibrationDetails: (Boolean) -> Unit,
@@ -3914,6 +3951,38 @@ private fun SettingsScreen(
             )
         }
 
+        if (notifications) {
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Hangi bildirimleri almak istiyorsun?", fontWeight = FontWeight.Bold)
+                    NotificationPreferenceRow("Gol bildirimleri", notificationGoals) {
+                        onNotificationPreference("goals", it)
+                    }
+                    NotificationPreferenceRow("Maç ve tahmin güncellemeleri", notificationMatchUpdates) {
+                        onNotificationPreference("matchUpdates", it)
+                    }
+                    NotificationPreferenceRow("Maç başlangıcı", notificationMatchStart) {
+                        onNotificationPreference("matchStart", it)
+                    }
+                    NotificationPreferenceRow("Maç sonucu", notificationMatchFinished) {
+                        onNotificationPreference("matchFinished", it)
+                    }
+                    NotificationPreferenceRow("Kırmızı kart", notificationRedCards) {
+                        onNotificationPreference("redCards", it)
+                    }
+                    Text(
+                        "Tercihler cihazına kaydedilir ve bildirim sunucusuna iletilir. Bir olay türü için sunucu bildirimi etkin değilse o bildirim gönderilmez.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+        }
+
         Card(
             Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -3973,6 +4042,22 @@ private fun SettingsScreen(
         )
 
         OutlinedButton(onClick = onBack) { Text("Geri dön") }
+    }
+}
+
+@Composable
+private fun NotificationPreferenceRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
