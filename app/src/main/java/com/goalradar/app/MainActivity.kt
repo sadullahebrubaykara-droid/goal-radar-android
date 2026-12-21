@@ -1915,11 +1915,13 @@ private fun CompactGoalPrediction(match: MatchItem, analysis: JSONObject?) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             activeHalf == 1 -> CompactHalfPrediction(
                 "İLK YARI • GOL OLASILIKLARI",
-                analysis?.optJSONObject("firstHalf") ?: analysis?.optJSONObject("first_half")
+                analysis?.optJSONObject("firstHalf") ?: analysis?.optJSONObject("first_half"),
+                analysis?.optJSONObject("predictionDiagnostics")?.optJSONObject("firstHalf")
             )
             activeHalf == 2 -> CompactHalfPrediction(
                 "İKİNCİ YARI • GOL OLASILIKLARI",
-                analysis?.optJSONObject("secondHalf") ?: analysis?.optJSONObject("second_half")
+                analysis?.optJSONObject("secondHalf") ?: analysis?.optJSONObject("second_half"),
+                analysis?.optJSONObject("predictionDiagnostics")?.optJSONObject("secondHalf")
             )
             else -> Text("Devre arası",
                 style = MaterialTheme.typography.labelSmall,
@@ -2068,15 +2070,31 @@ private fun CompactMatchStatistics(analysis: JSONObject?) {
 }
 
 @Composable
-private fun CompactHalfPrediction(title: String, data: JSONObject?) {
+private fun CompactHalfPrediction(
+    title: String,
+    data: JSONObject?,
+    diagnostics: JSONObject? = null
+) {
     val period = if (title.contains("İKİNCİ")) "İkinci yarı" else "İlk yarı"
+    val diagnosticReason = when (diagnostics?.optString("reasonCode")) {
+        "missing_xg" -> "Gerçek xG verisi bekleniyor."
+        "low_coverage" -> {
+            val coverage = diagnostics.optInt("metricCoveragePercent", 0)
+            "İstatistik kapsamı yetersiz (%$coverage; gereken en az %75)."
+        }
+        "insufficient_data" -> "Mevcut veriler tahmin üretmek için yeterli değil."
+        "period_complete" -> "Bu yarının süresi tamamlandı."
+        else -> null
+    }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(title, fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary)
         // Put the main total-goal markets first in every compact match card.
-        CompactSingleMarketLine("$period gol olur", data?.optJSONObject("total"), useYes = true, fixedGreen = true)
-        CompactSingleMarketLine("$period gol olmaz", data?.optJSONObject("total"), useYes = false, fixedGreen = false)
+        CompactSingleMarketLine("$period gol olur", data?.optJSONObject("total"), useYes = true, fixedGreen = true,
+            diagnosticReason = diagnosticReason)
+        CompactSingleMarketLine("$period gol olmaz", data?.optJSONObject("total"), useYes = false, fixedGreen = false,
+            diagnosticReason = diagnosticReason)
         Text(
             "Ev sahibi ve deplasmanın gol olasılıkları ayrı hesaplanır; bu yüzdelerin toplamı %100 olmak zorunda değildir.",
             style = MaterialTheme.typography.labelSmall,
@@ -2092,14 +2110,23 @@ private fun CompactSingleMarketLine(
     label: String,
     data: JSONObject?,
     useYes: Boolean,
-    fixedGreen: Boolean? = null
+    fixedGreen: Boolean? = null,
+    diagnosticReason: String? = null
 ) {
     val available = data?.optBoolean("available", false) == true
     if (!available) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.labelSmall)
-            Text("Veri bekleniyor", style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(label, style = MaterialTheme.typography.labelSmall)
+                Text("Veri bekleniyor", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val reason = data?.stringAny("reason")?.takeIf { it.isNotBlank() }
+                ?: diagnosticReason
+            if (!reason.isNullOrBlank()) {
+                Text(reason, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         return
     }
