@@ -1,5 +1,6 @@
-name: Goal Radar APK
-# Keep the unit-test gate ahead of APK packaging for every PR update.
+name: Goal Radar Android Build
+# Unit tests run before packaging. Release AAB is currently unsigned;
+# Play upload signing will be configured with the owner's upload key later.
 
 on:
   workflow_dispatch:
@@ -28,7 +29,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
       - name: Accept Android SDK licenses
         run: yes | sdkmanager --licenses
@@ -36,19 +37,28 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
 
       - name: Run unit tests
         run: gradle testDebugUnitTest --stacktrace
 
-      - name: Build APK
+      - name: Build debug APK
         run: gradle assembleDebug --stacktrace
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Gol-Radar.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Gol-Pusula.apk
 
-      - name: Upload APK
+      - name: Build release Android App Bundle
+        run: gradle bundleRelease --stacktrace
+
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Gol-Radar-APK
-          path: app/build/outputs/apk/debug/Gol-Radar.apk
+          name: Gol-Pusula-APK
+          path: app/build/outputs/apk/debug/Gol-Pusula.apk
+
+      - name: Upload unsigned Play Store AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gol-Pusula-Play-Store-AAB-Unsigned
+          path: app/build/outputs/bundle/release/app-release.aab
