@@ -1395,15 +1395,15 @@ fun GoalPusulaApp(
                             modifier = Modifier.fillMaxSize().background(Color(0xFF050A08)),
                             contentScale = ContentScale.Crop
                         )
-                        // The supplied artwork contains the former brand baked into its pixels.
-                        // Cover only that title strip and render the correct Turkish brand.
+                        // The source artwork still has the old "Gol Pusula" wordmark
+                        // baked into its lower band. Cover that lower band completely and
+                        // render the single current brand name there.
                         Box(
                             modifier = Modifier
-                                .align(Alignment.Center)
-                                .offset(y = 76.dp)
+                                .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp)
-                                .height(116.dp)
+                                .padding(bottom = 34.dp)
+                                .height(132.dp)
                                 .background(Color(0xF2050A08)),
                             contentAlignment = Alignment.Center
                         ) {
