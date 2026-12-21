@@ -24,7 +24,7 @@ class FirebaseMessagingService : FirebaseMessagingService() {
 
         val enabled = getSharedPreferences("goal_pusula_settings", MODE_PRIVATE)
             .getBoolean("notifications_enabled", true)
-        FcmTokenRegistrar.register(token, enabled)
+        FcmTokenRegistrar.register(this, token, enabled)
         Log.d(TAG, "Yeni Firebase cihaz token'ı kaydedildi.")
     }
 
@@ -35,7 +35,7 @@ class FirebaseMessagingService : FirebaseMessagingService() {
 
         val title = message.notification?.title
             ?: data["title"]
-            ?: "Gol Pusula"
+            ?: "Gol Radarı"
 
         val body = message.notification?.body
             ?: data["body"]
@@ -87,14 +87,21 @@ object FcmTokenRegistrar {
         ).getBoolean("notifications_enabled", true)
 
         FirebaseMessaging.getInstance().token
-            .addOnSuccessListener { token -> register(token, enabled) }
+            .addOnSuccessListener { token -> register(context, token, enabled) }
             .addOnFailureListener { error ->
                 Log.w("GolPusulaFCM", "Firebase cihaz tokenı alınamadı.", error)
             }
     }
 
-    fun register(token: String, enabled: Boolean = true) {
+    fun register(context: android.content.Context, token: String, enabled: Boolean = true) {
         if (token.isBlank()) return
+        val settings = context.getSharedPreferences("goal_pusula_settings", android.content.Context.MODE_PRIVATE)
+        val preferences = org.json.JSONObject()
+            .put("goals", settings.getBoolean("notifications_goals", true))
+            .put("matchUpdates", settings.getBoolean("notifications_match_updates", true))
+            .put("matchStart", settings.getBoolean("notifications_match_start", true))
+            .put("matchFinished", settings.getBoolean("notifications_match_finished", true))
+            .put("redCards", settings.getBoolean("notifications_red_cards", true))
         Thread {
             var connection: java.net.HttpURLConnection? = null
             try {
@@ -111,6 +118,7 @@ object FcmTokenRegistrar {
                 val payload = org.json.JSONObject()
                     .put("token", token)
                     .put("enabled", enabled)
+                    .put("preferences", preferences)
                     .toString()
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
