@@ -1,5 +1,5 @@
 name: Goal Radar Android Build
-# Run unit tests before packaging the debug APK and unsigned Play Store AAB.
+# Run unit tests before packaging the debug APK and Play Store AAB.
 
 on:
   workflow_dispatch:
@@ -75,7 +75,7 @@ jobs:
           echo "enabled=true" >> "$GITHUB_OUTPUT"
 
       - name: Build Play Store Android App Bundle
-        run: gradle bundleRelease --stacktrace
+        run: gradle --no-daemon bundleRelease --stacktrace
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
