@@ -6,6 +6,11 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+val uploadKeystorePath = System.getenv("ANDROID_UPLOAD_KEYSTORE_PATH")
+val uploadKeystoreFile = uploadKeystorePath
+    ?.takeIf { it.isNotBlank() }
+    ?.let { file(it) }
+
 android {
     namespace = "com.goalradar.app"
     compileSdk = 36
@@ -16,6 +21,31 @@ android {
         targetSdk = 36
         versionCode = 4
         versionName = "1.1.2"
+    }
+
+    signingConfigs {
+        create("release") {
+            if (uploadKeystoreFile != null) {
+                storeFile = uploadKeystoreFile
+                storePassword = requireNotNull(System.getenv("ANDROID_UPLOAD_KEYSTORE_PASSWORD")) {
+                    "ANDROID_UPLOAD_KEYSTORE_PASSWORD is required when upload signing is enabled."
+                }
+                keyAlias = requireNotNull(System.getenv("ANDROID_UPLOAD_KEY_ALIAS")) {
+                    "ANDROID_UPLOAD_KEY_ALIAS is required when upload signing is enabled."
+                }
+                keyPassword = requireNotNull(System.getenv("ANDROID_UPLOAD_KEY_PASSWORD")) {
+                    "ANDROID_UPLOAD_KEY_PASSWORD is required when upload signing is enabled."
+                }
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            if (uploadKeystoreFile != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 
     buildFeatures {
