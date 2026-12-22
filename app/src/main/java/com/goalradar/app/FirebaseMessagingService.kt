@@ -23,9 +23,7 @@ class FirebaseMessagingService : FirebaseMessagingService() {
             .putString(TOKEN_KEY, token)
             .apply()
 
-        val enabled = getSharedPreferences("goal_pusula_settings", MODE_PRIVATE)
-            .getBoolean("notifications_enabled", true)
-        FcmTokenRegistrar.register(this, token, enabled)
+        FcmTokenRegistrar.fetchAndRegister(this)
         Log.d(TAG, "Yeni Firebase cihaz token'ı kaydedildi.")
     }
 
