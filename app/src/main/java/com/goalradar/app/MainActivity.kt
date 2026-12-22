@@ -275,6 +275,54 @@ private object Backend {
             Handler(Looper.getMainLooper()).post { callback(result) }
         }
     }
+
+    fun postAuthenticated(
+        path: String,
+        payload: JSONObject,
+        idToken: String,
+        callback: (JSONObject?) -> Unit
+    ) {
+        executor.execute {
+            var result: JSONObject? = null
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(SERVER_URL + path)
+                    .openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                    doOutput = true
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Authorization", "Bearer $idToken")
+                }
+                connection.outputStream.use {
+                    it.write(payload.toString().toByteArray(Charsets.UTF_8))
+                }
+                val statusCode = connection.responseCode
+                val stream = if (statusCode in 200..299) connection.inputStream
+                    else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() }
+                if (!body.isNullOrBlank()) {
+                    result = try {
+                        JSONObject(body)
+                    } catch (_: Exception) {
+                        JSONObject().put("success", false)
+                            .put("error", "Sunucu HTTP $statusCode döndürdü.")
+                    }
+                } else {
+                    result = JSONObject().put("success", false)
+                        .put("error", "Sunucudan yanıt alınamadı (HTTP $statusCode).")
+                }
+            } catch (error: Exception) {
+                result = JSONObject().put("success", false)
+                    .put("error", error.localizedMessage ?: "Bağlantı hatası.")
+            } finally {
+                connection?.disconnect()
+            }
+            Handler(Looper.getMainLooper()).post { callback(result) }
+        }
+    }
 }
 
 private fun JSONObject.stringAny(vararg keys: String): String {
