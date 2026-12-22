@@ -48,6 +48,24 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = rootProject.file("app/upload-key.jks")
+            storePassword = System.getenv("ANDROID_UPLOAD_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("ANDROID_UPLOAD_KEY_ALIAS")
+            keyPassword = System.getenv("ANDROID_UPLOAD_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            // A signed bundle is produced only when the owner supplies the existing Play upload key.
+            if (file("upload-key.jks").exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
     buildFeatures {
         buildConfig = true
         compose = true
