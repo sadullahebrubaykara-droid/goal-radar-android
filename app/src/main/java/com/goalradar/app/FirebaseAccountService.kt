@@ -16,6 +16,21 @@ object FirebaseAccountService {
     fun currentName(): String = auth.currentUser?.displayName.orEmpty()
     fun isSignedIn(): Boolean = auth.currentUser != null
 
+    fun refreshPremiumClaim(callback: (Boolean) -> Unit) {
+        val user = auth.currentUser
+        if (user == null) {
+            callback(false)
+            return
+        }
+        user.getIdToken(true).addOnCompleteListener { task ->
+            val claims = if (task.isSuccessful) task.result?.claims else null
+            callback(
+                claims?.get("premium") == true &&
+                    claims["premium_plan"] == "lifetime"
+            )
+        }
+    }
+
     private fun readableAuthError(error: Exception?, action: String): String {
         val firebaseError = error as? FirebaseAuthException
         val code = firebaseError?.errorCode.orEmpty()
