@@ -63,7 +63,7 @@ jobs:
              [ -n "$ANDROID_UPLOAD_KEY_PASSWORD" ]; then
             printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 --decode > app/upload-key.jks
             test -s app/upload-key.jks
-            echo "ANDROID_UPLOAD_KEYSTORE_PATH=app/upload-key.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_UPLOAD_KEYSTORE_PATH=upload-key.jks" >> "$GITHUB_ENV"
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
