@@ -3,6 +3,8 @@ package com.goalradar.app
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.UserProfileChangeRequest
+import com.google.firebase.messaging.FirebaseMessaging
+import org.json.JSONObject
 
 /**
  * Firebase Email/Password authentication.
@@ -113,6 +115,44 @@ object FirebaseAccountService {
                     else readableAuthError(task.exception, "Giriş")
                 )
             }
+    }
+
+    fun deleteAccount(callback: (Boolean, String) -> Unit) {
+        val user = auth.currentUser
+        if (user == null) {
+            callback(false, "Hesap silmek için önce giriş yapmalısın.")
+            return
+        }
+
+        user.getIdToken(true).addOnCompleteListener { tokenTask ->
+            val idToken = if (tokenTask.isSuccessful) tokenTask.result?.token else null
+            if (idToken.isNullOrBlank()) {
+                callback(false, "Hesap doğrulaması yapılamadı. Yeniden giriş yapıp tekrar dene.")
+                return@addOnCompleteListener
+            }
+
+            FirebaseMessaging.getInstance().token.addOnCompleteListener { fcmTask ->
+                val fcmToken = if (fcmTask.isSuccessful) fcmTask.result.orEmpty() else ""
+                Backend.postAuthenticated(
+                    "/api/account/delete",
+                    JSONObject().put("fcmToken", fcmToken),
+                    idToken
+                ) { response ->
+                    if (response?.optBoolean("success") == true &&
+                        response.optBoolean("accountDeleted") == true
+                    ) {
+                        auth.signOut()
+                        callback(true, "Hesabın ve ilişkili kişisel verilerin silindi.")
+                    } else {
+                        callback(
+                            false,
+                            response?.optString("error")?.takeIf { it.isNotBlank() }
+                                ?: "Hesap silme işlemi tamamlanamadı. Lütfen tekrar dene."
+                        )
+                    }
+                }
+            }
+        }
     }
 
     fun signOut() = auth.signOut()
