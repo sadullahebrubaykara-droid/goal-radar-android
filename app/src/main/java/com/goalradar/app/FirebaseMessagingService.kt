@@ -93,6 +93,51 @@ object FcmTokenRegistrar {
             }
     }
 
+    fun sendTest(context: android.content.Context, onResult: (String) -> Unit) {
+        FirebaseMessaging.getInstance().token
+            .addOnSuccessListener { token ->
+                Thread {
+                    var connection: java.net.HttpURLConnection? = null
+                    var message = "Test bildirimi gönderilemedi."
+                    try {
+                        connection = (java.net.URL(
+                            "$SERVER_URL/api/notifications/test-device"
+                        ).openConnection() as java.net.HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 15000
+                            readTimeout = 15000
+                            doOutput = true
+                            setRequestProperty("Content-Type", "application/json")
+                            setRequestProperty("Accept", "application/json")
+                        }
+                        val payload = org.json.JSONObject().put("token", token).toString()
+                        connection.outputStream.use {
+                            it.write(payload.toByteArray(Charsets.UTF_8))
+                        }
+                        val code = connection.responseCode
+                        val stream = if (code in 200..299) connection.inputStream
+                            else connection.errorStream
+                        val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        val json = org.json.JSONObject(response.ifBlank { "{}" })
+                        message = json.optString(
+                            "message",
+                            json.optString("error", "Test bildirimi yanıtı alınamadı.")
+                        )
+                    } catch (error: Exception) {
+                        message = "Bağlantı hatası: ${error.localizedMessage ?: "bilinmiyor"}"
+                    } finally {
+                        connection?.disconnect()
+                    }
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        onResult(message)
+                    }
+                }.start()
+            }
+            .addOnFailureListener { error ->
+                onResult("Firebase cihaz anahtarı alınamadı: ${error.localizedMessage ?: "bilinmiyor"}")
+            }
+    }
+
     fun register(context: android.content.Context, token: String, enabled: Boolean = true) {
         if (token.isBlank()) return
         val settings = context.getSharedPreferences("goal_pusula_settings", android.content.Context.MODE_PRIVATE)
