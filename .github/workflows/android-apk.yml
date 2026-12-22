@@ -47,7 +47,34 @@ jobs:
       - name: Rename APK
         run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Gol-Radar.apk
 
-      - name: Build unsigned Play Store Android App Bundle
+      - name: Prepare optional Play upload signing
+        id: upload-signing
+        env:
+          ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_UPLOAD_KEYSTORE_BASE64" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "No upload keystore configured; building an unsigned AAB."
+            exit 0
+          fi
+          for name in ANDROID_UPLOAD_KEYSTORE_PASSWORD ANDROID_UPLOAD_KEY_ALIAS ANDROID_UPLOAD_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name must be configured when the upload keystore is provided."
+              exit 1
+            fi
+          done
+          KEYSTORE_PATH="$RUNNER_TEMP/goal-radar-upload.jks"
+          printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          echo "ANDROID_UPLOAD_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_UPLOAD_KEYSTORE_PASSWORD=$ANDROID_UPLOAD_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "ANDROID_UPLOAD_KEY_ALIAS=$ANDROID_UPLOAD_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "ANDROID_UPLOAD_KEY_PASSWORD=$ANDROID_UPLOAD_KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build Play Store Android App Bundle
         run: gradle bundleRelease --stacktrace
 
       - name: Upload debug APK
@@ -56,7 +83,15 @@ jobs:
           name: Gol-Radar-APK
           path: app/build/outputs/apk/debug/Gol-Radar.apk
 
+      - name: Upload signed Play Store AAB
+        if: steps.upload-signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gol-Radar-Play-Store-AAB-Signed
+          path: app/build/outputs/bundle/release/app-release.aab
+
       - name: Upload unsigned Play Store AAB
+        if: steps.upload-signing.outputs.enabled != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: Gol-Radar-Play-Store-AAB-Unsigned
