@@ -156,8 +156,12 @@ object MembershipService {
         context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
             .getBoolean("premium", false)
 
-    // Premium ödeme doğrulaması sunucu tarafında yapılmalıdır.
-    // Bu fonksiyon ödeme yapmaz ve kullanıcıya Premium yetkisi vermez.
+    fun setVerifiedPremiumClaim(context: Context, enabled: Boolean) {
+        context.getSharedPreferences("goal_membership", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("premium", enabled)
+            .apply()
+    }
 }
 
 object StatisticsService {
@@ -682,6 +686,21 @@ fun GoalPusulaApp(
     }
     var email by remember {
         mutableStateOf(FirebaseAccountService.currentEmail().orEmpty().ifBlank { ProfileService.email(context) })
+    }
+
+    var premiumAccess by remember { mutableStateOf(MembershipService.isPremium(context)) }
+    LaunchedEffect(email) {
+        val accountEmail = email.trim()
+        premiumAccess = false
+        MembershipService.setVerifiedPremiumClaim(context, false)
+        if (accountEmail.isNotBlank() && FirebaseAccountService.isSignedIn()) {
+            FirebaseAccountService.refreshPremiumClaim { granted ->
+                if (FirebaseAccountService.currentEmail().equals(accountEmail, ignoreCase = true)) {
+                    MembershipService.setVerifiedPremiumClaim(context, granted)
+                    premiumAccess = granted
+                }
+            }
+        }
     }
     var authMessage by remember { mutableStateOf("") }
     var authLoading by remember { mutableStateOf(false) }
@@ -1339,7 +1358,7 @@ fun GoalPusulaApp(
                     Page.PROFILE -> ProfileScreen(
                         name = name,
                         email = email,
-                        premium = MembershipService.isPremium(context),
+                        premium = premiumAccess,
                         onLogin = { navigateTo(Page.LOGIN) },
                         onPremium = { navigateTo(Page.PREMIUM) },
                         onHistory = { loadHistory(); navigateTo(Page.HISTORY) },
@@ -1349,6 +1368,8 @@ fun GoalPusulaApp(
                             FirebaseAccountService.signOut()
                             name = ""
                             email = ""
+                            premiumAccess = false
+                            MembershipService.setVerifiedPremiumClaim(context, false)
                             ProfileService.save(context, "", "")
                             pageStack = listOf(Page.MATCHES)
                             page = Page.MATCHES
