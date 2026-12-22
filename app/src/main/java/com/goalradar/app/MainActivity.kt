@@ -3705,7 +3705,8 @@ private fun ProfileScreen(
     onHistory: () -> Unit,
     onSettings: () -> Unit,
     onLegal: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit
 ) {
     val green = MaterialTheme.colorScheme.primary
     val text = MaterialTheme.colorScheme.onSurface
@@ -3826,6 +3827,13 @@ private fun ProfileScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.errorContainer),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
             ) { Text("Oturumu kapat", fontWeight = FontWeight.Bold) }
+            OutlinedButton(
+                onClick = onDeleteAccount,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) { Text("Hesabı kalıcı olarak sil", fontWeight = FontWeight.Bold) }
         }
     }
 }
