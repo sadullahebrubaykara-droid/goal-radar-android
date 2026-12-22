@@ -2,6 +2,7 @@
 package com.goalradar.app
 
 import android.util.Log
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -87,7 +88,26 @@ object FcmTokenRegistrar {
         ).getBoolean("notifications_enabled", true)
 
         FirebaseMessaging.getInstance().token
-            .addOnSuccessListener { token -> register(context, token, enabled) }
+            .addOnSuccessListener { token ->
+                if (!enabled) {
+                    unregister(context, token)
+                    return@addOnSuccessListener
+                }
+
+                val user = FirebaseAuth.getInstance().currentUser
+                if (user == null) {
+                    register(context, token, true)
+                } else {
+                    user.getIdToken(true)
+                        .addOnSuccessListener { result ->
+                            register(context, token, true, user.uid, result.token)
+                        }
+                        .addOnFailureListener { error ->
+                            Log.w("GolPusulaFCM", "Hesap cihazla eşleştirilemedi; mevcut kayıt korunuyor.", error)
+                            register(context, token, true)
+                        }
+                }
+            }
             .addOnFailureListener { error ->
                 Log.w("GolPusulaFCM", "Firebase cihaz tokenı alınamadı.", error)
             }
@@ -138,8 +158,50 @@ object FcmTokenRegistrar {
             }
     }
 
-    fun register(context: android.content.Context, token: String, enabled: Boolean = true) {
+    fun unregister(context: android.content.Context, token: String) {
         if (token.isBlank()) return
+        Thread {
+            var connection: java.net.HttpURLConnection? = null
+            try {
+                connection = (java.net.URL(
+                    "$SERVER_URL/api/notifications/unregister"
+                ).openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "application/json")
+                }
+                val payload = org.json.JSONObject().put("token", token).toString()
+                connection.outputStream.use {
+                    it.write(payload.toByteArray(Charsets.UTF_8))
+                }
+                if (connection.responseCode in 200..299) {
+                    Log.d("GolPusulaFCM", "Cihaz bildirim kaydı kaldırıldı.")
+                } else {
+                    Log.w("GolPusulaFCM", "Cihaz bildirimi kaldırılamadı. HTTP ${connection.responseCode}")
+                }
+            } catch (error: Exception) {
+                Log.w("GolPusulaFCM", "Cihaz bildirimi kaldırılamadı.", error)
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }
+
+    fun register(
+        context: android.content.Context,
+        token: String,
+        enabled: Boolean = true,
+        userUid: String? = null,
+        idToken: String? = null
+    ) {
+        if (token.isBlank()) return
+        if (!enabled) {
+            unregister(context, token)
+            return
+        }
         val settings = context.getSharedPreferences("goal_pusula_settings", android.content.Context.MODE_PRIVATE)
         val preferences = org.json.JSONObject()
             .put("goals", settings.getBoolean("notifications_goals", true))
@@ -162,10 +224,15 @@ object FcmTokenRegistrar {
                 }
                 val payload = org.json.JSONObject()
                     .put("token", token)
-                    .put("enabled", enabled)
+                    .put("enabled", true)
                     .put("preferences", preferences)
-                    .toString()
-                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                if (!userUid.isNullOrBlank()) payload.put("userUid", userUid)
+                if (!idToken.isNullOrBlank()) {
+                    connection.setRequestProperty("Authorization", "Bearer $idToken")
+                }
+                connection.outputStream.use {
+                    it.write(payload.toString().toByteArray(Charsets.UTF_8))
+                }
                 val code = connection.responseCode
                 if (code in 200..299) {
                     Log.d("GolPusulaFCM", "Cihaz bildirimi backend'e kaydedildi.")
