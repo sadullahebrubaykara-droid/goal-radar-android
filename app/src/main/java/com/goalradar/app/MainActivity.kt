@@ -1538,6 +1538,10 @@ fun GoalPusulaApp(
                                                 "goal_followed_matches",
                                                 Context.MODE_PRIVATE
                                             ).edit().clear().apply()
+                                            context.getSharedPreferences(
+                                                "gol_pusula_firebase",
+                                                Context.MODE_PRIVATE
+                                            ).edit().remove("fcm_device_token").apply()
                                             FcmTokenRegistrar.fetchAndRegister(context)
                                             pageStack = listOf(Page.MATCHES)
                                             page = Page.MATCHES
