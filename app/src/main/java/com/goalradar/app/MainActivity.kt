@@ -1626,7 +1626,6 @@ private fun MatchListScreen(
 
         when (filter) {
             "Canlı" -> live
-            else -> isUpcomingMatch(match) || isFinishedToday(match)
             "Takip" -> match.id in followedMatchIds
             else -> isUpcomingMatch(match) || isFinishedToday(match)
         }
