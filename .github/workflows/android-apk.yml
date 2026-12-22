@@ -53,11 +53,14 @@ jobs:
         id: signing
         env:
           ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: |
           if [ -n "$ANDROID_UPLOAD_KEYSTORE_BASE64" ] && \
-             [ -n "${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}" ] && \
-             [ -n "${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}" ] && \
-             [ -n "${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}" ]; then
+             [ -n "$ANDROID_UPLOAD_KEYSTORE_PASSWORD" ] && \
+             [ -n "$ANDROID_UPLOAD_KEY_ALIAS" ] && \
+             [ -n "$ANDROID_UPLOAD_KEY_PASSWORD" ]; then
             printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 --decode > app/upload-key.jks
             test -s app/upload-key.jks
             echo "signed=true" >> "$GITHUB_OUTPUT"
