@@ -1626,11 +1626,8 @@ private fun MatchListScreen(
 
         when (filter) {
             "Canlı" -> live
-            "İlk Yarı" -> live && activePredictionHalf(match, liveAnalyses[match.id]) == 1
-            "İkinci Yarı" -> live && activePredictionHalf(match, liveAnalyses[match.id]) == 2
-            "Biten" -> isFinishedToday(match)
             "Takip" -> match.id in followedMatchIds
-            else -> isUpcomingMatch(match)
+            else -> isUpcomingMatch(match) || isFinishedToday(match)
         }
     }
 
@@ -1700,13 +1697,13 @@ private fun MatchListScreen(
         }
         if (showFilters) {
             ScrollableTabRow(
-                selectedTabIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
+                selectedTabIndex = listOf("Bülten", "Canlı")
                     .indexOf(filter).coerceAtLeast(0),
                 containerColor = Color(0xFF0C1511),
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 edgePadding = 4.dp,
                 indicator = { positions ->
-                    val selectedIndex = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten")
+                    val selectedIndex = listOf("Bülten", "Canlı")
                         .indexOf(filter).coerceAtLeast(0)
                     TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(positions[selectedIndex]),
@@ -1717,7 +1714,7 @@ private fun MatchListScreen(
                 divider = { HorizontalDivider(color = Color(0xFF20352B), thickness = 1.dp) },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Biten").forEach { tab ->
+                listOf("Bülten", "Canlı").forEach { tab ->
                     Tab(
                         selected = filter == tab,
                         onClick = { onFilterChange(tab) },
