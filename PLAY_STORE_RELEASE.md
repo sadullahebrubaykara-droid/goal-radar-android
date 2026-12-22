@@ -26,6 +26,13 @@ Do not commit the keystore or passwords to the repository. Use Play App Signing 
 
 When all four secrets are present, the workflow signs the release AAB and uploads the artifact as `Gol-Radar-Play-Store-AAB-Signed`. Otherwise it uploads `Gol-Radar-Play-Store-AAB-Unsigned`.
 
+## Publication blockers that must be completed before submission
+
+- Publish a privacy policy at a public HTTPS URL and add the same URL to the Play Store listing and inside the app.
+- Implement account deletion both inside the app and through an external web request page. The current app has sign-out but does not yet provide complete account-and-associated-data deletion; sign-out is not a substitute.
+- Complete the Data Safety form from the final production data inventory. Current known user data includes Firebase email/profile name, match-chat display names and messages, support-form name/email/message, and Firebase push-notification device tokens. Confirm actual retention, processors, and deletion behavior before making declarations.
+- Confirm the app's Play policy classification for its match goal-probability feature. The app must not link to or facilitate unlicensed real-money wagering; the disclaimer alone does not guarantee approval.
+
 ## Play Console checklist
 
 Before the first store submission, the app owner must complete the Play Console declarations and listing:
