@@ -3860,6 +3860,7 @@ private fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var calibrationText by remember { mutableStateOf("Geçmiş tahmin sonuçları yükleniyor…") }
+    var testNotificationStatus by remember { mutableStateOf("") }
     LaunchedEffect(showCalibrationDetails) {
         if (showCalibrationDetails) {
             Backend.get("/api/calibration") { response ->
@@ -4017,6 +4018,25 @@ private fun SettingsScreen(
             Switch(
                 checked = darkMode,
                 onCheckedChange = onDarkMode
+            )
+        }
+
+        Button(
+            onClick = {
+                testNotificationStatus = "Test bildirimi gönderiliyor…"
+                FcmTokenRegistrar.sendTest(context) { result ->
+                    testNotificationStatus = result
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Test bildirimi gönder")
+        }
+        if (testNotificationStatus.isNotBlank()) {
+            Text(
+                testNotificationStatus,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary
             )
         }
 
