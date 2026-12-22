@@ -191,7 +191,7 @@ object PermissionManager {
     }
 }
 
-private object Backend {
+internal object Backend {
     private val executor = Executors.newFixedThreadPool(3)
 
     fun get(path: String, callback: (JSONObject?) -> Unit) {
@@ -752,6 +752,9 @@ fun GoalPusulaApp(
     }
     var authMessage by remember { mutableStateOf("") }
     var authLoading by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
+    var deletingAccount by remember { mutableStateOf(false) }
+    var deleteAccountError by remember { mutableStateOf("") }
     var supportSubmitting by remember { mutableStateOf(false) }
     var supportMessage by remember { mutableStateOf("") }
     var notificationEnabled by remember {
@@ -1377,6 +1380,7 @@ fun GoalPusulaApp(
                                     name = FirebaseAccountService.currentName()
                                     email = FirebaseAccountService.currentEmail().orEmpty()
                                     ProfileService.save(context, name, email)
+                                    FcmTokenRegistrar.fetchAndRegister(context)
                                     navigateTo(Page.PROFILE)
                                 }
                             }
@@ -1391,6 +1395,7 @@ fun GoalPusulaApp(
                                     name = FirebaseAccountService.currentName()
                                     email = FirebaseAccountService.currentEmail().orEmpty()
                                     ProfileService.save(context, name, email)
+                                    FcmTokenRegistrar.fetchAndRegister(context)
                                     navigateTo(Page.PROFILE)
                                 }
                             }
@@ -1421,6 +1426,10 @@ fun GoalPusulaApp(
                             ProfileService.save(context, "", "")
                             pageStack = listOf(Page.MATCHES)
                             page = Page.MATCHES
+                        },
+                        onDeleteAccount = {
+                            deleteAccountError = ""
+                            showDeleteAccountDialog = true
                         }
                     )
 
@@ -1483,6 +1492,78 @@ fun GoalPusulaApp(
                             }
                         },
                         onBack = { navigateTo(Page.PROFILE) }
+                    )
+                }
+                if (showDeleteAccountDialog) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = {
+                            if (!deletingAccount) showDeleteAccountDialog = false
+                        },
+                        title = { Text("Hesabını kalıcı olarak sil?") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Firebase hesabın, destek taleplerindeki kişisel bilgilerin ve bu hesaba bağlı bildirim cihazların silinecek. Bu işlem geri alınamaz."
+                                )
+                                Text(
+                                    "Maç sonuçları ve herkese açık istatistikler gibi ortak uygulama verileri silinmez.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (deleteAccountError.isNotBlank()) {
+                                    Text(deleteAccountError, color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(
+                                enabled = !deletingAccount,
+                                onClick = {
+                                    deletingAccount = true
+                                    deleteAccountError = ""
+                                    FirebaseAccountService.deleteAccount { success, message ->
+                                        deletingAccount = false
+                                        if (success) {
+                                            showDeleteAccountDialog = false
+                                            name = ""
+                                            email = ""
+                                            premiumAccess = false
+                                            MembershipService.setVerifiedPremiumClaim(context, false)
+                                            ProfileService.save(context, "", "")
+                                            notificationEnabled = false
+                                            notificationPrefs.edit()
+                                                .putBoolean("notifications_enabled", false)
+                                                .apply()
+                                            context.getSharedPreferences(
+                                                "goal_followed_matches",
+                                                Context.MODE_PRIVATE
+                                            ).edit().clear().apply()
+                                            FcmTokenRegistrar.fetchAndRegister(context)
+                                            pageStack = listOf(Page.MATCHES)
+                                            page = Page.MATCHES
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                message,
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                        } else {
+                                            deleteAccountError = message
+                                        }
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    if (deletingAccount) "Siliniyor…" else "Hesabımı sil",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(
+                                enabled = !deletingAccount,
+                                onClick = { showDeleteAccountDialog = false }
+                            ) { Text("Vazgeç") }
+                        }
                     )
                 }
                 if (splashVisible) {
