@@ -1444,7 +1444,7 @@ fun GoalPusulaApp(
                     // Brand/legal copy lives in the app screens, not over the splash image.
                     Box(Modifier.fillMaxSize()) {
                         Image(
-                            painter = painterResource(id = R.drawable.file_000000009cc49210b39f0e4c6e743298),
+                            painter = painterResource(id = R.drawable.gol_radari_splash),
                             contentDescription = "Gol Radarı açılış görseli",
                             modifier = Modifier.fillMaxSize().background(Color(0xFF050A08)),
                             contentScale = ContentScale.Crop
@@ -1880,7 +1880,7 @@ private fun MatchListScreen(
                         Modifier
                             .fillMaxWidth()
                             .paint(
-                                painter = painterResource(id = R.drawable._1798045000033),
+                                painter = painterResource(id = R.drawable.gol_radari_match_bg),
                                 contentScale = ContentScale.Crop
                             )
                             .background(
