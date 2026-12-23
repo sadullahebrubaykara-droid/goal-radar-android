@@ -290,6 +290,37 @@ private fun JSONObject.stringAny(vararg keys: String): String {
     return ""
 }
 
+ 
+private fun JSONObject.logoUrl(vararg keys: String): String {
+    for (key in keys) {
+        val value = opt(key) ?: continue
+        if (value == JSONObject.NULL) continue
+        if (value is JSONObject) {
+            val nested = value.stringAny("url", "src", "href", "original", "imageUrl", "image_url")
+            if (nested.startsWith("http", true)) return nested
+        } else {
+            val candidate = value.toString().trim()
+            if (candidate.startsWith("http://", true) || candidate.startsWith("https://", true)) {
+                return candidate
+            }
+        }
+    }
+    return ""
+}
+
+private fun teamLogo(item: JSONObject, team: JSONObject?, side: String): String {
+    val nestedTeam = team?.optJSONObject("team")
+    val keys = arrayOf("logo", "logoUrl", "logo_url", "image", "imageUrl", "image_url",
+        "crest", "crestUrl", "crest_url", "badge", "team_logo", "teamLogo", "emblem")
+    return team?.logoUrl(*keys).orEmpty().ifBlank {
+        nestedTeam?.logoUrl(*keys).orEmpty()
+    }.ifBlank {
+        item.logoUrl("${side}Logo", "${side}_logo", "${side}LogoUrl",
+            "${side}_logo_url", "${side}Image", "${side}_image",
+            "${side}Crest", "${side}_crest")
+    }
+}
+
 private fun JSONObject.matchArray(): JSONArray {
     val possible = listOf("matches", "data", "results", "fixtures")
     for (key in possible) {
@@ -495,10 +526,8 @@ private fun parseMatches(
                 finishedAt = item.stringAny("finishedAt", "finished_at"),
                 country = countryName,
                 countryCode = countryCode,
-                homeLogo = homeObject?.stringAny("logo", "image", "crest", "badge", "team_logo")
-                    ?: item.stringAny("homeLogo", "home_logo", "homeImage", "home_image"),
-                awayLogo = awayObject?.stringAny("logo", "image", "crest", "badge", "team_logo")
-                    ?: item.stringAny("awayLogo", "away_logo", "awayImage", "away_image")
+                homeLogo = teamLogo(item, homeObject, "home"),
+                awayLogo = teamLogo(item, awayObject, "away")
             )
         )
     }
@@ -1915,7 +1944,8 @@ private fun MatchListScreen(
                                         AsyncImage(
                                             model = match.homeLogo,
                                             contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(30.dp),
+                                            contentScale = ContentScale.Fit
                                         )
                                         Spacer(Modifier.width(5.dp))
                                     }
@@ -1923,7 +1953,7 @@ private fun MatchListScreen(
                                         match.home,
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.White,
+                                        color = Color(0xFFE2EBE6),
                                         maxLines = 1
                                     )
                                 }
@@ -1932,14 +1962,15 @@ private fun MatchListScreen(
                                         AsyncImage(
                                             model = match.awayLogo,
                                             contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(30.dp),
+                                            contentScale = ContentScale.Fit
                                         )
                                         Spacer(Modifier.width(5.dp))
                                     }
                                     Text(
                                         match.away,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.White,
+                                        color = Color(0xFFE2EBE6),
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1
                                     )
@@ -1958,7 +1989,7 @@ private fun MatchListScreen(
                                     "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White
+                                    color = Color(0xFFD5E0DA)
                                 )
                                 Text(
                                     matchTimeLabel(match),
@@ -2200,7 +2231,7 @@ private fun CompactHalfPrediction(
         Text(
             "Ev sahibi ve deplasmanın gol olasılıkları ayrı hesaplanır; bu yüzdelerin toplamı %100 olmak zorunda değildir.",
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = Color(0xFFB7C5BE)
         )
         CompactSingleMarketLine("Ev sahibi gol atar", data?.optJSONObject("home"), useYes = true,
             diagnosticReason = diagnosticReason)
@@ -2221,15 +2252,16 @@ private fun CompactSingleMarketLine(
     if (!available) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(label, style = MaterialTheme.typography.labelSmall)
+                Text(label, style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFD0DCD5), fontWeight = FontWeight.SemiBold)
                 Text("Veri bekleniyor", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    color = Color(0xFF9EAEA5))
             }
             val reason = data?.optString("reason")?.takeIf { it.isNotBlank() }
                 ?: diagnosticReason
             if (!reason.isNullOrBlank()) {
                 Text(reason, style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    color = Color(0xFF9EAEA5))
             }
         }
         return
@@ -2247,7 +2279,7 @@ private fun CompactSingleMarketLine(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                fontWeight = FontWeight.SemiBold, color = Color(0xFFD0DCD5))
             Text("%$probabilityLabel", style = MaterialTheme.typography.labelMedium,
                 color = tint, fontWeight = FontWeight.ExtraBold)
         }
