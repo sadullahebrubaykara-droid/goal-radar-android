@@ -1646,11 +1646,17 @@ private fun MatchListScreen(
 ) {
     val visible = matches.filter { match ->
         val live = match.live || isLiveStatus(match.status)
+        val rawAnalysis = liveAnalyses[match.id]
+        val analysis = rawAnalysis?.optJSONObject("analysis") ?: rawAnalysis
+        val half = activePredictionHalf(match, analysis)
 
         when (filter) {
             "Canlı" -> live
+            "İlk Yarı" -> live && half == 1
+            "İkinci Yarı" -> live && half == 2
+            "Sonuçlanan" -> isFinishedToday(match)
             "Takip" -> match.id in followedMatchIds
-            else -> isUpcomingMatch(match) || isFinishedToday(match)
+            else -> isUpcomingMatch(match)
         }
     }
 
@@ -1719,14 +1725,15 @@ private fun MatchListScreen(
             }
         }
         if (showFilters) {
+            val matchTabs = listOf("Bülten", "Canlı", "İlk Yarı", "İkinci Yarı", "Sonuçlanan")
             ScrollableTabRow(
-                selectedTabIndex = listOf("Bülten", "Canlı")
+                selectedTabIndex = matchTabs
                     .indexOf(filter).coerceAtLeast(0),
                 containerColor = Color(0xFF0C1511),
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 edgePadding = 4.dp,
                 indicator = { positions ->
-                    val selectedIndex = listOf("Bülten", "Canlı")
+                    val selectedIndex = matchTabs
                         .indexOf(filter).coerceAtLeast(0)
                     TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(positions[selectedIndex]),
@@ -1737,7 +1744,7 @@ private fun MatchListScreen(
                 divider = { HorizontalDivider(color = Color(0xFF20352B), thickness = 1.dp) },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                listOf("Bülten", "Canlı").forEach { tab ->
+                matchTabs.forEach { tab ->
                     Tab(
                         selected = filter == tab,
                         onClick = { onFilterChange(tab) },
@@ -1886,9 +1893,9 @@ private fun MatchListScreen(
                             .background(
                                 Brush.linearGradient(
                                     colors = listOf(
-                                        Color(0xD90A1515),
-                                        Color(0xC8173028),
-                                        Color(0xD90A1118)
+                                        Color(0xEB050A0D),
+                                        Color(0xE6101B19),
+                                        Color(0xEB050A0D)
                                     )
                                 ),
                                 RoundedCornerShape(18.dp)
@@ -1914,8 +1921,9 @@ private fun MatchListScreen(
                                     }
                                     Text(
                                         match.home,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White,
                                         maxLines = 1
                                     )
                                 }
@@ -1931,6 +1939,8 @@ private fun MatchListScreen(
                                     Text(
                                         match.away,
                                         style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.SemiBold,
                                         maxLines = 1
                                     )
                                 }
@@ -1948,7 +1958,7 @@ private fun MatchListScreen(
                                     "${match.homeScore.ifBlank { "-" }} : ${match.awayScore.ifBlank { "-" }}",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = Color.White
                                 )
                                 Text(
                                     matchTimeLabel(match),
