@@ -2156,7 +2156,7 @@ private fun CompactMatchStatistics(analysis: JSONObject?) {
             Text(
                 "MAÇ İSTATİSTİKLERİ",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = Color(0xFFE2EBE6),
                 fontWeight = FontWeight.Bold
             )
             if (analysis?.optBoolean("statisticsStale", false) == true ||
@@ -2222,7 +2222,7 @@ private fun CompactHalfPrediction(
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(title, fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary)
+            color = Color(0xFFE2EBE6))
         // Put the main total-goal markets first in every compact match card.
         CompactSingleMarketLine("$period gol olur", data?.optJSONObject("total"), useYes = true,
             fixedGreen = true, diagnosticReason = diagnosticReason)
@@ -2281,7 +2281,7 @@ private fun CompactSingleMarketLine(
             Text(label, style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold, color = Color(0xFFD0DCD5))
             Text("%$probabilityLabel", style = MaterialTheme.typography.labelMedium,
-                color = tint, fontWeight = FontWeight.ExtraBold)
+                color = Color(0xFFE2EBE6), fontWeight = FontWeight.Bold)
         }
         Box(Modifier.fillMaxWidth().height(7.dp)
             .background(Color(0xFF26352F), RoundedCornerShape(50))) {
@@ -2594,17 +2594,17 @@ private fun StatisticsDataCard(
     fun teamPanel(title: String, keySuffix: String, tint: Color) {
         Card(
             Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.09f))
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text(title, color = tint, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                Text(title, color = Color(0xFFE2EBE6), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                 rows.forEach { (label, key) ->
                     val value = stats.opt(key + keySuffix)
                     if (valid(value)) {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(label, style = MaterialTheme.typography.labelSmall)
-                                Text(value.toString(), color = tint, fontWeight = FontWeight.Bold,
+                                Text(value.toString(), color = Color(0xFFE2EBE6), fontWeight = FontWeight.Bold,
                                     style = MaterialTheme.typography.labelSmall)
                             }
                             val number = value.toString().replace("%", "").replace(",", ".")
@@ -2629,8 +2629,8 @@ private fun StatisticsDataCard(
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Top) {
-        Box(Modifier.weight(1f)) { teamPanel(match.home, "Home", Color(0xFF16A34A)) }
-        Box(Modifier.weight(1f)) { teamPanel(match.away, "Away", Color(0xFF2563EB)) }
+        Box(Modifier.weight(1f)) { teamPanel(match.home, "Home", Color(0xFF22C55E)) }
+        Box(Modifier.weight(1f)) { teamPanel(match.away, "Away", Color(0xFFF87171)) }
     }
     val hasHome = rows.any { valid(stats.opt(it.second + "Home")) }
     val hasAway = rows.any { valid(stats.opt(it.second + "Away")) }
