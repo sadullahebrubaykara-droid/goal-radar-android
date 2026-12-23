@@ -1583,15 +1583,25 @@ private fun collectRadarSignals(
             if (!yes.isFinite() || !no.isFinite() ||
                 yes !in 0.0..100.0 || no !in 0.0..100.0) continue
             if (requireComplement && kotlin.math.abs(yes + no - 100.0) > 1.1) continue
-            if (yes >= 65.0) {
-                val calibrated = market.optBoolean("calibrated", false)
-                val samples = market.optInt("calibrationSamples", 0)
-                // Team-side markets have not yet passed a separate confidence-band
-                // validation. They remain visible as watch signals, never as verified.
-                val isCalibrated = key == "total" && calibrated && samples >= 50 &&
-                    analysis.optString("dataFreshness", "current") == "current"
-                val signalLabel = if (isCalibrated) "$label • kalibrasyonlu" else "$label • kalibrasyon bekliyor"
-                signals.add(RadarSignal(match, signalLabel, yes, isCalibrated, samples))
+            // The Radar card is a recommendation-like surface, so it must
+            // only show the total-goal market after the backend's strict
+            // independent-sample + Wilson confidence verification has passed.
+            // Unverified OLUR/OLMAZ estimates remain available in match analysis,
+            // but are not promoted as Radar signals.
+            val confidenceVerified = market.optBoolean("confidenceVerified", false)
+            val samples = market.optInt("calibrationSamples", 0)
+            val currentData = analysis.optString("dataFreshness", "current") == "current"
+            if (key == "total" && yes >= 65.0 && confidenceVerified &&
+                samples >= 100 && currentData) {
+                signals.add(
+                    RadarSignal(
+                        match,
+                        "$label • istatistiksel doğrulama tamamlandı",
+                        yes,
+                        true,
+                        samples
+                    )
+                )
             }
         }
     }
