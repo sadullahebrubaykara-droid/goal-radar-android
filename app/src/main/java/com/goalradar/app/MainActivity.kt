@@ -1457,16 +1457,37 @@ fun GoalPusulaApp(
                                 .fillMaxWidth()
                                 .padding(bottom = 34.dp)
                                 .height(132.dp)
-                                .background(Color(0xF2050A08)),
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color(0xD9081712),
+                                            Color(0xF2050A08)
+                                        )
+                                    )
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                "GOL RADARI",
-                                color = Color(0xFFFFD84D),
-                                fontSize = 38.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 2.sp
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    "Gol Radarı",
+                                    color = Color(0xFFEAF5EF),
+                                    fontSize = 36.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 1.sp
+                                )
+                                Box(
+                                    Modifier
+                                        .width(54.dp)
+                                        .height(3.dp)
+                                        .background(
+                                            Color(0xFF16C784),
+                                            RoundedCornerShape(50)
+                                        )
+                                )
+                            }
                         }
                     }
                 }
