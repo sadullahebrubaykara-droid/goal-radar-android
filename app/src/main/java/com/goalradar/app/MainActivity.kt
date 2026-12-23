@@ -32,7 +32,9 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -1442,7 +1444,7 @@ fun GoalPusulaApp(
                     // Brand/legal copy lives in the app screens, not over the splash image.
                     Box(Modifier.fillMaxSize()) {
                         Image(
-                            painter = painterResource(id = R.drawable.file_0000000017fc8210836125e03078ab95),
+                            painter = painterResource(id = R.drawable.gol_radari_splash),
                             contentDescription = "Gol Radarı açılış görseli",
                             modifier = Modifier.fillMaxSize().background(Color(0xFF050A08)),
                             contentScale = ContentScale.Crop
@@ -1456,16 +1458,37 @@ fun GoalPusulaApp(
                                 .fillMaxWidth()
                                 .padding(bottom = 34.dp)
                                 .height(132.dp)
-                                .background(Color(0xF2050A08)),
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color(0xD9081712),
+                                            Color(0xF2050A08)
+                                        )
+                                    )
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                "GOL RADARI",
-                                color = Color(0xFFFFD84D),
-                                fontSize = 38.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 2.sp
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    "Gol Radarı",
+                                    color = Color(0xFFEAF5EF),
+                                    fontSize = 36.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 1.sp
+                                )
+                                Box(
+                                    Modifier
+                                        .width(54.dp)
+                                        .height(3.dp)
+                                        .background(
+                                            Color(0xFF16C784),
+                                            RoundedCornerShape(50)
+                                        )
+                                )
+                            }
                         }
                     }
                 }
@@ -1849,10 +1872,29 @@ private fun MatchListScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp),
                     shape = RoundedCornerShape(18.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    // Premium night-stadium treatment while keeping every live statistic readable.
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .paint(
+                                painter = painterResource(id = R.drawable.gol_radari_match_bg),
+                                contentScale = ContentScale.Crop
+                            )
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xD90A1515),
+                                        Color(0xC8173028),
+                                        Color(0xD90A1118)
+                                    )
+                                ),
+                                RoundedCornerShape(18.dp)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
                         Row(
                             Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
