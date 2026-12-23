@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -1443,7 +1444,7 @@ fun GoalPusulaApp(
                     // Brand/legal copy lives in the app screens, not over the splash image.
                     Box(Modifier.fillMaxSize()) {
                         Image(
-                            painter = painterResource(id = R.drawable.file_0000000017fc8210836125e03078ab95),
+                            painter = painterResource(id = R.drawable.file_000000009cc49210b39f0e4c6e743298),
                             contentDescription = "Gol Radarı açılış görseli",
                             modifier = Modifier.fillMaxSize().background(Color(0xFF050A08)),
                             contentScale = ContentScale.Crop
@@ -1878,12 +1879,16 @@ private fun MatchListScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
+                            .paint(
+                                painter = painterResource(id = R.drawable._1798045000033),
+                                contentScale = ContentScale.Crop
+                            )
                             .background(
                                 Brush.linearGradient(
                                     colors = listOf(
-                                        Color(0xF20A1515),
-                                        Color(0xE8173028),
-                                        Color(0xF20A1118)
+                                        Color(0xD90A1515),
+                                        Color(0xC8173028),
+                                        Color(0xD90A1118)
                                     )
                                 ),
                                 RoundedCornerShape(18.dp)
