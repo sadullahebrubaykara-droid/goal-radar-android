@@ -548,6 +548,7 @@ private fun matchDateKey(match: MatchItem): String {
 }
 
 private fun bulletinDateLabel(key: String): String {
+    if (key == "__undated__") return "Tarih bekleniyor"
     if (key.isBlank()) return "Tarih yok"
     val date = try {
         SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(key)
@@ -1772,6 +1773,10 @@ private fun MatchListScreen(
             .filter { it.isNotBlank() }
             .distinct()
             .sorted()
+            .let { dated ->
+                if (matches.any { isUpcomingMatch(it) && matchDateKey(it).isBlank() }) dated + "__undated__"
+                else dated
+            }
     }
     var selectedBulletinDate by remember { mutableStateOf("") }
     LaunchedEffect(bulletinDates) {
@@ -1793,7 +1798,11 @@ private fun MatchListScreen(
             "İkinci Yarı" -> live && half == 2
             "Sonuçlanan" -> isFinishedToday(match)
             "Takip" -> match.id in followedMatchIds
-            else -> isUpcomingMatch(match) && (selectedBulletinDate.isBlank() || matchDateKey(match) == selectedBulletinDate)
+            else -> isUpcomingMatch(match) && (
+                selectedBulletinDate.isBlank() ||
+                    (selectedBulletinDate == "__undated__" && matchDateKey(match).isBlank()) ||
+                    matchDateKey(match) == selectedBulletinDate
+                )
         }
     }
 
@@ -1907,7 +1916,12 @@ private fun MatchListScreen(
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 bulletinDates.forEach { dateKey ->
-                    val count = matches.count { isUpcomingMatch(it) && matchDateKey(it) == dateKey }
+                    val count = matches.count {
+                        isUpcomingMatch(it) && (
+                            if (dateKey == "__undated__") matchDateKey(it).isBlank()
+                            else matchDateKey(it) == dateKey
+                        )
+                    }
                     val selected = selectedBulletinDate == dateKey
                     Surface(
                         onClick = { selectedBulletinDate = dateKey },
