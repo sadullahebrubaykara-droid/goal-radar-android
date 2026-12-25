@@ -20,6 +20,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -532,6 +540,26 @@ private fun parseMatches(
         )
     }
     return output
+}
+
+private fun matchDateKey(match: MatchItem): String {
+    val millis = kickoffTimeMillis(match.kickoff) ?: return ""
+    return SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(java.util.Date(millis))
+}
+
+private fun bulletinDateLabel(key: String): String {
+    if (key.isBlank()) return "Tarih yok"
+    val date = try {
+        SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(key)
+    } catch (_: Exception) { null } ?: return key
+    val today = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(java.util.Date())
+    val tomorrow = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(
+        java.util.Date(System.currentTimeMillis() + 24L * 60L * 60L * 1000L)
+    )
+    if (key == today) return "Bugün"
+    if (key == tomorrow) return "Yarın"
+    return SimpleDateFormat("EEE, d MMM", Locale.forLanguageTag("tr-TR"))
+        .format(date).replaceFirstChar { it.uppercase(Locale.forLanguageTag("tr-TR")) }
 }
 
 private fun formatKickoff(value: String): String {
@@ -1658,6 +1686,71 @@ private data class MatchListRow(
 )
 
 @Composable
+private fun LivePitchAnimation() {
+    val transition = rememberInfiniteTransition()
+    val ballX by transition.animateFloat(
+        initialValue = 0.16f,
+        targetValue = 0.84f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2600),
+            repeatMode = RepeatMode.Reverse
+        )
+    )
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "CANLI SAHA ANİMASYONU",
+                color = Color(0xFF35E6A0),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                "ŞEMATİK GÖRSEL",
+                color = Color(0xFFB5C5BC),
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+        Canvas(
+            Modifier.fillMaxWidth().height(66.dp)
+        ) {
+            val line = Color(0xFF75D9A7).copy(alpha = 0.72f)
+            val inset = 3.dp.toPx()
+            drawRoundRect(
+                color = Color(0xFF123D2D),
+                topLeft = Offset.Zero,
+                size = size,
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx())
+            )
+            drawRoundRect(
+                color = line,
+                topLeft = Offset(inset, inset),
+                size = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()),
+                style = Stroke(width = 1.4.dp.toPx())
+            )
+            drawLine(line, Offset(size.width / 2f, inset), Offset(size.width / 2f, size.height - inset), 1.2.dp.toPx())
+            drawCircle(line, radius = 15.dp.toPx(), center = Offset(size.width / 2f, size.height / 2f), style = Stroke(width = 1.2.dp.toPx()))
+            drawRect(line, topLeft = Offset(inset, size.height * 0.27f), size = androidx.compose.ui.geometry.Size(size.width * 0.12f, size.height * 0.46f), style = Stroke(width = 1.2.dp.toPx()))
+            drawRect(line, topLeft = Offset(size.width - inset - size.width * 0.12f, size.height * 0.27f), size = androidx.compose.ui.geometry.Size(size.width * 0.12f, size.height * 0.46f), style = Stroke(width = 1.2.dp.toPx()))
+            drawCircle(Color.White, radius = 5.dp.toPx(), center = Offset(size.width * ballX, size.height * 0.52f))
+            drawCircle(Color(0xFF35E6A0).copy(alpha = 0.28f), radius = 10.dp.toPx(), center = Offset(size.width * ballX, size.height * 0.52f))
+        }
+        Text(
+            "Top hareketi temsili animasyondur; gerçek oyuncu konumu veya yayın görüntüsü değildir.",
+            color = Color(0xFFB5C5BC),
+            style = MaterialTheme.typography.labelSmall
+        )
+    }
+}
+
+@Composable
 private fun MatchListScreen(
     matches: List<MatchItem>,
     loading: Boolean,
@@ -1673,6 +1766,21 @@ private fun MatchListScreen(
     showFilters: Boolean = true,
     onSelect: (MatchItem) -> Unit
 ) {
+    val bulletinDates = remember(matches) {
+        matches.filter(::isUpcomingMatch)
+            .map(::matchDateKey)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sorted()
+    }
+    var selectedBulletinDate by remember { mutableStateOf("") }
+    LaunchedEffect(bulletinDates) {
+        if (selectedBulletinDate !in bulletinDates) {
+            val today = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
+                .format(java.util.Date())
+            selectedBulletinDate = if (today in bulletinDates) today else bulletinDates.firstOrNull().orEmpty()
+        }
+    }
     val visible = matches.filter { match ->
         val live = match.live || isLiveStatus(match.status)
         val rawAnalysis = liveAnalyses[match.id]
@@ -1685,7 +1793,7 @@ private fun MatchListScreen(
             "İkinci Yarı" -> live && half == 2
             "Sonuçlanan" -> isFinishedToday(match)
             "Takip" -> match.id in followedMatchIds
-            else -> isUpcomingMatch(match)
+            else -> isUpcomingMatch(match) && (selectedBulletinDate.isBlank() || matchDateKey(match) == selectedBulletinDate)
         }
     }
 
@@ -1791,6 +1899,45 @@ private fun MatchListScreen(
                 }
             }
     
+        }
+
+        if (showFilters && filter == "Bülten" && bulletinDates.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 9.dp, bottom = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                bulletinDates.forEach { dateKey ->
+                    val count = matches.count { isUpcomingMatch(it) && matchDateKey(it) == dateKey }
+                    val selected = selectedBulletinDate == dateKey
+                    Surface(
+                        onClick = { selectedBulletinDate = dateKey },
+                        color = if (selected) Color(0xFF145B40) else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) Color(0xFF35E6A0) else MaterialTheme.colorScheme.outline
+                        )
+                    ) {
+                        Column(
+                            Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                bulletinDateLabel(dateKey),
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Text(
+                                "$count maç",
+                                color = if (selected) Color(0xFFB7EBD1) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (loading) {
@@ -2006,6 +2153,9 @@ private fun MatchListScreen(
                                     }
                                 )
                             }
+                        }
+                        if (match.live || isLiveStatus(match.status)) {
+                            LivePitchAnimation()
                         }
                         CompactGoalPrediction(match, liveAnalyses[match.id])
                     }
